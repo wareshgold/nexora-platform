@@ -178,3 +178,84 @@ The following must not be treated as passed until supported by source and test e
 This document does not authorize copying upstream application code into NEXORA, installing dependencies, deploying a new Worker, modifying the current Worker, collecting customer data, or enabling any trading integration.
 
 The next approval gate is completion of the open-source review and owner acceptance of the remediation plan.
+
+
+## 8. Pinned upstream revision and expanded verification (2026-12-03)
+
+### 8.1 Source identity
+
+The upstream repository metadata and Git tree were queried directly. The reviewed default-branch head at audit time is:
+
+- Repository: `fellarrusto/cloudflare-telegram-bot`
+- Default branch: `main`
+- Exact commit: `43f8936393ec4bbc06a9e7fb3e267eed766a3541`
+- Commit message: `first commit`
+- Commit date: `2026-06-22T14:14:14Z`
+- Root tree SHA: `414f67334d4ab8f07f9c354523d254e766cd0cf6`
+- License metadata: MIT; upstream `LICENSE` includes Copyright (c) 2026 Filippo Leonelli.
+
+All expanded file observations below refer to that pinned commit, not an assumed moving branch.
+
+### 8.2 Additional files inspected
+
+The expanded pass fetched and reviewed:
+
+- `wrangler.toml`, `src/config.ts`, `src/index.ts`
+- `migrations/0001_init.sql`, `schema.sql`
+- `package.json`, `ui/package.json`, and the existence/identity of both lockfiles from the Git tree
+- `src/http/app.ts`, `src/http/deps.ts`, `src/http/admin/routes.ts`
+- `src/jobs/scheduler.ts`
+- `src/repositories/d1ScheduledRepository.ts`, `src/repositories/d1UserRepository.ts`, `src/repositories/d1GroupRepository.ts`
+- `src/core/telegram/client.ts`
+- `src/index.ts`, `src/models/user.ts`, `src/models/scheduled.ts`
+- `src/router/router.ts`, `src/services/register.ts`, `src/flows/registration.ts`
+- `src/services/messageto.ts`, `src/services/messaging.ts`, `src/services/promote.ts`, `src/middleware/auth.ts`
+- `README.md`, `LICENSE`, `.dev.vars.example`
+
+The recursive Git tree response was not truncated and contains no test directory or test files. This is a repository-tree observation; no test command was run.
+
+### 8.3 Confirmed additional observations
+
+1. **Webhook route and processing:** `src/http/app.ts` registers the Telegram update handler at `POST /`. The route parses JSON and dispatches it without a visible secret-header check or update-ID deduplication. The source comment says it always returns 200 to avoid Telegram retries, but exceptions from parsing, database access, or handler execution can escape before that response is returned. Therefore the comment does not establish an unconditional-200 guarantee.
+2. **Cron overlap / atomic claim:** `src/index.ts` starts `runDueMessages` from every Cron invocation. `D1ScheduledRepository.listPending` selects pending rows, but no atomic claim, lease, or in-progress state is visible in the reviewed repository/scheduler path. Overlapping invocations can therefore select the same pending row and send concurrently. This is separate from the already documented partial-recipient retry duplication.
+3. **Failure policy:** The scheduler marks an entire scheduled message `failed` after the first thrown delivery error. The pending query selects only `pending` rows, so this code path does not automatically retry that failed message. The current behavior is therefore a combination of possible duplicate sends under partial/overlapping execution and no automatic retry after a persisted failed status; it is not a robust retry queue.
+4. **D1 schema:** Both `schema.sql` and `migrations/0001_init.sql` define `bot_users`, `bot_groups`, and `bot_scheduled`. The reviewed definitions contain no explicit foreign keys, CHECK constraints, or indexes. The migration comments require the two schema definitions to remain synchronized, but no automated synchronization check was identified in the reviewed tree.
+5. **Scheduled input validation:** The admin scheduling route checks that `sendAt` and a non-empty `targets` array are present, and that non-text media has a `fileId`. It does not visibly validate ISO timestamp semantics, numeric/positive chat IDs, target count limits, duplicate targets, or message/media size limits before persistence.
+6. **Admin API input validation:** The user patch route converts the path ID with `Number()` without an explicit finite/positive integer check. The send route accepts an array of IDs and message text but does not visibly cap the array length or validate each ID. The upload route checks that a `File` and allowed media kind are present, but no explicit byte-size or content inspection is visible in that route.
+7. **Configuration and deployment:** `wrangler.toml` pins `compatibility_date = "2024-06-01"`, contains a placeholder D1 database ID, configures a one-minute Cron, and serves the built Vue SPA as assets. No distinct staging/production environment blocks were visible in the inspected configuration. These settings require an explicit environment design before any isolated deployment.
+8. **Dependency and test status:** The repository contains root and UI lockfiles, but their packages were not installed and no vulnerability scan was run. The root package defines typecheck/build scripts but no test script. No CI workflow or automated test files appeared in the complete recursive tree returned for the pinned commit. Do not interpret this as a successful build, typecheck, dependency audit, or security test.
+9. **Registration trust boundary:** `continueRegistration` accepts the contact phone number from `ctx.contact?.phoneNumber` but the reviewed code does not visibly verify that the contact belongs to the Telegram sender (for example, matching contact user ID to sender ID). It also accepts free-form first/last-name text without visible length or content limits. This reinforces the data-minimization finding and requires validation if any registration fields remain.
+10. **Telegram delivery semantics:** `sendMessage` and `sendMedia` do not parse Telegram's response body at all; `uploadMedia` does inspect `ok` and the returned media object. The three methods therefore have inconsistent success semantics.
+
+### AUD-011 — Scheduled jobs lack an atomic claim / overlap guard
+
+- **Severity:** High
+- **Area:** Scheduler concurrency / duplicate delivery
+- **Evidence:** `src/index.ts`, `src/jobs/scheduler.ts`, `src/repositories/d1ScheduledRepository.ts`
+- **Observation:** Each Cron invocation queries pending rows and begins sending without atomically claiming a row or acquiring a lease. No in-progress state or concurrency guard is visible in the reviewed path.
+- **Risk:** Concurrent or overlapping invocations may process the same scheduled message and deliver it more than once, even without a recipient-specific failure.
+- **Required remediation:** Implement an atomic database claim/lease with expiry and worker ownership, then persist recipient-level delivery state and idempotency semantics. Do not rely on an in-memory lock in a serverless Worker.
+- **Acceptance criteria:** A concurrency test launches two scheduler workers against the same due row and proves only one can claim each recipient delivery.
+
+### AUD-012 — Telegram contact ownership is not verified in registration
+
+- **Severity:** Medium
+- **Area:** Personal data integrity / registration validation
+- **Evidence:** `src/flows/registration.ts`, `src/core/telegram/adapter.ts`
+- **Observation:** The registration flow stores `ctx.contact.phoneNumber` but the inspected flow does not verify that the shared contact belongs to the Telegram account performing registration.
+- **Risk:** A user may submit another person's contact, resulting in inaccurate or unauthorized personal-data association.
+- **Required remediation:** Prefer removing phone collection entirely for NEXORA. If a future approved requirement needs it, require Telegram contact ownership validation, define purpose/retention, and test forged/third-party contact payloads.
+- **Acceptance criteria:** Phone collection is absent unless separately approved; if enabled, only a contact whose Telegram user ID matches the authenticated sender is accepted.
+
+### 8.4 Audit limitations still open
+
+The pinned-source pass improves coverage but is not a complete security certification. In particular:
+
+- No dependencies were installed; no `npm audit`, OSV scan, SBOM, build, typecheck, or runtime test was executed.
+- Lockfile contents were not yet analyzed package-by-package for direct/transitive dependency risks.
+- No dynamic testing, penetration testing, fuzzing, or Cloudflare deployment test was performed.
+- No test suite exists in the pinned source tree; required tests must be authored as part of remediation.
+- The admin Vue source was previously sampled for product fit, not exhaustively audited for every browser-side data flow.
+- Cloudflare account-level access controls, D1 production data, secrets, and deployment settings were not accessed.
+
+**Updated decision remains: HOLD — audit only.** No upstream application code has been added to NEXORA, no dependency installation or deployment has been performed, and the currently deployed NEXORA Worker has not been changed.
