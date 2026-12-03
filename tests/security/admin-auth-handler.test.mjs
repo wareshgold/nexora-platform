@@ -13,8 +13,22 @@ const env = {
 
 function makeRepository(admin = { principalId: "principal-owner", roles: ["owner"] }) {
   const sessions = new Map();
+  const auditEvents = [];
+  const loginAttempts = new Map();
   return {
     sessions,
+    auditEvents,
+    async consumeAdminLoginAttempt(keyHash, options) {
+      const current = loginAttempts.get(keyHash) ?? 0;
+      if (current >= options.maxAttempts) {
+        return { allowed: false, attempts: current, retryAfterSeconds: options.blockSeconds };
+      }
+      loginAttempts.set(keyHash, current + 1);
+      return { allowed: true, attempts: current + 1, retryAfterSeconds: 0 };
+    },
+    async writeAuditEvent(event) {
+      auditEvents.push(structuredClone(event));
+    },
     async findActiveAdminByEmail(email) {
       return email === "owner@nexora.example" ? admin : null;
     },
@@ -41,8 +55,8 @@ function makeRepository(admin = { principalId: "principal-owner", roles: ["owner
   };
 }
 
-function request(path, { method = "GET", cookie, csrf, origin = ORIGIN, access = true } = {}) {
-  const headers = {};
+function request(path, { method = "GET", cookie, csrf, origin = ORIGIN, access = true, ip = "203.0.113.10" } = {}) {
+  const headers = { "CF-Connecting-IP": ip };
   if (origin !== null) headers.Origin = origin;
   if (cookie) headers.Cookie = cookie;
   if (csrf) headers["X-CSRF-Token"] = csrf;
@@ -140,4 +154,63 @@ test("unknown roles and paths are not granted an administrative session", async 
   assert.equal(denied.status, 403);
   const missing = await handler(request("/admin/users"), env);
   assert.equal(missing.status, 404);
+});
+
+
+test("login is throttled after five attempts per Cloudflare client IP and emits a denial audit event", async () => {
+  const repository = makeRepository();
+  const handler = createAdminAuthHandler({
+    repository,
+    verifyAccess: async () => { throw new Error("invalid assertion"); },
+  });
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const response = await handler(request("/admin/auth/login", { method: "POST" }), env);
+    assert.equal(response.status, 401);
+  }
+  const limited = await handler(request("/admin/auth/login", { method: "POST" }), env);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "900");
+  assert.equal((await limited.json()).error, "rate_limited");
+  assert.equal(repository.auditEvents.filter((event) => event.reason === "rate_limited").length, 0);
+  assert.ok(repository.auditEvents.some((event) =>
+    event.action === "admin.login_denied" && event.metadata.reason === "rate_limited"));
+  assert.equal(repository.auditEvents.filter((event) => event.action === "admin.login_denied").length, 6);
+  assert.equal(repository.sessions.size, 0);
+});
+
+test("login throttling is isolated by client IP and does not persist raw IP or Access identity", async () => {
+  const repository = makeRepository();
+  const handler = createAdminAuthHandler({
+    repository,
+    verifyAccess: async () => { throw new Error("invalid assertion"); },
+  });
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await handler(request("/admin/auth/login", { method: "POST", ip: "203.0.113.10" }), env);
+  }
+  const otherIp = await handler(request("/admin/auth/login", { method: "POST", ip: "203.0.113.11" }), env);
+  assert.equal(otherIp.status, 401);
+  const serialized = JSON.stringify(repository.auditEvents);
+  assert.doesNotMatch(serialized, /203\.0\.113\.10|owner@nexora\.example|test-access-jwt/);
+});
+
+test("successful login and logout write minimal audit events", async () => {
+  const repository = makeRepository();
+  const handler = createAdminAuthHandler({
+    repository,
+    verifyAccess: async () => ({ email: "owner@nexora.example" }),
+  });
+  const login = await handler(request("/admin/auth/login", { method: "POST" }), env);
+  assert.equal(login.status, 200);
+  assert.ok(repository.auditEvents.some((event) =>
+    event.action === "admin.login" && event.outcome === "success"
+      && event.actorPrincipalId === "principal-owner"));
+  const cookies = getCookies(login);
+  const csrf = cookies.find((value) => value.startsWith("__Host-nexora-csrf=")).split("=")[1];
+  const logout = await handler(request("/admin/auth/logout", {
+    method: "POST", cookie: cookies.join("; "), csrf,
+  }), env);
+  assert.equal(logout.status, 200);
+  assert.ok(repository.auditEvents.some((event) =>
+    event.action === "admin.logout" && event.outcome === "success"
+      && event.actorPrincipalId === "principal-owner"));
 });
