@@ -11,11 +11,13 @@ export const ROLES = Object.freeze({
   SUPPORT_AGENT: "support_agent",
   BILLING_ADMIN: "billing_admin",
   CUSTOMER: "customer",
+  DEPLOYMENT_SERVICE: "deployment_service",
 });
 
 export const PERMISSIONS = Object.freeze({
   DASHBOARD_READ: "dashboard:read",
   CUSTOMER_READ_ANY: "customer:read:any",
+  CUSTOMER_READ_MINIMAL: "customer:read:minimal",
   CUSTOMER_READ_ASSIGNED: "customer:read:assigned",
   CUSTOMER_READ_OWN: "customer:read:own",
   CUSTOMER_UPDATE_LIMITED: "customer:update:limited",
@@ -31,6 +33,7 @@ export const PERMISSIONS = Object.freeze({
   ROLE_GRANT: "role:grant",
   DATA_EXPORT_ALL: "data:export:all",
   SECRET_MANAGE: "secret:manage",
+  RELEASE_APPROVE: "release:approve",
   PRODUCTION_DEPLOY: "production:deploy",
 });
 
@@ -39,6 +42,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
   [ROLES.OWNER]: Object.freeze([
     PERMISSIONS.DASHBOARD_READ,
     PERMISSIONS.CUSTOMER_READ_ANY,
+    PERMISSIONS.CUSTOMER_READ_MINIMAL,
     PERMISSIONS.CUSTOMER_UPDATE_LIMITED,
     PERMISSIONS.CUSTOMER_SUSPEND,
     PERMISSIONS.SUBSCRIPTION_READ_ANY,
@@ -50,11 +54,11 @@ export const ROLE_PERMISSIONS = Object.freeze({
     PERMISSIONS.ROLE_GRANT,
     PERMISSIONS.DATA_EXPORT_ALL,
     PERMISSIONS.SECRET_MANAGE,
-    PERMISSIONS.PRODUCTION_DEPLOY,
+    PERMISSIONS.RELEASE_APPROVE,
   ]),
   [ROLES.OPERATIONS_ADMIN]: Object.freeze([
     PERMISSIONS.DASHBOARD_READ,
-    PERMISSIONS.CUSTOMER_READ_ANY,
+    PERMISSIONS.CUSTOMER_READ_MINIMAL,
     PERMISSIONS.CUSTOMER_UPDATE_LIMITED,
     PERMISSIONS.CUSTOMER_SUSPEND,
     PERMISSIONS.SUPPORT_REPLY_ASSIGNED,
@@ -73,6 +77,10 @@ export const ROLE_PERMISSIONS = Object.freeze({
     PERMISSIONS.CUSTOMER_READ_OWN,
     PERMISSIONS.SUBSCRIPTION_READ_OWN,
     PERMISSIONS.SUPPORT_CREATE_OWN,
+  ]),
+  // Deployment authority belongs to a separately scoped CI principal, never a human app role.
+  [ROLES.DEPLOYMENT_SERVICE]: Object.freeze([
+    PERMISSIONS.PRODUCTION_DEPLOY,
   ]),
 });
 
@@ -97,7 +105,11 @@ export function hasPermission(role, permission) {
  */
 export function canAccessCustomer(context, permission) {
   if (!context || !hasPermission(context.role, permission)) return false;
-  if (context.role === ROLES.OWNER || context.role === ROLES.OPERATIONS_ADMIN) return true;
+  if (context.role === ROLES.OWNER) return true;
+  if (context.role === ROLES.OPERATIONS_ADMIN) {
+    return permission === PERMISSIONS.CUSTOMER_READ_MINIMAL
+      || permission === PERMISSIONS.CUSTOMER_UPDATE_LIMITED;
+  }
   if (context.role === ROLES.CUSTOMER) return context.principalId === context.customerId;
   if (context.role === ROLES.SUPPORT_AGENT) {
     return permission === PERMISSIONS.CUSTOMER_READ_ASSIGNED
