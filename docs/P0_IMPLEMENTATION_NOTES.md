@@ -94,3 +94,20 @@ The workflow now initializes Git explicitly with `git init --object-format=sha25
 - Last observed state: queued / starting; the SHA-256 fetch and GitHub-hosted test execution are not yet confirmed.
 
 An isolated local mirror of the committed security helper/test logic was also run under Node 22: **16 tests passed, 0 failed**. This is a local logic check, not a substitute for the GitHub Actions run against the exact branch checkout. Final acceptance still requires the corrected CI run to complete green.
+
+
+## 10. Corrected CI result — PASS
+
+The SHA-256-aware checkout workflow completed successfully.
+
+- Workflow run: `47064013912`
+- Run URL: https://github.com/wareshgold/nexora-platform/actions/runs/47064013912
+- Job: `security-tests`
+- Runner: Ubuntu 26.04, Node.js 22.23.5
+- Checkout: SHA-256 repository initialized and feature branch fetched successfully
+- Test command: `node --test tests/security/*.test.mjs`
+- Result: **16 passed, 0 failed, 0 skipped**
+
+The test run includes webhook secret acceptance/rejection, deny-by-default role permissions, owner-only role grants, CI-only production deployment permission, support/billing/customer scoping, no trading credential permission, identifier validation, ISO timestamp validation including invalid calendar dates, bounded strings, and Origin allowlisting.
+
+This is a passing unit-test baseline for isolated helper modules only. It does not certify route integration, D1 constraints, session management, CSRF token lifecycle, webhook idempotency, Telegram delivery, or production readiness.
