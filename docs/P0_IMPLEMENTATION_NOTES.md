@@ -111,3 +111,37 @@ The SHA-256-aware checkout workflow completed successfully.
 The test run includes webhook secret acceptance/rejection, deny-by-default role permissions, owner-only role grants, CI-only production deployment permission, support/billing/customer scoping, no trading credential permission, identifier validation, ISO timestamp validation including invalid calendar dates, bounded strings, and Origin allowlisting.
 
 This is a passing unit-test baseline for isolated helper modules only. It does not certify route integration, D1 constraints, session management, CSRF token lifecycle, webhook idempotency, Telegram delivery, or production readiness.
+
+## 11. P0 implementation expansion — isolated runtime primitives
+
+The feature branch now includes additional code and tests beyond the initial 16-test baseline:
+
+- `src/security/webhook-handler.mjs`: authenticates before reading/parsing the body, enforces JSON content type and a streaming byte limit, validates the Telegram update envelope, claims the update through a repository lease, and persists success/failure using the same lease token.
+- `src/repositories/d1-security-repository.mjs`: D1 repository methods for hashed session records, revocation, atomic webhook update claims, lease-fenced terminal transitions, and per-recipient delivery claims.
+- `src/security/session-security.mjs`: independent opaque session/CSRF token generation, SHA-256 verifiers, exact trusted-Origin validation, and session-bound synchronizer-token verification.
+- `src/security/telegram-response.mjs`: rejects HTTP-level failures and Telegram `ok:false` responses.
+- `src/security/scheduled-delivery.mjs`: tracks recipients independently and requires lease tokens for status updates.
+- `db/migrations/0001_nexora_security_core.sql`: constrained schema for principals, sessions, role grants, subscriptions, support cases, audit events, Telegram update claims, scheduled notices, and per-recipient deliveries.
+
+## 12. Current CI result — 58/58
+
+- Workflow run: `47065317617`
+- Result: **58 passed, 0 failed, 0 skipped**
+- Job: `security-tests`
+- Includes execution of the migration and D1 repository SQL through Node 22's built-in SQLite engine, plus request/session/webhook/delivery unit tests.
+- Run URL: https://github.com/wareshgold/nexora-platform/actions/runs/47065317617
+
+The SQLite-backed tests validate schema constraints, foreign keys, uniqueness, lease recovery, retryable webhook processing, session revocation, duplicate delivery prevention, delivery retry backoff, and terminal attempt limits. This is not a Cloudflare D1 integration test; D1 platform behavior still requires isolated D1 testing.
+
+## 13. Remaining integration and security gaps
+
+- No Worker entrypoint or Hono routes have been connected to these primitives.
+- No production or staging D1 database has been created or migrated.
+- No password/identity-provider login flow, session cookie issuance route, logout route, step-up authentication, login throttling, or session rotation-on-privilege-change route exists yet.
+- CSRF verification requires the caller to resolve an active session and supply its stored CSRF hash; that route middleware is not yet wired.
+- Webhook dispatch side effects still need idempotency/outbox design. A D1 lease alone cannot guarantee exactly-once Telegram side effects across a crash after provider acceptance.
+- Scheduled delivery helper and repository need a Cron worker integration, recipient query, durable outbox/reconciliation, and Cloudflare D1 concurrency testing.
+- Telegram API response helper is not yet wired into a Telegram client.
+- The migration is a feature-branch artifact only and must not be applied to the active Worker database without separate review and explicit approval.
+
+No production Worker, webhook configuration, Cloudflare secret, Telegram bot, or live database was modified.
