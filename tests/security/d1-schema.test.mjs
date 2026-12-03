@@ -23,6 +23,9 @@ function database() {
             first() {
               return sqlite.prepare(sql).get(...values) ?? null;
             },
+            all() {
+              return { results: sqlite.prepare(sql).all(...values) };
+            },
           };
         },
       };
