@@ -23,12 +23,20 @@ export class D1SecurityRepository {
   }
 
   async createSession(session) {
+    if (!session || !/^[a-f0-9]{64}$/.test(session.sessionIdHash ?? "")
+      || !/^[a-f0-9]{64}$/.test(session.csrfTokenHash ?? "")
+      || typeof session.principalId !== "string" || session.principalId.length === 0) {
+      throw new TypeError("invalid_session_record");
+    }
+    const now = this.now();
+    const expiry = Date.parse(session.expiresAt);
+    if (!Number.isFinite(expiry) || expiry <= Date.parse(now)) throw new TypeError("invalid_session_expiry");
     await this.run(
       `INSERT INTO sessions
         (session_id_hash,principal_id,csrf_token_hash,auth_level,created_at,last_seen_at,expires_at)
        VALUES (?,?,?,'standard',?,?,?)`,
       session.sessionIdHash, session.principalId, session.csrfTokenHash,
-      this.now(), this.now(), session.expiresAt,
+      now, now, new Date(expiry).toISOString(),
     );
   }
 
