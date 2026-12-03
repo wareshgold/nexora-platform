@@ -159,3 +159,25 @@ No production Worker, webhook configuration, Cloudflare secret, Telegram bot, or
 - Run URL: https://github.com/wareshgold/nexora-platform/actions/runs/47065514255
 
 The dispatcher remains injected because the audited upstream bot router is not adopted into NEXORA. This prevents accidental coupling to the unsafe `/promote` and legacy registration flows.
+
+
+## 15. Hybrid Admin Authentication — isolated implementation in progress
+
+The feature branch now contains the first hybrid authentication implementation:
+
+- Cloudflare Access JWT verification (RS256 signature, \`kid\`/JWKS, issuer, audience, \`exp\`, \`nbf\`).
+- A separate \`admin_access_identities\` mapping migration; it does not provision users or roles.
+- D1 lookup requiring active Access mapping, active principal, and active human Admin role.
+- \`POST /admin/auth/login\`, \`GET /admin/auth/me\`, \`POST /admin/auth/logout\`.
+- Opaque \`__Host-\` session cookie, hashed server-side session ID, separate session-bound CSRF verifier, exact Origin on state-changing routes.
+- Access identity is checked again on every implemented auth route and must match the session principal.
+- Worker factory exposes only these explicit auth routes; other Admin routes remain 404.
+- Added Cloudflare JWT, Admin session lifecycle, D1 identity lookup, and Worker route tests.
+
+### Not yet accepted
+
+The first CI attempt on this implementation failed: **72 passed, 4 failed**. The failures exposed cookie header forwarding, a missing SQLite adapter \`all()\` method, and a malformed test input. These were corrected in follow-up commits, and a safe-method Origin check was also corrected. The latest CI run must complete green before this implementation is accepted.
+
+Remaining gaps: Cloudflare Access app/policy configuration in an isolated environment, actual Cloudflare D1 integration, generic Admin API authorization middleware, login throttling, audit events, step-up authentication, session revocation after role changes, bounded JWKS caching/key-rotation tests, and reviewed out-of-band Owner provisioning.
+
+No migration was applied to any live database. No Worker deployment, production Access configuration, Secret, webhook, or Telegram bot was changed.
