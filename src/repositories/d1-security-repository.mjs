@@ -1,0 +1,148 @@
+/**
+ * D1 repository for webhook update claims and per-recipient delivery leases.
+ * Requires db binding with D1 prepare/bind/run semantics.
+ */
+export class D1SecurityRepository {
+  constructor(db, options = {}) {
+    if (!db || typeof db.prepare !== "function") throw new TypeError("D1 database binding required");
+    this.db = db;
+    this.now = options.now ?? (() => new Date().toISOString());
+    this.newToken = options.newToken ?? (() => crypto.randomUUID());
+    this.leaseMs = options.leaseMs ?? 120_000;
+    if (!Number.isSafeInteger(this.leaseMs) || this.leaseMs < 1_000) {
+      throw new TypeError("leaseMs must be at least 1000");
+    }
+  }
+
+  leaseExpiry(now) {
+    return new Date(Date.parse(now) + this.leaseMs).toISOString();
+  }
+
+  async run(sql, ...values) {
+    return this.db.prepare(sql).bind(...values).run();
+  }
+
+  async claimUpdate(updateId) {
+    const now = this.now();
+    const token = this.newToken();
+    const expires = this.leaseExpiry(now);
+    const result = await this.run(
+      `INSERT INTO telegram_updates
+        (update_id,status,attempts,lease_token,lease_expires_at,received_at,updated_at)
+       VALUES (?,'processing',1,?,?,?,?)
+       ON CONFLICT(update_id) DO UPDATE SET
+         status='processing',
+         attempts=telegram_updates.attempts+1,
+         lease_token=excluded.lease_token,
+         lease_expires_at=excluded.lease_expires_at,
+         next_retry_at=NULL,
+         error_code=NULL,
+         updated_at=excluded.updated_at
+       WHERE
+         (telegram_updates.status='failed_retryable'
+           AND (telegram_updates.next_retry_at IS NULL OR telegram_updates.next_retry_at <= excluded.updated_at))
+         OR (telegram_updates.status='processing'
+           AND telegram_updates.lease_expires_at <= excluded.updated_at)`,
+      updateId, token, expires, now, now,
+    );
+    return result.meta?.changes === 1 ? token : null;
+  }
+
+  async markProcessed(updateId, leaseToken) {
+    if (!leaseToken) throw new Error("webhook_lease_token_required");
+    const now = this.now();
+    const result = await this.run(
+      `UPDATE telegram_updates
+       SET status='processed', lease_token=NULL, lease_expires_at=NULL,
+           next_retry_at=NULL, processed_at=?, updated_at=?
+       WHERE update_id=? AND status='processing' AND lease_token=?`,
+      now, now, updateId, leaseToken,
+    );
+    if (result.meta?.changes !== 1) throw new Error("webhook_lease_lost");
+  }
+
+  async markFailed(updateId, code, leaseToken) {
+    if (!leaseToken) throw new Error("webhook_lease_token_required");
+    const now = this.now();
+    const result = await this.run(
+      `UPDATE telegram_updates
+       SET status='failed_retryable', lease_token=NULL, lease_expires_at=NULL,
+           next_retry_at=?, error_code=?, updated_at=?
+       WHERE update_id=? AND status='processing' AND lease_token=?`,
+      now, code, now, updateId, leaseToken,
+    );
+    if (result.meta?.changes !== 1) throw new Error("webhook_lease_lost");
+  }
+
+  async claimDelivery(noticeId, recipientPrincipalId, recipientTelegramId) {
+    const now = this.now();
+    const token = this.newToken();
+    const expires = this.leaseExpiry(now);
+    const result = await this.run(
+      `INSERT INTO notice_deliveries
+        (id,notice_id,recipient_principal_id,recipient_telegram_id,status,attempts,
+         lease_token,lease_expires_at,created_at,updated_at)
+       VALUES (?,?,?,?,'processing',1,?,?,?,?)
+       ON CONFLICT(notice_id,recipient_principal_id) DO UPDATE SET
+         status='processing',
+         attempts=notice_deliveries.attempts+1,
+         lease_token=excluded.lease_token,
+         lease_expires_at=excluded.lease_expires_at,
+         next_retry_at=NULL,
+         error_code=NULL,
+         updated_at=excluded.updated_at
+       WHERE
+         (notice_deliveries.status='failed_retryable'
+           AND (notice_deliveries.next_retry_at IS NULL OR notice_deliveries.next_retry_at <= excluded.updated_at))
+         OR (notice_deliveries.status='processing'
+           AND notice_deliveries.lease_expires_at <= excluded.updated_at)`,
+      token, noticeId, recipientPrincipalId, recipientTelegramId,
+      token, expires, now, now,
+    );
+    return result.meta?.changes === 1 ? token : null;
+  }
+
+  async markDeliverySent(noticeId, recipientPrincipalId, leaseToken, metadata = {}) {
+    if (!leaseToken) throw new Error("delivery_lease_token_required");
+    const now = this.now();
+    const result = await this.run(
+      `UPDATE notice_deliveries
+       SET status='sent', lease_token=NULL, lease_expires_at=NULL, next_retry_at=NULL,
+           provider_message_id=?, error_code=NULL, sent_at=?, updated_at=?
+       WHERE notice_id=? AND recipient_principal_id=? AND status='processing' AND lease_token=?`,
+      metadata.messageId == null ? null : String(metadata.messageId),
+      now, now, noticeId, recipientPrincipalId, leaseToken,
+    );
+    if (result.meta?.changes !== 1) throw new Error("delivery_lease_lost");
+  }
+
+  async markDeliveryFailed(noticeId, recipientPrincipalId, leaseToken, code) {
+    if (!leaseToken) throw new Error("delivery_lease_token_required");
+    const now = this.now();
+    const result = await this.run(
+      `UPDATE notice_deliveries
+       SET status='failed_retryable', lease_token=NULL, lease_expires_at=NULL,
+           next_retry_at=?, error_code=?, updated_at=?
+       WHERE notice_id=? AND recipient_principal_id=? AND status='processing' AND lease_token=?`,
+      now, code, now, noticeId, recipientPrincipalId, leaseToken,
+    );
+    if (result.meta?.changes !== 1) throw new Error("delivery_lease_lost");
+  }
+
+  async markNoticeSummary(noticeId) {
+    await this.run(
+      `UPDATE scheduled_notices
+       SET status = CASE
+         WHEN (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=?) = 0 THEN status
+         WHEN (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=? AND status='sent')
+            = (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=?) THEN 'sent'
+         WHEN (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=? AND status='sent') > 0 THEN 'partial'
+         WHEN (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=? AND status IN ('failed_retryable','failed_terminal'))
+            = (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=?) THEN 'failed'
+         ELSE 'processing'
+       END, updated_at=?
+       WHERE id=?`,
+      noticeId, noticeId, noticeId, noticeId, noticeId, noticeId, this.now(), noticeId,
+    );
+  }
+}
