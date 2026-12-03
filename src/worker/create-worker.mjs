@@ -1,0 +1,50 @@
+import { D1SecurityRepository } from "../repositories/d1-security-repository.mjs";
+import { createTelegramWebhookHandler } from "../security/webhook-handler.mjs";
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+});
+
+/**
+ * Create an isolated Worker fetch handler. The caller supplies the actual
+ * Telegram update dispatcher; this module never connects to the active Worker.
+ *
+ * Required bindings:
+ * - TELEGRAM_WEBHOOK_SECRET: Cloudflare Secret
+ * - DB: isolated Cloudflare D1 binding
+ *
+ * @param {{dispatchTelegramUpdate:(update:object,env:object)=>Promise<void>,repositoryFactory?:(db:object)=>object,maxWebhookBodyBytes?:number}} options
+ */
+export function createNexoraWorker(options) {
+  if (typeof options?.dispatchTelegramUpdate !== "function") {
+    throw new TypeError("dispatchTelegramUpdate function required");
+  }
+  const repositoryFactory = options.repositoryFactory ?? ((db) => new D1SecurityRepository(db));
+
+  return {
+    async fetch(request, env) {
+      const url = new URL(request.url);
+      if (request.method === "GET" && url.pathname === "/health") {
+        return json({ service: "nexora-isolated-worker", status: "ok" });
+      }
+
+      if (request.method === "POST" && url.pathname === "/telegram/webhook") {
+        if (typeof env?.TELEGRAM_WEBHOOK_SECRET !== "string" || env.TELEGRAM_WEBHOOK_SECRET.length === 0) {
+          return json({ ok: false, error: "webhook_not_configured" }, 503);
+        }
+        if (!env?.DB) return json({ ok: false, error: "database_not_configured" }, 503);
+
+        const handler = createTelegramWebhookHandler({
+          secret: env.TELEGRAM_WEBHOOK_SECRET,
+          repository: repositoryFactory(env.DB),
+          dispatch: (update) => options.dispatchTelegramUpdate(update, env),
+          maxBodyBytes: options.maxWebhookBodyBytes,
+        });
+        return handler(request);
+      }
+
+      return json({ ok: false, error: "not_found" }, 404);
+    },
+  };
+}
