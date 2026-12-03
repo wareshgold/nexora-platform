@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { D1SecurityRepository } from "../../src/repositories/d1-security-repository.mjs";
+
+const migration = readFileSync(new URL("../../db/migrations/0001_nexora_security_core.sql", import.meta.url), "utf8");
+
+function database() {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(migration);
+  const d1 = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            run() {
+              const result = sqlite.prepare(sql).run(...values);
+              return { meta: { changes: Number(result.changes) } };
+            },
+            first() {
+              return sqlite.prepare(sql).get(...values) ?? null;
+            },
+          };
+        },
+      };
+    },
+  };
+  return { sqlite, d1 };
+}
+
+function insertPrincipal(sqlite, id = "principal-owner") {
+  sqlite.prepare("INSERT INTO principals (id,status,created_at,updated_at) VALUES (?,'active',?,?)")
+    .run(id, "2026-12-03T08:00:00.000Z", "2026-12-03T08:00:00.000Z");
+}
+
+test("migration creates all expected tables and indexes", () => {
+  const { sqlite } = database();
+  const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name);
+  for (const name of ["principals", "sessions", "role_assignments", "subscriptions", "support_cases", "audit_events", "telegram_updates", "scheduled_notices", "notice_deliveries"]) {
+    assert.ok(tables.includes(name), `missing table: ${name}`);
+  }
+  const principalColumns = sqlite.prepare("PRAGMA table_info(principals)").all().map((row) => row.name);
+  assert.equal(principalColumns.includes("phone"), false);
+  assert.equal(principalColumns.includes("broker_password"), false);
+});
+
+test("migration enforces foreign keys, role enums and one active role grant", () => {
+  const { sqlite } = database();
+  insertPrincipal(sqlite);
+  assert.throws(() => sqlite.prepare(
+    "INSERT INTO role_assignments (id,principal_id,role,granted_by,reason,granted_at) VALUES ('r1','missing','owner','missing','reason','2026-12-03T08:00:00Z')",
+  ).run());
+  sqlite.prepare(
+    "INSERT INTO role_assignments (id,principal_id,role,granted_by,reason,granted_at) VALUES ('r1','principal-owner','owner','principal-owner','bootstrap','2026-12-03T08:00:00Z')",
+  ).run();
+  assert.throws(() => sqlite.prepare(
+    "INSERT INTO role_assignments (id,principal_id,role,granted_by,reason,granted_at) VALUES ('r2','principal-owner','superuser','principal-owner','bad role','2026-12-03T08:00:00Z')",
+  ).run());
+  assert.throws(() => sqlite.prepare(
+    "INSERT INTO role_assignments (id,principal_id,role,granted_by,reason,granted_at) VALUES ('r3','principal-owner','owner','principal-owner','duplicate active','2026-12-03T08:00:00Z')",
+  ).run());
+});
+
+test("D1 repository claims webhook updates once and fences stale leases", async () => {
+  const { d1 } = database();
+  let now = "2026-12-03T08:00:00.000Z";
+  let token = 0;
+  const repo = new D1SecurityRepository(d1, { now: () => now, newToken: () => `lease-${++token}`, leaseMs: 120_000 });
+  const first = await repo.claimUpdate(101);
+  assert.equal(first, "lease-1");
+  assert.equal(await repo.claimUpdate(101), null);
+  now = "2026-12-03T08:03:00.000Z";
+  const recovered = await repo.claimUpdate(101);
+  assert.equal(recovered, "lease-2");
+  await assert.rejects(() => repo.markProcessed(101, first), /webhook_lease_lost/);
+  await repo.markProcessed(101, recovered);
+  assert.equal(await repo.claimUpdate(101), null);
+});
+
+test("D1 repository retries a retryable webhook failure", async () => {
+  const { d1 } = database();
+  const repo = new D1SecurityRepository(d1, { now: () => "2026-12-03T08:00:00.000Z", newToken: (() => { let n = 0; return () => `retry-${++n}`; })() });
+  const first = await repo.claimUpdate(202);
+  await repo.markFailed(202, "dispatch_failed", first);
+  const retry = await repo.claimUpdate(202);
+  assert.equal(retry, "retry-2");
+  await repo.markProcessed(202, retry);
+});
+
+test("D1 repository prevents duplicate recipient delivery", async () => {
+  const { sqlite, d1 } = database();
+  insertPrincipal(sqlite);
+  sqlite.prepare(
+    "INSERT INTO scheduled_notices (id,created_by,kind,text_body,scheduled_at,status,created_at,updated_at) VALUES ('notice-1','principal-owner','text','hello','2026-12-03T08:00:00Z','queued','2026-12-03T08:00:00Z','2026-12-03T08:00:00Z')",
+  ).run();
+  const repo = new D1SecurityRepository(d1, { now: () => "2026-12-03T08:00:00.000Z", newToken: (() => { let n = 0; return () => `delivery-${++n}`; })() });
+  const first = await repo.claimDelivery("notice-1", "principal-owner", "telegram-1");
+  assert.equal(first, "delivery-1");
+  assert.equal(await repo.claimDelivery("notice-1", "principal-owner", "telegram-1"), null);
+  await repo.markDeliverySent("notice-1", "principal-owner", first, { messageId: 99 });
+  assert.equal(await repo.claimDelivery("notice-1", "principal-owner", "telegram-1"), null);
+  const row = sqlite.prepare("SELECT status,provider_message_id FROM notice_deliveries WHERE notice_id='notice-1'").get();
+  assert.deepEqual(row, { status: "sent", provider_message_id: "99" });
+});
+
+test("D1 repository revokes sessions and excludes them from lookup", async () => {
+  const { d1 } = database();
+  insertPrincipal((await Promise.resolve(database())).sqlite);
+  // Use a single database for session persistence.
+  const second = database();
+  insertPrincipal(second.sqlite);
+  const repo = new D1SecurityRepository(second.d1, { now: () => "2026-12-03T08:00:00.000Z" });
+  await repo.createSession({
+    sessionIdHash: "a".repeat(64), csrfTokenHash: "b".repeat(64),
+    principalId: "principal-owner", expiresAt: "2026-12-03T09:00:00.000Z",
+  });
+  assert.ok(await repo.findActiveSession("a".repeat(64)));
+  assert.equal(await repo.revokeSession("a".repeat(64)), true);
+  assert.equal(await repo.findActiveSession("a".repeat(64)), null);
+});
