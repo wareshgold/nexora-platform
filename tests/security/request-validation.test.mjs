@@ -25,6 +25,7 @@ test("timestamp parser requires ISO date-time with explicit timezone", () => {
   assert.equal(parseIsoTimestamp("2026-12-03 08:30:00"), null);
   assert.equal(parseIsoTimestamp("2026-12-03T08:30:00"), null);
   assert.equal(parseIsoTimestamp("not-a-date"), null);
+  assert.equal(parseIsoTimestamp("2026-02-31T08:30:00Z"), null);
 });
 
 test("bounded string validation does not silently truncate", () => {
