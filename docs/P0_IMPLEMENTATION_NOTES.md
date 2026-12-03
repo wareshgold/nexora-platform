@@ -135,7 +135,7 @@ The SQLite-backed tests validate schema constraints, foreign keys, uniqueness, l
 
 ## 13. Remaining integration and security gaps
 
-- No Worker entrypoint or Hono routes have been connected to these primitives.
+- `src/worker/create-worker.mjs` now wires an isolated `/telegram/webhook` and `/health` route to the handler and D1 repository through dependency injection. It is a testable Worker factory, not yet a deployable default Worker entrypoint, and no Hono routes have been added.
 - No production or staging D1 database has been created or migrated.
 - No password/identity-provider login flow, session cookie issuance route, logout route, step-up authentication, login throttling, or session rotation-on-privilege-change route exists yet.
 - CSRF verification requires the caller to resolve an active session and supply its stored CSRF hash; that route middleware is not yet wired.
@@ -145,3 +145,17 @@ The SQLite-backed tests validate schema constraints, foreign keys, uniqueness, l
 - The migration is a feature-branch artifact only and must not be applied to the active Worker database without separate review and explicit approval.
 
 No production Worker, webhook configuration, Cloudflare secret, Telegram bot, or live database was modified.
+
+
+## 14. Isolated Worker routing — 64/64
+
+- Added `src/worker/create-worker.mjs` as a dependency-injected Worker fetch-handler factory.
+- `GET /health` returns a minimal health response.
+- `POST /telegram/webhook` requires the webhook secret and D1 binding, then wires the authenticated handler to the D1 repository and injected update dispatcher.
+- Unimplemented admin and arbitrary routes return 404; no generic API surface is exposed.
+- Added Worker routing tests for valid dispatch, invalid secret, missing configuration, health, and closed route surface.
+- Workflow run: `47065514255`
+- Result: **64 passed, 0 failed, 0 skipped**
+- Run URL: https://github.com/wareshgold/nexora-platform/actions/runs/47065514255
+
+The dispatcher remains injected because the audited upstream bot router is not adopted into NEXORA. This prevents accidental coupling to the unsafe `/promote` and legacy registration flows.
