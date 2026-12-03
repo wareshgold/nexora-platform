@@ -1,5 +1,6 @@
 import { D1SecurityRepository } from "../repositories/d1-security-repository.mjs";
 import { createTelegramWebhookHandler } from "../security/webhook-handler.mjs";
+import { createAdminAuthHandler } from "../security/admin-auth-handler.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -27,6 +28,15 @@ export function createNexoraWorker(options) {
       const url = new URL(request.url);
       if (request.method === "GET" && url.pathname === "/health") {
         return json({ service: "nexora-isolated-worker", status: "ok" });
+      }
+
+      if (url.pathname.startsWith("/admin/auth/")) {
+        if (!env?.DB) return json({ ok: false, error: "database_not_configured" }, 503);
+        const handler = createAdminAuthHandler({
+          repository: repositoryFactory(env.DB),
+          verifyAccess: options.verifyAccessToken,
+        });
+        return handler(request, env);
       }
 
       if (request.method === "POST" && url.pathname === "/telegram/webhook") {
