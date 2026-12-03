@@ -213,3 +213,19 @@ The hybrid Admin auth slice now includes:
 New tests cover the route-level five-attempt threshold, HTTP 429/Retry-After, IP-key isolation, omission of raw IP/identity/token values from audit records, successful login/logout audit records, SQLite migration execution, atomic counter behavior, window reset, and audit metadata validation.
 
 This remains an isolated feature-branch implementation. Migration 0003 has not been applied to any Cloudflare D1 database. No Worker deployment, production configuration, Secret, webhook, or Telegram resource was changed.
+
+## 18. Admin Authorization Middleware — isolated implementation
+
+Implemented `src/security/admin-authorization-middleware.mjs` and wired the isolated Worker `/admin/api/*` namespace through it.
+
+- Exact method + path registry; empty by default; no wildcard matching.
+- Every registered route must declare a permission identifier, explicit allowlisted Admin roles, and a handler.
+- Each request verifies Cloudflare Access, resolves the currently active mapped Admin identity and roles, validates an active server-side session belonging to that same principal, and enforces the route's role allowlist.
+- All non-GET/HEAD methods require exact Origin and session-bound CSRF validation.
+- Denials are recorded as `admin.authorization_denied` / `admin_api` with a constrained reason code; audit write failure returns 503.
+- Current roles are queried per request, so a revoked role is not retained in a cached authorization context.
+- Worker tests verify that unregistered Admin API routes remain 404 and only explicitly registered handlers can execute.
+
+Scope limitation: no normalized permission-grant or resource-scope schema exists yet. The permission label in each route entry is metadata/context; actual authorization in this slice is the route's explicit role allowlist. Do not register sensitive business routes until resource-level authorization and the permission model are separately specified and tested.
+
+No business endpoint was added, no production route was opened, and no deployment or database migration was performed.
