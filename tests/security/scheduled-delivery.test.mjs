@@ -36,23 +36,23 @@ function fixture({ failRecipient } = {}) {
 test("records delivery separately per recipient and continues after one failure", async () => {
   const f = fixture({ failRecipient: "b" });
   const result = await deliverScheduledNotice({
-    notice: { id: "n1", kind: "text", text: "hello", recipients: ["a", "b", "c"] },
+    notice: { id: "n1", kind: "text", text: "hello", recipients: [{ principalId: "pa", telegramId: "a" }, { principalId: "pb", telegramId: "b" }, { principalId: "pc", telegramId: "c" }] },
     repository: f.repository,
     sender: f.sender,
   });
   assert.deepEqual(f.sent, ["a", "b", "c"]);
   assert.equal(result.sent, 2);
   assert.equal(result.failed, 1);
-  assert.equal(f.states.get("n1:a"), "sent");
-  assert.equal(f.states.get("n1:b"), "failed");
-  assert.equal(f.states.get("n1:c"), "sent");
+  assert.equal(f.states.get("n1:pa"), "sent");
+  assert.equal(f.states.get("n1:pb"), "failed");
+  assert.equal(f.states.get("n1:pc"), "sent");
 });
 
 test("skips already claimed recipients and does not resend them", async () => {
   const f = fixture();
-  f.states.set("n2:a", "sent");
+  f.states.set("n2:pa", "sent");
   const result = await deliverScheduledNotice({
-    notice: { id: "n2", kind: "text", text: "hello", recipients: ["a", "b"] },
+    notice: { id: "n2", kind: "text", text: "hello", recipients: [{ principalId: "pa", telegramId: "a" }, { principalId: "pb", telegramId: "b" }] },
     repository: f.repository,
     sender: f.sender,
   });
@@ -64,7 +64,7 @@ test("skips already claimed recipients and does not resend them", async () => {
 test("deduplicates recipient list before delivery", async () => {
   const f = fixture();
   const result = await deliverScheduledNotice({
-    notice: { id: "n3", kind: "text", text: "hello", recipients: ["a", "a"] },
+    notice: { id: "n3", kind: "text", text: "hello", recipients: [{ principalId: "pa", telegramId: "a" }, { principalId: "pa", telegramId: "a" }] },
     repository: f.repository,
     sender: f.sender,
   });
@@ -75,7 +75,7 @@ test("deduplicates recipient list before delivery", async () => {
 test("rejects media notice without file id", async () => {
   const f = fixture();
   await assert.rejects(() => deliverScheduledNotice({
-    notice: { id: "n4", kind: "photo", recipients: ["a"] },
+    notice: { id: "n4", kind: "photo", recipients: [{ principalId: "pa", telegramId: "a" }] },
     repository: f.repository,
     sender: f.sender,
   }), /requires fileId/);
