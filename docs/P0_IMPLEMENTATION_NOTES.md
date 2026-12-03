@@ -79,3 +79,18 @@ Do not mark the test suite as passed until the corrected run completes successfu
 The new security modules are isolated primitives, not an integrated Worker application. The repository still has no application runtime/package manifest on `develop`; no upstream template code has been copied into this feature branch. Therefore route-level security, D1 behavior, login/session behavior, and end-to-end webhook tests remain unimplemented.
 
 No deployment, secret access, production D1 operation, production Worker change, or webhook reconfiguration has occurred.
+
+
+## 9. CI checkout root cause and current verification
+
+The checkout failure was traced to the repository's SHA-256 Git object format. The standard checkout action initialized a SHA-1 repository and Git reported:
+
+`fatal: mismatched algorithms: client sha1; server sha256`
+
+The workflow now initializes Git explicitly with `git init --object-format=sha256`, verifies the object format, and fetches the branch using the read-only Actions token. The standard checkout action was removed; Node setup remains pinned to Node 22.
+
+- Corrected workflow commit: `9bdecd04c2ec8a4e38f5adb71b9a75a869d3719434e27375693145b2affbc3f7`
+- Corrected run: `47064013912`
+- Last observed state: queued / starting; the SHA-256 fetch and GitHub-hosted test execution are not yet confirmed.
+
+An isolated local mirror of the committed security helper/test logic was also run under Node 22: **16 tests passed, 0 failed**. This is a local logic check, not a substitute for the GitHub Actions run against the exact branch checkout. Final acceptance still requires the corrected CI run to complete green.
