@@ -132,3 +132,64 @@ test("isolated Worker does not expose unimplemented Admin API routes", async () 
   const response = await worker.fetch(new Request("https://isolated.example/admin/users"), env);
   assert.equal(response.status, 404);
 });
+
+
+test("Worker keeps Admin API closed without an explicit route policy", async () => {
+  const { worker, env } = setup();
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reports"), env);
+  assert.equal(response.status, 404);
+});
+
+test("Worker routes explicitly registered Admin APIs through the authorization middleware", async () => {
+  const sessionToken = "worker-session-token";
+  const { sha256Hex } = await import("../../src/security/session-security.mjs");
+  const sessionHash = await sha256Hex(sessionToken);
+  const calls = [];
+  const repository = {
+    async findActiveAdminByEmail(email) {
+      calls.push(["admin", email]);
+      return { principalId: "owner-1", roles: ["owner"] };
+    },
+    async findActiveSession(hash) {
+      calls.push(["session", hash]);
+      assert.equal(hash, sessionHash);
+      return {
+        session_id_hash: hash,
+        principal_id: "owner-1",
+        csrf_token_hash: "f".repeat(64),
+      };
+    },
+    async writeAuditEvent(event) { calls.push(["audit", event.action]); },
+  };
+  const worker = createNexoraWorker({
+    repositoryFactory: () => repository,
+    async dispatchTelegramUpdate() {},
+    async verifyAccessToken() { return { email: "owner@nexora.example" }; },
+    adminRoutes: {
+      "GET /admin/api/reports": {
+        permission: "reports:read",
+        roles: ["owner"],
+        handler: async (_request, _env, context) => {
+          calls.push(["handler", context.permission, context.principalId]);
+          return new Response(JSON.stringify({ ok: true }), {
+            headers: { "content-type": "application/json" },
+          });
+        },
+      },
+    },
+  });
+  const env = {
+    DB: { isolated: true },
+    ACCESS_TEAM_DOMAIN: "nexora.cloudflareaccess.com",
+    ACCESS_AUD: "audience-identifier",
+  };
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reports", {
+    headers: {
+      Cookie: "__Host-nexora-session=" + sessionToken,
+      "Cf-Access-Jwt-Assertion": "valid-access-assertion",
+    },
+  }), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.deepEqual(calls.map((entry) => entry[0]), ["admin", "session", "handler"]);
+});
