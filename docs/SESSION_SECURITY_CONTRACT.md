@@ -100,3 +100,19 @@ The Cloudflare Access application and its \`/admin/*\` policy must be configured
 - This slice does not yet provide generic Admin API authorization middleware, permission checks for future Admin business routes, login rate limiting, audit-event integration, step-up authentication, session revocation on role changes, or Cloudflare D1 platform integration tests.
 - The JWT verifier currently retrieves the JWKS endpoint for verification; production hardening still needs bounded key caching and key-rotation tests.
 - Do not apply migration 0002 to any shared or production database without a separate reviewed change and explicit approval.
+
+## 8. Admin login throttling and authentication audit
+
+The isolated Admin login route now requires the Cloudflare Worker `CF-Connecting-IP` request header and applies a database-backed per-client-IP fixed window:
+
+- Five login attempts are allowed per 15-minute window.
+- The next attempt is blocked for 15 minutes; blocked requests receive HTTP 429 and a `Retry-After` header.
+- The rate-limit key is SHA-256 hashed before persistence. Raw client IP, Access JWT, session token, CSRF token, and email are not written to the rate-limit table.
+- The limit is enforced before Access JWT verification. This is an application-level per-IP control; Cloudflare Access policy/rate controls remain an independent perimeter layer.
+- Missing client-IP context or rate-limit storage errors fail closed with HTTP 503.
+
+Authentication audit events are written to the existing `audit_events` table for successful Admin login, denied login (including origin, Access assertion, authorization, rate-limit and CSRF denials), and successful logout. Events use a server-generated correlation ID and the authenticated principal ID when known. Metadata is restricted to a short reason code; raw IP, email, JWTs, cookies, CSRF values, and request bodies are excluded.
+
+Successful login is not returned unless its audit write succeeds; the newly-created session is revoked if that audit write fails. Logout revokes the session before writing its audit event. Denial responses fail closed with HTTP 503 if their audit write cannot be persisted.
+
+Migration `0003_admin_login_rate_limits.sql` creates the isolated rate-limit table. Apply migrations 0001, 0002, and 0003 only to a newly-created isolated D1 database after review; no active or production database is changed by this branch work.
