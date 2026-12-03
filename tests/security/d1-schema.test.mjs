@@ -6,11 +6,13 @@ import { D1SecurityRepository } from "../../src/repositories/d1-security-reposit
 
 const migration = readFileSync(new URL("../../db/migrations/0001_nexora_security_core.sql", import.meta.url), "utf8");
 const adminMigration = readFileSync(new URL("../../db/migrations/0002_admin_access_identity.sql", import.meta.url), "utf8");
+const rateLimitMigration = readFileSync(new URL("../../db/migrations/0003_admin_login_rate_limits.sql", import.meta.url), "utf8");
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(migration);
   sqlite.exec(adminMigration);
+  sqlite.exec(rateLimitMigration);
   const d1 = {
     prepare(sql) {
       return {
@@ -42,7 +44,7 @@ function insertPrincipal(sqlite, id = "principal-owner") {
 test("migration creates all expected tables and indexes", () => {
   const { sqlite } = database();
   const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name);
-  for (const name of ["principals", "sessions", "role_assignments", "subscriptions", "support_cases", "audit_events", "telegram_updates", "scheduled_notices", "notice_deliveries", "admin_access_identities"]) {
+  for (const name of ["principals", "sessions", "role_assignments", "subscriptions", "support_cases", "audit_events", "telegram_updates", "scheduled_notices", "notice_deliveries", "admin_access_identities", "admin_login_rate_limits"]) {
     assert.ok(tables.includes(name), `missing table: ${name}`);
   }
   const principalColumns = sqlite.prepare("PRAGMA table_info(principals)").all().map((row) => row.name);
@@ -171,4 +173,51 @@ test("admin Access identity mapping requires an active principal and active role
   });
   sqlite.prepare("UPDATE admin_access_identities SET status='revoked' WHERE email='owner@nexora.example'").run();
   assert.equal(await repo.findActiveAdminByEmail("owner@nexora.example"), null);
+});
+
+
+test("admin login rate limiter atomically allows five attempts, blocks the sixth, and resets after its window", async () => {
+  const { d1, sqlite } = database();
+  const repo = new D1SecurityRepository(d1, { now: () => "2026-12-03T08:00:00.000Z" });
+  const keyHash = "c".repeat(64);
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    const result = await repo.consumeAdminLoginAttempt(keyHash);
+    assert.equal(result.allowed, true);
+    assert.equal(result.attempts, attempt);
+  }
+  const blocked = await repo.consumeAdminLoginAttempt(keyHash);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.attempts, 6);
+  assert.equal(blocked.retryAfterSeconds, 900);
+  const stored = sqlite.prepare("SELECT key_hash,attempts,blocked_until FROM admin_login_rate_limits").get();
+  assert.equal(stored.key_hash, keyHash);
+  assert.equal(stored.attempts, 6);
+  assert.equal(stored.blocked_until, "2026-12-03T08:15:00.000Z");
+  const otherKey = await repo.consumeAdminLoginAttempt("d".repeat(64));
+  assert.equal(otherKey.allowed, true);
+});
+
+test("D1 repository writes constrained Admin auth audit events without raw credentials", async () => {
+  const { d1, sqlite } = database();
+  insertPrincipal(sqlite, "principal-owner");
+  const repo = new D1SecurityRepository(d1, { now: () => "2026-12-03T08:00:00.000Z" });
+  await repo.writeAuditEvent({
+    action: "admin.login",
+    outcome: "success",
+    resourceType: "admin_auth",
+    actorPrincipalId: "principal-owner",
+    correlationId: "correlation-test-0001",
+    metadata: {},
+  });
+  const event = sqlite.prepare("SELECT actor_principal_id,action,resource_type,outcome,metadata_json FROM audit_events").get();
+  assert.equal(event.actor_principal_id, "principal-owner");
+  assert.equal(event.action, "admin.login");
+  assert.equal(event.resource_type, "admin_auth");
+  assert.equal(event.outcome, "success");
+  assert.equal(event.metadata_json, "{}");
+  await assert.rejects(() => repo.writeAuditEvent({
+    action: "admin.login", outcome: "success", resourceType: "admin_auth",
+    correlationId: "correlation-test-0002",
+    metadata: { accessToken: "must-not-be-recorded" },
+  }), /invalid_audit_metadata/);
 });
