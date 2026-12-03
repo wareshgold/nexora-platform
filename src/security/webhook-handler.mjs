@@ -42,10 +42,10 @@ async function readBoundedBody(request, maxBytes) {
 /**
  * Create a Telegram webhook handler.
  *
- * repository.claimUpdate(updateId) MUST be a durable, atomic unique-key claim
- * (for example INSERT ... ON CONFLICT DO NOTHING and checking changes).
- * It must return true to exactly one concurrent claimant.
- * repository.markProcessed/markFailed must persist terminal state.
+ * repository.claimUpdate(updateId) MUST atomically claim a new, retryable, or
+ * lease-expired update and return an opaque lease token; return null if another
+ * worker owns it or it is already processed.
+ * repository.markProcessed/markFailed must verify the lease token.
  *
  * @param {{secret: string, repository: {claimUpdate:(id:number)=>Promise<boolean>,markProcessed:(id:number)=>Promise<void>,markFailed:(id:number,code:string)=>Promise<void>}, dispatch:(update:object)=>Promise<void>, maxBodyBytes?:number}} options
  */
@@ -101,14 +101,15 @@ export function createTelegramWebhookHandler(options) {
       return json({ ok: false, error: "temporarily_unavailable" }, 503);
     }
     if (!claimed) return json({ ok: true, duplicate: true }, 200);
+    const leaseToken = typeof claimed === "string" ? claimed : null;
 
     try {
       await options.dispatch(update);
-      await options.repository.markProcessed(update.update_id);
+      await options.repository.markProcessed(update.update_id, leaseToken);
       return json({ ok: true, duplicate: false }, 200);
     } catch {
       try {
-        await options.repository.markFailed(update.update_id, "dispatch_failed");
+        await options.repository.markFailed(update.update_id, "dispatch_failed", leaseToken);
       } catch {
         // Preserve the retry response; durable recovery is the repository's responsibility.
       }
