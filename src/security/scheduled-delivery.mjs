@@ -2,9 +2,9 @@
  * Per-recipient scheduled delivery orchestration.
  *
  * Repository contract:
- * - claimDelivery(noticeId, recipientId) is atomic and unique per pair.
- * - markDeliverySent persists success and provider message metadata.
- * - markDeliveryFailed persists a redacted error code.
+ * - claimDelivery(noticeId, recipientId) atomically returns an opaque lease
+ *   token or null when already sent/owned by another worker.
+ * - markDeliverySent/Failed verify the lease token and persist state.
  * - markNoticeSummary recomputes aggregate state from persisted recipient rows.
  *
  * Exactly-once external delivery cannot be guaranteed when a provider accepts
@@ -41,16 +41,17 @@ export async function deliverScheduledNotice(input) {
       results.push({ recipientId, status: "already_claimed" });
       continue;
     }
+    const leaseToken = typeof claimed === "string" ? claimed : null;
 
     try {
       const providerResult = await sender.send(recipientId, notice);
-      await repository.markDeliverySent(notice.id, recipientId, {
+      await repository.markDeliverySent(notice.id, recipientId, leaseToken, {
         messageId: providerResult?.messageId ?? null,
       });
       results.push({ recipientId, status: "sent" });
     } catch {
       try {
-        await repository.markDeliveryFailed(notice.id, recipientId, "provider_delivery_failed");
+        await repository.markDeliveryFailed(notice.id, recipientId, leaseToken, "provider_delivery_failed");
       } catch {
         // The persisted claim remains visible for operational reconciliation.
       }
