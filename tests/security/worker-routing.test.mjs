@@ -80,3 +80,52 @@ test("isolated Worker does not expose unimplemented admin or arbitrary routes", 
   assert.equal((await worker.fetch(new Request("https://isolated.example/api/admin/users"), env)).status, 404);
   assert.equal((await worker.fetch(new Request("https://isolated.example/"), env)).status, 404);
 });
+
+
+test("isolated Worker wires the Admin Access/session routes through the injected repository", async () => {
+  const calls = [];
+  const repository = {
+    async findActiveAdminByEmail(email) {
+      calls.push(["admin", email]);
+      return { principalId: "owner-1", roles: ["owner"] };
+    },
+    async createSession(record) { calls.push(["session", record.principalId]); },
+    async findActiveSession() { return null; },
+    async revokeSession() { return true; },
+  };
+  const worker = createNexoraWorker({
+    repositoryFactory(db) {
+      calls.push(["repository", db]);
+      return repository;
+    },
+    async dispatchTelegramUpdate() {},
+    async verifyAccessToken(token, config) {
+      calls.push(["access", token, config.audience]);
+      return { email: "owner@nexora.example" };
+    },
+  });
+  const env = {
+    DB: { isolated: true },
+    ADMIN_TRUSTED_ORIGIN: "https://admin.nexora.example",
+    ADMIN_SESSION_TTL_SECONDS: "3600",
+    ACCESS_TEAM_DOMAIN: "nexora.cloudflareaccess.com",
+    ACCESS_AUD: "audience-identifier",
+  };
+  const request = new Request("https://isolated.example/admin/auth/login", {
+    method: "POST",
+    headers: {
+      Origin: "https://admin.nexora.example",
+      "Cf-Access-Jwt-Assertion": "signed-access-token",
+    },
+  });
+  const response = await worker.fetch(request, env);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).principalId, "owner-1");
+  assert.deepEqual(calls.map((entry) => entry[0]), ["repository", "access", "admin", "session"]);
+});
+
+test("isolated Worker does not expose unimplemented Admin API routes", async () => {
+  const { worker, env } = setup();
+  const response = await worker.fetch(new Request("https://isolated.example/admin/users"), env);
+  assert.equal(response.status, 404);
+});
