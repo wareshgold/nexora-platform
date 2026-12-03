@@ -56,3 +56,14 @@ The helper `hasAllowedOrigin` implements only a strict Origin comparison primiti
 - No role escalation through profile patch or user-controlled request fields.
 
 No credentials, sessions, secrets, or production authentication settings have been changed.
+
+## 6. Implemented isolated primitives (not route integration)
+
+The feature branch now includes:
+
+- `createSessionCredentials()`: creates independent opaque session and CSRF tokens and returns only SHA-256 hashes for persistence.
+- `D1SecurityRepository.createSession/findActiveSession/revokeSession`: persists the session ID hash and CSRF token hash, looks up only non-revoked unexpired sessions, and supports revocation.
+- `verifyCsrfRequest()`: requires a state-changing method, exact trusted Origin, and the session-bound `X-CSRF-Token`.
+- Cookie attribute constants: HttpOnly, Secure, SameSite=Strict, Path=/.
+
+These functions do not issue cookies or authenticate a login. Route middleware must validate the cookie token by hashing it and resolving the active session before using its CSRF hash. Password/IdP authentication, cookie issuance, logout endpoint, login throttling, step-up authentication, session rotation and privilege-change revocation remain unimplemented.
