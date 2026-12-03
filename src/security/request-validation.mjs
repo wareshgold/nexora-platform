@@ -31,6 +31,10 @@ export function parseIsoTimestamp(value) {
   if (typeof value !== "string") return null;
   const input = value.trim();
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(input)) return null;
+  const datePart = input.slice(0, 10).split("-").map(Number);
+  const [year, month, day] = datePart;
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (calendarCheck.getUTCFullYear() !== year || calendarCheck.getUTCMonth() !== month - 1 || calendarCheck.getUTCDate() !== day) return null;
   const timestamp = Date.parse(input);
   if (!Number.isFinite(timestamp)) return null;
   return new Date(timestamp).toISOString();
