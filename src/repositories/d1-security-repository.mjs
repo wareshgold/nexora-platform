@@ -30,6 +30,89 @@ export class D1SecurityRepository {
     return this.db.prepare(sql).bind(...values).run();
   }
 
+  async consumeAdminLoginAttempt(keyHash, options = {}) {
+    if (!/^[a-f0-9]{64}$/.test(keyHash ?? "")) throw new TypeError("invalid_rate_limit_key");
+    const windowSeconds = options.windowSeconds ?? 900;
+    const maxAttempts = options.maxAttempts ?? 5;
+    const blockSeconds = options.blockSeconds ?? 900;
+    for (const [name, value] of Object.entries({ windowSeconds, maxAttempts, blockSeconds })) {
+      if (!Number.isSafeInteger(value) || value < 1 || value > 86_400) {
+        throw new TypeError("invalid_rate_limit_" + name);
+      }
+    }
+    const now = this.now();
+    const nowMs = Date.parse(now);
+    if (!Number.isFinite(nowMs)) throw new TypeError("invalid_rate_limit_clock");
+    const windowCutoff = new Date(nowMs - windowSeconds * 1000).toISOString();
+    const blockUntil = new Date(nowMs + blockSeconds * 1000).toISOString();
+    const row = await this.db.prepare(
+      `INSERT INTO admin_login_rate_limits
+        (key_hash,window_started_at,attempts,blocked_until,updated_at)
+       VALUES (?,?,1,NULL,?)
+       ON CONFLICT(key_hash) DO UPDATE SET
+         attempts = CASE
+           WHEN admin_login_rate_limits.window_started_at <= ? THEN 1
+           WHEN admin_login_rate_limits.blocked_until IS NOT NULL
+             AND admin_login_rate_limits.blocked_until > ? THEN admin_login_rate_limits.attempts
+           ELSE admin_login_rate_limits.attempts + 1
+         END,
+         window_started_at = CASE
+           WHEN admin_login_rate_limits.window_started_at <= ? THEN excluded.window_started_at
+           ELSE admin_login_rate_limits.window_started_at
+         END,
+         blocked_until = CASE
+           WHEN admin_login_rate_limits.window_started_at <= ? THEN NULL
+           WHEN admin_login_rate_limits.blocked_until IS NOT NULL
+             AND admin_login_rate_limits.blocked_until > ? THEN admin_login_rate_limits.blocked_until
+           WHEN admin_login_rate_limits.attempts >= ? THEN excluded.blocked_until
+           ELSE NULL
+         END,
+         updated_at = excluded.updated_at
+       RETURNING attempts,blocked_until,window_started_at`,
+    ).bind(
+      keyHash, now, now, windowCutoff, now, windowCutoff, windowCutoff, now,
+      maxAttempts, blockUntil,
+    ).first();
+    if (!row) throw new Error("rate_limit_result_missing");
+    const blockedUntilMs = row.blocked_until ? Date.parse(row.blocked_until) : 0;
+    const allowed = !(blockedUntilMs > nowMs);
+    return {
+      allowed,
+      attempts: row.attempts,
+      retryAfterSeconds: allowed ? 0 : Math.max(1, Math.ceil((blockedUntilMs - nowMs) / 1000)),
+      blockedUntil: row.blocked_until ?? null,
+    };
+  }
+
+  async writeAuditEvent(event) {
+    const allowedActions = new Set(["admin.login", "admin.login_denied", "admin.logout"]);
+    if (!event || !allowedActions.has(event.action)
+      || event.resourceType !== "admin_auth"
+      || !["success", "denied", "failure"].includes(event.outcome)
+      || typeof event.correlationId !== "string" || event.correlationId.length < 16
+      || event.correlationId.length > 128
+      || (event.actorPrincipalId != null
+        && (typeof event.actorPrincipalId !== "string" || event.actorPrincipalId.length === 0))) {
+      throw new TypeError("invalid_audit_event");
+    }
+    const metadata = event.metadata ?? {};
+    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)
+      || Object.keys(metadata).some((key) => key !== "reason")
+      || (metadata.reason != null
+        && (typeof metadata.reason !== "string" || !/^[a-z0-9_]{1,64}$/.test(metadata.reason)))) {
+      throw new TypeError("invalid_audit_metadata");
+    }
+    const metadataJson = JSON.stringify(metadata);
+    if (metadataJson.length > 256) throw new TypeError("audit_metadata_too_large");
+    await this.run(
+      `INSERT INTO audit_events
+        (id,actor_principal_id,action,resource_type,resource_id,outcome,correlation_id,metadata_json,created_at)
+       VALUES (?,?,?,'admin_auth',NULL,?,?,?,?)`,
+      crypto.randomUUID(), event.actorPrincipalId ?? null, event.action,
+      event.outcome, event.correlationId, metadataJson, this.now(),
+    );
+  }
+
   async findActiveAdminByEmail(email) {
     if (typeof email !== "string" || email.trim().length === 0) return null;
     const identity = await this.db.prepare(
