@@ -85,6 +85,8 @@ test("isolated Worker does not expose unimplemented admin or arbitrary routes", 
 test("isolated Worker wires the Admin Access/session routes through the injected repository", async () => {
   const calls = [];
   const repository = {
+    async consumeAdminLoginAttempt() { return { allowed: true, attempts: 1, retryAfterSeconds: 0 }; },
+    async writeAuditEvent() {},
     async findActiveAdminByEmail(email) {
       calls.push(["admin", email]);
       return { principalId: "owner-1", roles: ["owner"] };
@@ -115,6 +117,7 @@ test("isolated Worker wires the Admin Access/session routes through the injected
     method: "POST",
     headers: {
       Origin: "https://admin.nexora.example",
+      "CF-Connecting-IP": "203.0.113.20",
       "Cf-Access-Jwt-Assertion": "signed-access-token",
     },
   });
