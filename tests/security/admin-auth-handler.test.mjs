@@ -88,7 +88,7 @@ test("login issues opaque HttpOnly session and readable CSRF cookie; me resolves
   assert.match(login.headers.getSetCookie().find((value) => value.startsWith("__Host-nexora-session=")), /HttpOnly/);
   assert.doesNotMatch(login.headers.getSetCookie().find((value) => value.startsWith("__Host-nexora-csrf=")), /HttpOnly/);
 
-  const me = await handler(request("/admin/auth/me", { cookie: cookies.join("; ") }), env);
+  const me = await handler(request("/admin/auth/me", { cookie: cookies.join("; "), origin: null }), env);
   assert.equal(me.status, 200);
   assert.deepEqual((await me.json()).roles, ["owner"]);
   const token = sessionCookie.split("=")[1];
