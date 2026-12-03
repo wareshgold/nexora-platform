@@ -1,5 +1,3 @@
-import { hasAllowedOrigin } from "./request-validation.mjs";
-
 const encoder = new TextEncoder();
 const toBase64Url = (bytes) => {
   let binary = "";
