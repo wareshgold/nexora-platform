@@ -24,7 +24,7 @@ test("valid state-changing request requires trusted Origin and session CSRF toke
 
 test("rejects absent, null, malformed, and untrusted Origin", async () => {
   const hash = await sha256Hex("token");
-  for (const origin of [undefined, "null", "not-an-origin", "https://attacker.example"]) {
+  for (const origin of [undefined, "null", "not-an-origin", "https://attacker.example", "https://admin.example/untrusted-path"]) {
     const headers = { "X-CSRF-Token": "token" };
     if (origin !== undefined) headers.Origin = origin;
     const request = new Request("https://admin.example/api/action", { method: "POST", headers });
