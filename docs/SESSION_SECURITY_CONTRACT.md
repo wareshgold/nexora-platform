@@ -67,3 +67,36 @@ The feature branch now includes:
 - Cookie attribute constants: HttpOnly, Secure, SameSite=Strict, Path=/.
 
 These functions do not issue cookies or authenticate a login. Route middleware must validate the cookie token by hashing it and resolving the active session before using its CSRF hash. Password/IdP authentication, cookie issuance, logout endpoint, login throttling, step-up authentication, session rotation and privilege-change revocation remain unimplemented.
+
+
+## 7. Hybrid Cloudflare Access + NEXORA Admin Authentication — isolated implementation
+
+The feature branch now implements the first isolated route slice:
+
+- \`src/security/cloudflare-access.mjs\` verifies the \`Cf-Access-Jwt-Assertion\` JWT using RS256, a \`kid\` selected from the Cloudflare Access JWKS endpoint, exact issuer, configured audience, expiry and not-before claims. The email claim is normalized only after signature verification.
+- \`db/migrations/0002_admin_access_identity.sql\` adds a separate, revocable mapping from an Access email to a NEXORA principal. It does not create an administrator or grant a role.
+- \`D1SecurityRepository.findActiveAdminByEmail()\` requires an active identity mapping, an active principal, and at least one active administrative role (\`owner\`, \`operations_admin\`, \`support_agent\`, or \`billing_admin\`). Customer and deployment-service roles are not accepted as human Admin roles.
+- \`src/security/admin-auth-handler.mjs\` implements \`POST /admin/auth/login\`, \`GET /admin/auth/me\`, and \`POST /admin/auth/logout\`.
+- Login requires the exact configured Origin, a cryptographically verified Access assertion, a provisioned active identity and role, and a configured session lifetime. A previous presented session is revoked before a new one is issued.
+- The session cookie is opaque, \`__Host-\` prefixed, \`Secure\`, \`HttpOnly\`, \`SameSite=Strict\`, and \`Path=/\`. Only the session hash is stored in D1.
+- The separate \`__Host-nexora-csrf\` cookie is \`Secure\`, \`SameSite=Strict\`, and readable by same-origin application code. State-changing requests must send its value in \`X-CSRF-Token\`; only the hash is stored in the session record. Exact Origin is required for state-changing auth routes.
+- Every implemented Admin auth route re-verifies the Access assertion and requires the Access email to resolve to the same principal as the server-side session.
+- \`src/worker/create-worker.mjs\` wires only the three explicit auth routes. Other Admin routes remain closed with 404.
+
+### Required isolated Worker bindings
+
+- \`ACCESS_TEAM_DOMAIN\`: team hostname only, for example \`<team>.cloudflareaccess.com\`; no scheme or path.
+- \`ACCESS_AUD\`: the exact Access application audience tag.
+- \`ADMIN_TRUSTED_ORIGIN\`: exact browser origin, including scheme and optional port, without a path.
+- \`ADMIN_SESSION_TTL_SECONDS\`: integer from 300 through 28800.
+- \`DB\`: isolated Cloudflare D1 binding containing migrations 0001 and 0002.
+
+The Cloudflare Access application and its \`/admin/*\` policy must be configured separately in an isolated test environment. The Worker still verifies the signed JWT; trusting the header's presence is explicitly insufficient.
+
+### Provisioning and remaining gaps
+
+- No public admin registration or role-grant endpoint exists. The first principal, Owner role grant, and \`admin_access_identities\` row must be provisioned through a reviewed, out-of-band operation in the isolated D1 database.
+- No Cloudflare Access application, production secret, Worker binding, production database, or active Worker has been configured or changed.
+- This slice does not yet provide generic Admin API authorization middleware, permission checks for future Admin business routes, login rate limiting, audit-event integration, step-up authentication, session revocation on role changes, or Cloudflare D1 platform integration tests.
+- The JWT verifier currently retrieves the JWKS endpoint for verification; production hardening still needs bounded key caching and key-rotation tests.
+- Do not apply migration 0002 to any shared or production database without a separate reviewed change and explicit approval.
