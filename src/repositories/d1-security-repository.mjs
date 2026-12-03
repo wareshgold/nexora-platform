@@ -45,6 +45,7 @@ export class D1SecurityRepository {
     const roleResult = await this.db.prepare(
       `SELECT role FROM role_assignments
        WHERE principal_id = ? AND revoked_at IS NULL
+         AND role IN ('owner','operations_admin','support_agent','billing_admin')
        ORDER BY role`,
     ).bind(identity.principal_id).all();
     const roles = (roleResult?.results ?? []).map((row) => row.role);
