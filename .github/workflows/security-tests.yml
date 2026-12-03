@@ -21,14 +21,22 @@ jobs:
   security-tests:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # Fetch the branch ref explicitly; the API-created commit SHA was not fetchable by SHA on the hosted runner.
-          ref: ${{ github.head_ref || github.ref_name }}
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "22"
+      - name: Initialize SHA-256 Git repository and fetch branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256
+          test "$(git rev-parse --show-object-format)" = "sha256"
+          git remote add origin "https://github.com/${REPOSITORY}.git"
+          AUTH_HEADER="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" fetch --no-tags --depth=1 origin "refs/heads/${REF_NAME}"
+          git checkout --detach FETCH_HEAD
       - name: Run dependency-free security tests
         run: node --test tests/security/*.test.mjs
