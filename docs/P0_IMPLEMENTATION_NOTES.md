@@ -197,3 +197,19 @@ The corrected test suite completed on the implementation commit:
 This green run includes the Cloudflare Access JWT verifier tests, Admin login/session/logout tests, the SQLite-backed second migration and identity lookup, and isolated Worker route tests. The latest subsequent commits only updated implementation documentation; no application code changed after the tested commit.
 
 Acceptance remains limited to deterministic unit/SQLite tests. It does not certify Cloudflare Access configuration, actual Cloudflare D1 behavior, deployment, or operational readiness.
+
+## 17. Admin login throttling and audit events — isolated implementation
+
+The hybrid Admin auth slice now includes:
+
+- Migration `0003_admin_login_rate_limits.sql` for hashed per-client rate-limit keys and atomic attempt counters.
+- Five allowed login attempts per Cloudflare client IP per 15-minute window; subsequent attempts receive HTTP 429 with a 15-minute `Retry-After`. The control runs before JWT verification and fails closed if Cloudflare client-IP context or D1 storage is unavailable.
+- The raw client IP is not persisted; the key is SHA-256 hashed. This is a per-IP application control, not a substitute for Cloudflare Access perimeter policy or distributed abuse controls.
+- Minimal audit writes for successful login, denied login, CSRF denial, and successful logout. Only a server-generated correlation ID, principal ID when known, outcome, and allowlisted reason code are persisted; credentials and identifying request data are excluded.
+- Login success fails closed if its audit write fails; the just-created session is revoked. Logout revokes first, then records the audit event.
+
+### Verification scope
+
+New tests cover the route-level five-attempt threshold, HTTP 429/Retry-After, IP-key isolation, omission of raw IP/identity/token values from audit records, successful login/logout audit records, SQLite migration execution, atomic counter behavior, window reset, and audit metadata validation.
+
+This remains an isolated feature-branch implementation. Migration 0003 has not been applied to any Cloudflare D1 database. No Worker deployment, production configuration, Secret, webhook, or Telegram resource was changed.
