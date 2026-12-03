@@ -89,7 +89,7 @@ test("rejects expired, malformed, and signature-tampered tokens", async () => {
 });
 
 test("rejects unsafe team-domain configuration", async () => {
-  await assert.rejects(() => verifyCloudflareAccessJwt("a.b.c", {
+  await assert.rejects(() => verifyCloudflareAccessJwt("a".repeat(20), {
     teamDomain: "https://attacker.example/path", audience: "nexora-admin-audience",
   }), /team_domain/);
 });
