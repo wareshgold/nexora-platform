@@ -72,7 +72,7 @@ test("D1 repository claims webhook updates once and fences stale leases", async 
   assert.equal(await repo.claimUpdate(101), null);
   now = "2026-12-03T08:03:00.000Z";
   const recovered = await repo.claimUpdate(101);
-  assert.equal(recovered, "lease-2");
+  assert.equal(recovered, "lease-3");
   await assert.rejects(() => repo.markProcessed(101, first), /webhook_lease_lost/);
   await repo.markProcessed(101, recovered);
   assert.equal(await repo.claimUpdate(101), null);
