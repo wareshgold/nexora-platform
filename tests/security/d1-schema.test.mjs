@@ -215,9 +215,21 @@ test("D1 repository writes constrained Admin auth audit events without raw crede
   assert.equal(event.resource_type, "admin_auth");
   assert.equal(event.outcome, "success");
   assert.equal(event.metadata_json, "{}");
+  await repo.writeAuditEvent({
+    action: "admin.authorization_denied",
+    outcome: "denied",
+    resourceType: "admin_api",
+    actorPrincipalId: "principal-owner",
+    correlationId: "correlation-test-0002",
+    metadata: { reason: "permission_denied" },
+  });
+  const denied = sqlite.prepare("SELECT action,resource_type,outcome,metadata_json FROM audit_events WHERE action='admin.authorization_denied'").get();
+  assert.equal(denied.resource_type, "admin_api");
+  assert.equal(denied.outcome, "denied");
+  assert.equal(denied.metadata_json, '{"reason":"permission_denied"}');
   await assert.rejects(() => repo.writeAuditEvent({
     action: "admin.login", outcome: "success", resourceType: "admin_auth",
-    correlationId: "correlation-test-0002",
+    correlationId: "correlation-test-0003",
     metadata: { accessToken: "must-not-be-recorded" },
   }), /invalid_audit_metadata/);
 });
