@@ -85,9 +85,13 @@ export class D1SecurityRepository {
   }
 
   async writeAuditEvent(event) {
-    const allowedActions = new Set(["admin.login", "admin.login_denied", "admin.logout"]);
-    if (!event || !allowedActions.has(event.action)
-      || event.resourceType !== "admin_auth"
+    const allowedActions = new Map([
+      ["admin.login", "admin_auth"],
+      ["admin.login_denied", "admin_auth"],
+      ["admin.logout", "admin_auth"],
+      ["admin.authorization_denied", "admin_api"],
+    ]);
+    if (!event || allowedActions.get(event.action) !== event.resourceType
       || !["success", "denied", "failure"].includes(event.outcome)
       || typeof event.correlationId !== "string" || event.correlationId.length < 16
       || event.correlationId.length > 128
@@ -107,9 +111,9 @@ export class D1SecurityRepository {
     await this.run(
       `INSERT INTO audit_events
         (id,actor_principal_id,action,resource_type,resource_id,outcome,correlation_id,metadata_json,created_at)
-       VALUES (?,?,?,'admin_auth',NULL,?,?,?,?)`,
+       VALUES (?,?,?,?,NULL,?,?,?,?)`,
       crypto.randomUUID(), event.actorPrincipalId ?? null, event.action,
-      event.outcome, event.correlationId, metadataJson, this.now(),
+      event.resourceType, event.outcome, event.correlationId, metadataJson, this.now(),
     );
   }
 
