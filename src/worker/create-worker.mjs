@@ -1,6 +1,7 @@
 import { D1SecurityRepository } from "../repositories/d1-security-repository.mjs";
 import { createTelegramWebhookHandler } from "../security/webhook-handler.mjs";
 import { createAdminAuthHandler } from "../security/admin-auth-handler.mjs";
+import { createAdminAuthorizationMiddleware } from "../security/admin-authorization-middleware.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -37,6 +38,16 @@ export function createNexoraWorker(options) {
           verifyAccess: options.verifyAccessToken,
         });
         return handler(request, env);
+      }
+
+      if (url.pathname.startsWith("/admin/api/")) {
+        if (!env?.DB) return json({ ok: false, error: "database_not_configured" }, 503);
+        const authorize = createAdminAuthorizationMiddleware({
+          repository: repositoryFactory(env.DB),
+          verifyAccess: options.verifyAccessToken,
+          routes: options.adminRoutes ?? {},
+        });
+        return authorize(request, env);
       }
 
       if (request.method === "POST" && url.pathname === "/telegram/webhook") {
