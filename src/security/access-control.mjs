@@ -1,0 +1,113 @@
+/**
+ * NEXORA role permissions. Server-side policy only; never use UI visibility
+ * as an authorization boundary.
+ *
+ * This map is a first implementation baseline and must be applied at every
+ * API route before business logic. It does not create or provision accounts.
+ */
+export const ROLES = Object.freeze({
+  OWNER: "owner",
+  OPERATIONS_ADMIN: "operations_admin",
+  SUPPORT_AGENT: "support_agent",
+  BILLING_ADMIN: "billing_admin",
+  CUSTOMER: "customer",
+});
+
+export const PERMISSIONS = Object.freeze({
+  DASHBOARD_READ: "dashboard:read",
+  CUSTOMER_READ_ANY: "customer:read:any",
+  CUSTOMER_READ_ASSIGNED: "customer:read:assigned",
+  CUSTOMER_READ_OWN: "customer:read:own",
+  CUSTOMER_UPDATE_LIMITED: "customer:update:limited",
+  CUSTOMER_SUSPEND: "customer:suspend",
+  SUBSCRIPTION_READ_ANY: "subscription:read:any",
+  SUBSCRIPTION_READ_OWN: "subscription:read:own",
+  SUBSCRIPTION_WRITE: "subscription:write",
+  SUPPORT_REPLY_ASSIGNED: "support:reply:assigned",
+  SUPPORT_CREATE_OWN: "support:create:own",
+  NOTICE_SEND_APPROVED: "notice:send:approved",
+  NOTICE_BROADCAST_ARBITRARY: "notice:broadcast:arbitrary",
+  NOTICE_SCHEDULE_APPROVED: "notice:schedule:approved",
+  ROLE_GRANT: "role:grant",
+  DATA_EXPORT_ALL: "data:export:all",
+  SECRET_MANAGE: "secret:manage",
+  PRODUCTION_DEPLOY: "production:deploy",
+});
+
+/** @type {Readonly<Record<string, readonly string[]>>} */
+export const ROLE_PERMISSIONS = Object.freeze({
+  [ROLES.OWNER]: Object.freeze([
+    PERMISSIONS.DASHBOARD_READ,
+    PERMISSIONS.CUSTOMER_READ_ANY,
+    PERMISSIONS.CUSTOMER_UPDATE_LIMITED,
+    PERMISSIONS.CUSTOMER_SUSPEND,
+    PERMISSIONS.SUBSCRIPTION_READ_ANY,
+    PERMISSIONS.SUBSCRIPTION_WRITE,
+    PERMISSIONS.SUPPORT_REPLY_ASSIGNED,
+    PERMISSIONS.NOTICE_SEND_APPROVED,
+    PERMISSIONS.NOTICE_BROADCAST_ARBITRARY,
+    PERMISSIONS.NOTICE_SCHEDULE_APPROVED,
+    PERMISSIONS.ROLE_GRANT,
+    PERMISSIONS.DATA_EXPORT_ALL,
+    PERMISSIONS.SECRET_MANAGE,
+    PERMISSIONS.PRODUCTION_DEPLOY,
+  ]),
+  [ROLES.OPERATIONS_ADMIN]: Object.freeze([
+    PERMISSIONS.DASHBOARD_READ,
+    PERMISSIONS.CUSTOMER_READ_ANY,
+    PERMISSIONS.CUSTOMER_UPDATE_LIMITED,
+    PERMISSIONS.CUSTOMER_SUSPEND,
+    PERMISSIONS.SUPPORT_REPLY_ASSIGNED,
+    PERMISSIONS.NOTICE_SEND_APPROVED,
+    PERMISSIONS.NOTICE_SCHEDULE_APPROVED,
+  ]),
+  [ROLES.SUPPORT_AGENT]: Object.freeze([
+    PERMISSIONS.CUSTOMER_READ_ASSIGNED,
+    PERMISSIONS.SUPPORT_REPLY_ASSIGNED,
+  ]),
+  [ROLES.BILLING_ADMIN]: Object.freeze([
+    PERMISSIONS.SUBSCRIPTION_READ_ANY,
+    PERMISSIONS.SUBSCRIPTION_WRITE,
+  ]),
+  [ROLES.CUSTOMER]: Object.freeze([
+    PERMISSIONS.CUSTOMER_READ_OWN,
+    PERMISSIONS.SUBSCRIPTION_READ_OWN,
+    PERMISSIONS.SUPPORT_CREATE_OWN,
+  ]),
+});
+
+/**
+ * Unknown roles and permissions are denied.
+ * @param {string | null | undefined} role
+ * @param {string | null | undefined} permission
+ */
+export function hasPermission(role, permission) {
+  if (typeof role !== "string" || typeof permission !== "string") return false;
+  const granted = ROLE_PERMISSIONS[role];
+  return Array.isArray(granted) && granted.includes(permission);
+}
+
+/**
+ * Resource scope is checked separately from role permission.
+ * Support agents need an assigned case; billing admins need billing scope;
+ * customers can only access their own customer record.
+ *
+ * @param {{ role: string, principalId: string, customerId: string, assignedCustomerIds?: string[], billingCustomerIds?: string[] }} context
+ * @param {string} permission
+ */
+export function canAccessCustomer(context, permission) {
+  if (!context || !hasPermission(context.role, permission)) return false;
+  if (context.role === ROLES.OWNER || context.role === ROLES.OPERATIONS_ADMIN) return true;
+  if (context.role === ROLES.CUSTOMER) return context.principalId === context.customerId;
+  if (context.role === ROLES.SUPPORT_AGENT) {
+    return permission === PERMISSIONS.CUSTOMER_READ_ASSIGNED
+      && Array.isArray(context.assignedCustomerIds)
+      && context.assignedCustomerIds.includes(context.customerId);
+  }
+  if (context.role === ROLES.BILLING_ADMIN) {
+    return permission === PERMISSIONS.SUBSCRIPTION_READ_ANY
+      && Array.isArray(context.billingCustomerIds)
+      && context.billingCustomerIds.includes(context.customerId);
+  }
+  return false;
+}
