@@ -118,3 +118,32 @@ test("D1 repository revokes sessions and excludes them from lookup", async () =>
   assert.equal(await repo.revokeSession("a".repeat(64)), true);
   assert.equal(await repo.findActiveSession("a".repeat(64)), null);
 });
+
+
+test("delivery retries use backoff and become terminal after the configured attempt limit", async () => {
+  const { sqlite, d1 } = database();
+  insertPrincipal(sqlite);
+  sqlite.prepare(
+    "INSERT INTO scheduled_notices (id,created_by,kind,text_body,scheduled_at,status,created_at,updated_at) VALUES ('notice-retry','principal-owner','text','hello','2026-12-03T08:00:00Z','queued','2026-12-03T08:00:00Z','2026-12-03T08:00:00Z')",
+  ).run();
+  let now = "2026-12-03T08:00:00.000Z";
+  let tokenNo = 0;
+  const repo = new D1SecurityRepository(d1, {
+    now: () => now,
+    newToken: () => `attempt-${++tokenNo}`,
+    retryDelayMs: 1_000,
+    maxDeliveryAttempts: 2,
+  });
+  const first = await repo.claimDelivery("notice-retry", "principal-owner", "telegram-1");
+  await repo.markDeliveryFailed("notice-retry", "principal-owner", first, "provider_error");
+  assert.equal(await repo.claimDelivery("notice-retry", "principal-owner", "telegram-1"), null);
+  now = "2026-12-03T08:00:02.000Z";
+  const second = await repo.claimDelivery("notice-retry", "principal-owner", "telegram-1");
+  assert.equal(second, "attempt-3");
+  await repo.markDeliveryFailed("notice-retry", "principal-owner", second, "provider_error");
+  const row = sqlite.prepare("SELECT status,next_retry_at,attempts FROM notice_deliveries WHERE notice_id='notice-retry'").get();
+  assert.equal(row.status, "failed_terminal");
+  assert.equal(row.next_retry_at, null);
+  assert.equal(row.attempts, 2);
+  assert.equal(await repo.claimDelivery("notice-retry", "principal-owner", "telegram-1"), null);
+});
