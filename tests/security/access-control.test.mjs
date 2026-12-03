@@ -11,6 +11,9 @@ test("unknown roles and permissions are denied", () => {
 
 test("only owner can grant roles", () => {
   assert.equal(hasPermission(ROLES.OWNER, PERMISSIONS.ROLE_GRANT), true);
+  assert.equal(hasPermission(ROLES.OWNER, PERMISSIONS.RELEASE_APPROVE), true);
+  assert.equal(hasPermission(ROLES.OWNER, PERMISSIONS.PRODUCTION_DEPLOY), false);
+  assert.equal(hasPermission(ROLES.DEPLOYMENT_SERVICE, PERMISSIONS.PRODUCTION_DEPLOY), true);
   for (const role of [ROLES.OPERATIONS_ADMIN, ROLES.SUPPORT_AGENT, ROLES.BILLING_ADMIN, ROLES.CUSTOMER]) {
     assert.equal(hasPermission(role, PERMISSIONS.ROLE_GRANT), false);
   }
@@ -20,6 +23,12 @@ test("support agent is restricted to assigned customer records", () => {
   const context = { role: ROLES.SUPPORT_AGENT, principalId: "agent-1", customerId: "customer-1", assignedCustomerIds: ["customer-1"] };
   assert.equal(canAccessCustomer(context, PERMISSIONS.CUSTOMER_READ_ASSIGNED), true);
   assert.equal(canAccessCustomer({ ...context, assignedCustomerIds: [] }, PERMISSIONS.CUSTOMER_READ_ASSIGNED), false);
+  assert.equal(canAccessCustomer(context, PERMISSIONS.CUSTOMER_READ_ANY), false);
+});
+
+test("operations admin receives minimal customer scope, not unrestricted customer data", () => {
+  const context = { role: ROLES.OPERATIONS_ADMIN, principalId: "ops-1", customerId: "customer-1" };
+  assert.equal(canAccessCustomer(context, PERMISSIONS.CUSTOMER_READ_MINIMAL), true);
   assert.equal(canAccessCustomer(context, PERMISSIONS.CUSTOMER_READ_ANY), false);
 });
 
@@ -39,5 +48,8 @@ test("customer can access only its own record", () => {
 test("no role has trading-account credential access", () => {
   for (const role of Object.values(ROLES)) {
     assert.equal(hasPermission(role, "trading:credentials:access"), false);
+  }
+  for (const role of [ROLES.OWNER, ROLES.OPERATIONS_ADMIN, ROLES.SUPPORT_AGENT, ROLES.BILLING_ADMIN, ROLES.CUSTOMER]) {
+    assert.equal(hasPermission(role, PERMISSIONS.PRODUCTION_DEPLOY), false);
   }
 });
