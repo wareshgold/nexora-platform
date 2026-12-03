@@ -14,6 +14,21 @@ CREATE TABLE principals (
   updated_at TEXT NOT NULL
 );
 
+
+CREATE TABLE sessions (
+  session_id_hash TEXT PRIMARY KEY NOT NULL CHECK (length(session_id_hash) = 64),
+  principal_id TEXT NOT NULL REFERENCES principals(id),
+  csrf_token_hash TEXT NOT NULL CHECK (length(csrf_token_hash) = 64),
+  auth_level TEXT NOT NULL DEFAULT 'standard' CHECK (auth_level IN ('standard','step_up')),
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
+  step_up_at TEXT
+);
+CREATE INDEX sessions_principal_active ON sessions(principal_id, revoked_at, expires_at);
+CREATE INDEX sessions_expiry ON sessions(expires_at, revoked_at);
+
 CREATE TABLE role_assignments (
   id TEXT PRIMARY KEY NOT NULL,
   principal_id TEXT NOT NULL REFERENCES principals(id),
