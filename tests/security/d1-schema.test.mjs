@@ -5,10 +5,12 @@ import { DatabaseSync } from "node:sqlite";
 import { D1SecurityRepository } from "../../src/repositories/d1-security-repository.mjs";
 
 const migration = readFileSync(new URL("../../db/migrations/0001_nexora_security_core.sql", import.meta.url), "utf8");
+const adminMigration = readFileSync(new URL("../../db/migrations/0002_admin_access_identity.sql", import.meta.url), "utf8");
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(migration);
+  sqlite.exec(adminMigration);
   const d1 = {
     prepare(sql) {
       return {
@@ -37,7 +39,7 @@ function insertPrincipal(sqlite, id = "principal-owner") {
 test("migration creates all expected tables and indexes", () => {
   const { sqlite } = database();
   const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name);
-  for (const name of ["principals", "sessions", "role_assignments", "subscriptions", "support_cases", "audit_events", "telegram_updates", "scheduled_notices", "notice_deliveries"]) {
+  for (const name of ["principals", "sessions", "role_assignments", "subscriptions", "support_cases", "audit_events", "telegram_updates", "scheduled_notices", "notice_deliveries", "admin_access_identities"]) {
     assert.ok(tables.includes(name), `missing table: ${name}`);
   }
   const principalColumns = sqlite.prepare("PRAGMA table_info(principals)").all().map((row) => row.name);
@@ -146,4 +148,24 @@ test("delivery retries use backoff and become terminal after the configured atte
   assert.equal(row.next_retry_at, null);
   assert.equal(row.attempts, 2);
   assert.equal(await repo.claimDelivery("notice-retry", "principal-owner", "telegram-1"), null);
+});
+
+
+test("admin Access identity mapping requires an active principal and active role", async () => {
+  const { sqlite, d1 } = database();
+  insertPrincipal(sqlite, "principal-owner");
+  sqlite.prepare(
+    "INSERT INTO admin_access_identities (email,principal_id,status,created_at,created_by) VALUES ('owner@nexora.example','principal-owner','active','2026-12-03T08:00:00Z','principal-owner')",
+  ).run();
+  const repo = new D1SecurityRepository(d1);
+  assert.equal(await repo.findActiveAdminByEmail("missing@nexora.example"), null);
+  assert.equal(await repo.findActiveAdminByEmail("owner@nexora.example"), null);
+  sqlite.prepare(
+    "INSERT INTO role_assignments (id,principal_id,role,granted_by,reason,granted_at) VALUES ('role-owner','principal-owner','owner','principal-owner','controlled bootstrap','2026-12-03T08:00:00Z')",
+  ).run();
+  assert.deepEqual(await repo.findActiveAdminByEmail("OWNER@nexora.example"), {
+    principalId: "principal-owner", roles: ["owner"],
+  });
+  sqlite.prepare("UPDATE admin_access_identities SET status='revoked' WHERE email='owner@nexora.example'").run();
+  assert.equal(await repo.findActiveAdminByEmail("owner@nexora.example"), null);
 });
