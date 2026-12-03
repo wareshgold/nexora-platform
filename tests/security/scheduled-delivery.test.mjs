@@ -11,13 +11,13 @@ function fixture({ failRecipient } = {}) {
       const key = `${noticeId}:${recipientId}`;
       if (states.has(key)) return false;
       states.set(key, "claimed");
-      return true;
+      return `lease-${recipientId}`;
     },
-    async markDeliverySent(noticeId, recipientId, metadata) {
+    async markDeliverySent(noticeId, recipientId, leaseToken, metadata) {
       states.set(`${noticeId}:${recipientId}`, "sent");
       summaries.push(["sent", recipientId, metadata.messageId]);
     },
-    async markDeliveryFailed(noticeId, recipientId, code) {
+    async markDeliveryFailed(noticeId, recipientId, leaseToken, code) {
       states.set(`${noticeId}:${recipientId}`, "failed");
       summaries.push(["failed", recipientId, code]);
     },
