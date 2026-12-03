@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { D1SecurityRepository } from "../../src/repositories/d1-security-repository.mjs";
 
-function fakeD1(changes = 1) {
+function fakeD1(changes = 1, row = { session_id_hash: "a".repeat(64), principal_id: "principal-1", csrf_token_hash: "b".repeat(64), auth_level: "standard", expires_at: "2027-01-01T00:00:00.000Z" }) {
   const calls = [];
   return {
     calls,
@@ -11,8 +11,12 @@ function fakeD1(changes = 1) {
         bind(...values) {
           return {
             async run() {
-              calls.push({ sql, values });
+              calls.push({ sql, values, operation: "run" });
               return { meta: { changes } };
+            },
+            async first() {
+              calls.push({ sql, values, operation: "first" });
+              return row;
             },
           };
         },
@@ -79,4 +83,49 @@ test("stale delivery lease is rejected", async () => {
 
 test("lease duration is validated", () => {
   assert.throws(() => new D1SecurityRepository(fakeD1(), { leaseMs: 1 }), /at least 1000/);
+});
+
+
+test("stores only hashed session identifiers and CSRF verifier", async () => {
+  const db = fakeD1(1);
+  const repo = new D1SecurityRepository(db, { now: () => "2026-12-03T08:00:00.000Z" });
+  await repo.createSession({
+    sessionIdHash: "a".repeat(64),
+    csrfTokenHash: "b".repeat(64),
+    principalId: "principal-1",
+    expiresAt: "2026-12-03T09:00:00.000Z",
+  });
+  assert.match(db.calls[0].sql, /INSERT INTO sessions/);
+  assert.deepEqual(db.calls[0].values, [
+    "a".repeat(64), "principal-1", "b".repeat(64),
+    "2026-12-03T08:00:00.000Z", "2026-12-03T08:00:00.000Z",
+    "2026-12-03T09:00:00.000Z",
+  ]);
+});
+
+test("rejects expired or malformed session records", async () => {
+  const repo = new D1SecurityRepository(fakeD1(), { now: () => "2026-12-03T08:00:00.000Z" });
+  await assert.rejects(() => repo.createSession({
+    sessionIdHash: "raw-session-token", csrfTokenHash: "b".repeat(64),
+    principalId: "p", expiresAt: "2026-12-03T09:00:00.000Z",
+  }), /invalid_session_record/);
+  await assert.rejects(() => repo.createSession({
+    sessionIdHash: "a".repeat(64), csrfTokenHash: "b".repeat(64),
+    principalId: "p", expiresAt: "2026-12-03T07:00:00.000Z",
+  }), /invalid_session_expiry/);
+});
+
+test("looks up only active, unexpired sessions", async () => {
+  const db = fakeD1();
+  const repo = new D1SecurityRepository(db, { now: () => "2026-12-03T08:00:00.000Z" });
+  const session = await repo.findActiveSession("a".repeat(64));
+  assert.equal(session.principal_id, "principal-1");
+  assert.match(db.calls[0].sql, /revoked_at IS NULL AND expires_at > \?/);
+});
+
+test("revokes a session idempotently", async () => {
+  const db = fakeD1(1);
+  const repo = new D1SecurityRepository(db, { now: () => "2026-12-03T08:00:00.000Z" });
+  assert.equal(await repo.revokeSession("a".repeat(64)), true);
+  assert.match(db.calls[0].sql, /revoked_at IS NULL/);
 });
