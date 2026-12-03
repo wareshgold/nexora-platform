@@ -116,3 +116,24 @@ Authentication audit events are written to the existing `audit_events` table for
 Successful login is not returned unless its audit write succeeds; the newly-created session is revoked if that audit write fails. Logout revokes the session before writing its audit event. Denial responses fail closed with HTTP 503 if their audit write cannot be persisted.
 
 Migration `0003_admin_login_rate_limits.sql` creates the isolated rate-limit table. Apply migrations 0001, 0002, and 0003 only to a newly-created isolated D1 database after review; no active or production database is changed by this branch work.
+
+## 9. Generic Admin API authorization middleware — isolated implementation
+
+`src/security/admin-authorization-middleware.mjs` now provides a shared guard for exact-route Admin API handlers.
+
+For every registered request, the guard:
+
+1. Requires and verifies the Cloudflare Access JWT (signature, issuer, audience and time claims through the existing verifier).
+2. Resolves the active Admin identity and current active roles from the repository.
+3. Hashes the opaque `__Host-nexora-session` cookie and requires an active, unexpired, non-revoked session belonging to the same principal as the Access identity.
+4. Enforces the route's explicit allowed-role list.
+5. For every method other than GET/HEAD, requires the exact configured Origin and the session-bound CSRF token.
+6. Invokes the handler only after all checks pass; the handler receives a frozen context with principal ID, current roles, the declared permission identifier, and a server-generated correlation ID.
+
+The Worker routes `/admin/api/*` through this guard. The default route registry is empty, so no Admin API endpoint is exposed unless an exact method/path entry is explicitly registered in `options.adminRoutes`. Wildcards, implicit role inheritance, and unknown routes are rejected. Each entry must provide a permission identifier, a non-empty allowlist of existing Admin roles, and a handler.
+
+**Permission-model boundary:** the current schema has role assignments but no normalized permission-grant table. Therefore this slice enforces the explicit route-to-role allowlist supplied by the isolated Worker configuration; the permission identifier is carried into the handler context for traceability. It does not claim to implement database-backed per-principal permission grants or resource-level ownership/scope checks. Those must be designed and source-reviewed before sensitive business endpoints are registered.
+
+Authorization denials are written to `audit_events` as `admin.authorization_denied` / `admin_api`, with only an allowlisted reason code and a correlation ID. If the denial audit cannot be persisted, the request fails closed with HTTP 503. Repository/storage errors also fail closed. Current roles are reloaded on each request, so role revocation takes effect on the next guarded request.
+
+No Admin business route has been registered by this change. The Worker remains closed by default, and this feature branch does not alter any active Worker, D1 database, secrets, Telegram resource, or deployment.
