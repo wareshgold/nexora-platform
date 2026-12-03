@@ -53,3 +53,29 @@ This command uses Node's built-in test runner and does not require `npm install`
 - Telegram client response validation and scheduler delivery correctness.
 
 No production Worker, webhook configuration, or production database was modified.
+
+
+## 6. Additional parallel artifacts
+
+- `docs/API_ROUTE_SECURITY_INVENTORY.md` — route-by-route guard requirements for the pinned upstream API.
+- `docs/D1_DATA_MODEL_PROPOSAL.md` — minimized data model proposal; no migration is applied.
+- `docs/WEBHOOK_DELIVERY_CONTRACT.md` — authenticated webhook, update deduplication, lease, retry, and side-effect semantics.
+- `docs/SESSION_SECURITY_CONTRACT.md` — session lifecycle, CSRF, Origin, throttling, and step-up requirements.
+
+## 7. CI status and correction
+
+A GitHub Actions workflow was added to run the dependency-free Node security tests on pushes to this feature branch and pull requests into `develop`.
+
+The first three workflow attempts failed during **Checkout**, before Node setup or test execution. The logs show the runner tried to fetch the event commit SHA directly and Git returned `couldn't find remote ref <sha>`. The workflow was updated to explicitly check out the branch ref (`github.head_ref || github.ref_name`).
+
+- Corrected workflow commit: `42e4f7d0d470b76bf8e2f95dc3363f47b9a782dc0a18c12505139061a65d3b2e`
+- Corrected run: `47063779275`
+- Last observed state at document update: in progress; checkout and tests not yet confirmed successful.
+
+Do not mark the test suite as passed until the corrected run completes successfully. If checkout succeeds but tests fail, fix the code/tests and rerun. If branch-ref checkout still fails, inspect repository Actions/checkout permissions before changing application code.
+
+## 8. Current implementation boundary
+
+The new security modules are isolated primitives, not an integrated Worker application. The repository still has no application runtime/package manifest on `develop`; no upstream template code has been copied into this feature branch. Therefore route-level security, D1 behavior, login/session behavior, and end-to-end webhook tests remain unimplemented.
+
+No deployment, secret access, production D1 operation, production Worker change, or webhook reconfiguration has occurred.
