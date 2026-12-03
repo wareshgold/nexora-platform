@@ -5,9 +5,9 @@ import { createTelegramWebhookHandler } from "../../src/security/webhook-handler
 function setup(overrides = {}) {
   const calls = [];
   const repo = {
-    async claimUpdate(id) { calls.push(["claim", id]); return true; },
-    async markProcessed(id) { calls.push(["processed", id]); },
-    async markFailed(id, code) { calls.push(["failed", id, code]); },
+    async claimUpdate(id) { calls.push(["claim", id]); return "lease-token"; },
+    async markProcessed(id, token) { calls.push(["processed", id, token]); },
+    async markFailed(id, code, token) { calls.push(["failed", id, code, token]); },
     ...overrides.repository,
   };
   const dispatch = overrides.dispatch ?? (async (update) => calls.push(["dispatch", update.update_id]));
@@ -56,7 +56,7 @@ test("dispatches authenticated valid update and persists processed state", async
   const { handler, request, calls } = setup();
   const res = await handler(request(JSON.stringify({ update_id: 42, message: {} })));
   assert.equal(res.status, 200);
-  assert.deepEqual(calls, [["claim", 42], ["dispatch", 42], ["processed", 42]]);
+  assert.deepEqual(calls, [["claim", 42], ["dispatch", 42], ["processed", 42, "lease-token"]]);
 });
 
 test("acknowledges duplicate update without dispatch", async () => {
@@ -71,7 +71,7 @@ test("returns retryable failure and records dispatch failure", async () => {
   const { handler, request, calls } = setup({ dispatch: async () => { throw new Error("secret details"); } });
   const res = await handler(request(JSON.stringify({ update_id: 44 })));
   assert.equal(res.status, 503);
-  assert.deepEqual(calls, [["claim", 44], ["failed", 44, "dispatch_failed"]]);
+  assert.deepEqual(calls, [["claim", 44], ["failed", 44, "dispatch_failed", "lease-token"]]);
   assert.equal((await res.json()).error, "processing_failed");
 });
 
