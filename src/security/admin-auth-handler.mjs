@@ -3,6 +3,7 @@ import { getCloudflareAccessAssertion, verifyCloudflareAccessJwt } from "./cloud
 
 const SESSION_COOKIE = "__Host-nexora-session";
 const CSRF_COOKIE = "__Host-nexora-csrf";
+const LOGIN_RATE_LIMIT = Object.freeze({ windowSeconds: 900, maxAttempts: 5, blockSeconds: 900 });
 
 const json = (body, status = 200, extraCookies = []) => {
   const headers = new Headers({
@@ -79,6 +80,26 @@ export function createAdminAuthHandler(options) {
   const repository = options.repository;
   const verifyAccess = options.verifyAccess ?? ((token, config) => verifyCloudflareAccessJwt(token, config));
 
+  async function writeAuthAudit(action, outcome, actorPrincipalId = null, reason = null) {
+    await repository.writeAuditEvent({
+      action,
+      outcome,
+      resourceType: "admin_auth",
+      actorPrincipalId,
+      correlationId: crypto.randomUUID(),
+      metadata: reason ? { reason } : {},
+    });
+  }
+
+  async function auditedDenial(reason, status, error, actorPrincipalId = null) {
+    try {
+      await writeAuthAudit("admin.login_denied", "denied", actorPrincipalId, reason);
+    } catch {
+      return json({ ok: false, error: "temporarily_unavailable" }, 503);
+    }
+    return json({ ok: false, error }, status);
+  }
+
   return async function handleAdminAuth(request, env) {
     const url = new URL(request.url);
     const route = request.method + " " + url.pathname;
@@ -88,13 +109,50 @@ export function createAdminAuthHandler(options) {
 
     const expectedOrigin = env?.ADMIN_TRUSTED_ORIGIN;
     if (request.method !== "GET" && !trustedOrigin(request, expectedOrigin)) {
+      if (route === "POST /admin/auth/login") {
+        return auditedDenial("origin_rejected", 403, "origin_rejected");
+      }
+      try { await writeAuthAudit("admin.login_denied", "denied", null, "origin_rejected"); } catch {
+        return json({ ok: false, error: "temporarily_unavailable" }, 503);
+      }
       return json({ ok: false, error: "origin_rejected" }, 403);
+    }
+
+    if (route === "POST /admin/auth/login") {
+      const clientIp = request.headers.get("CF-Connecting-IP")?.trim();
+      if (!clientIp || clientIp.length > 128) {
+        try { await writeAuthAudit("admin.login_denied", "failure", null, "client_ip_unavailable"); } catch {}
+        return json({ ok: false, error: "temporarily_unavailable" }, 503);
+      }
+      let rateLimit;
+      try {
+        const keyHash = await sha256Hex("nexora-admin-login-ip:" + clientIp);
+        rateLimit = await repository.consumeAdminLoginAttempt(keyHash, LOGIN_RATE_LIMIT);
+      } catch {
+        return json({ ok: false, error: "temporarily_unavailable" }, 503);
+      }
+      if (!rateLimit.allowed) {
+        try { await writeAuthAudit("admin.login_denied", "denied", null, "rate_limited"); } catch {
+          return json({ ok: false, error: "temporarily_unavailable" }, 503);
+        }
+        return new Response(JSON.stringify({ ok: false, error: "rate_limited" }), {
+          status: 429,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "retry-after": String(rateLimit.retryAfterSeconds),
+          },
+        });
+      }
     }
 
     let identity;
     try {
       identity = await resolveAccessIdentity(request, env, verifyAccess);
     } catch {
+      if (route === "POST /admin/auth/login") {
+        return auditedDenial("access_authentication_failed", 401, "access_authentication_required");
+      }
       return json({ ok: false, error: "access_authentication_required" }, 401);
     }
 
@@ -105,6 +163,9 @@ export function createAdminAuthHandler(options) {
       return json({ ok: false, error: "temporarily_unavailable" }, 503);
     }
     if (!admin || !Array.isArray(admin.roles) || admin.roles.length === 0) {
+      if (route === "POST /admin/auth/login") {
+        return auditedDenial("admin_not_authorized", 403, "admin_not_authorized");
+      }
       return json({ ok: false, error: "admin_not_authorized" }, 403);
     }
 
@@ -132,6 +193,13 @@ export function createAdminAuthHandler(options) {
         return json({ ok: false, error: "temporarily_unavailable" }, 503);
       }
 
+      try {
+        await writeAuthAudit("admin.login", "success", admin.principalId);
+      } catch {
+        try { await repository.revokeSession(credentials.sessionIdHash); } catch {}
+        return json({ ok: false, error: "temporarily_unavailable" }, 503);
+      }
+
       const cookies = [
         serializeCookie(SESSION_COOKIE, credentials.sessionToken, { httpOnly: true, maxAge: ttl }),
         serializeCookie(CSRF_COOKIE, credentials.csrfToken, { maxAge: ttl }),
@@ -152,10 +220,16 @@ export function createAdminAuthHandler(options) {
     }
 
     const csrfValid = await verifyCsrfRequest(request, expectedOrigin, session.csrf_token_hash);
-    if (!csrfValid) return json({ ok: false, error: "csrf_rejected" }, 403);
+    if (!csrfValid) {
+      try { await writeAuthAudit("admin.login_denied", "denied", admin.principalId, "csrf_rejected"); } catch {
+        return json({ ok: false, error: "temporarily_unavailable" }, 503);
+      }
+      return json({ ok: false, error: "csrf_rejected" }, 403);
+    }
 
     try {
       await repository.revokeSession(session.session_id_hash);
+      await writeAuthAudit("admin.logout", "success", admin.principalId);
     } catch {
       return json({ ok: false, error: "temporarily_unavailable" }, 503);
     }
