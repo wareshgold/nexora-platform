@@ -87,7 +87,7 @@ export function createAdminAuthHandler(options) {
     }
 
     const expectedOrigin = env?.ADMIN_TRUSTED_ORIGIN;
-    if (!trustedOrigin(request, expectedOrigin)) {
+    if (request.method !== "GET" && !trustedOrigin(request, expectedOrigin)) {
       return json({ ok: false, error: "origin_rejected" }, 403);
     }
 
