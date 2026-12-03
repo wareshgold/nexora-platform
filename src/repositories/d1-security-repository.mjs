@@ -9,8 +9,16 @@ export class D1SecurityRepository {
     this.now = options.now ?? (() => new Date().toISOString());
     this.newToken = options.newToken ?? (() => crypto.randomUUID());
     this.leaseMs = options.leaseMs ?? 120_000;
+    this.retryDelayMs = options.retryDelayMs ?? 300_000;
+    this.maxDeliveryAttempts = options.maxDeliveryAttempts ?? 5;
     if (!Number.isSafeInteger(this.leaseMs) || this.leaseMs < 1_000) {
       throw new TypeError("leaseMs must be at least 1000");
+    }
+    if (!Number.isSafeInteger(this.retryDelayMs) || this.retryDelayMs < 1_000) {
+      throw new TypeError("retryDelayMs must be at least 1000");
+    }
+    if (!Number.isSafeInteger(this.maxDeliveryAttempts) || this.maxDeliveryAttempts < 1) {
+      throw new TypeError("maxDeliveryAttempts must be positive");
     }
   }
 
@@ -129,6 +137,7 @@ export class D1SecurityRepository {
          updated_at=excluded.updated_at
        WHERE
          (notice_deliveries.status='failed_retryable'
+           AND notice_deliveries.attempts < ${this.maxDeliveryAttempts}
            AND (notice_deliveries.next_retry_at IS NULL OR notice_deliveries.next_retry_at <= excluded.updated_at))
          OR (notice_deliveries.status='processing'
            AND notice_deliveries.lease_expires_at <= excluded.updated_at)`,
@@ -155,12 +164,16 @@ export class D1SecurityRepository {
   async markDeliveryFailed(noticeId, recipientPrincipalId, leaseToken, code) {
     if (!leaseToken) throw new Error("delivery_lease_token_required");
     const now = this.now();
+    const retryAt = new Date(Date.parse(now) + this.retryDelayMs).toISOString();
     const result = await this.run(
       `UPDATE notice_deliveries
-       SET status='failed_retryable', lease_token=NULL, lease_expires_at=NULL,
-           next_retry_at=?, error_code=?, updated_at=?
+       SET status=CASE WHEN attempts >= ? THEN 'failed_terminal' ELSE 'failed_retryable' END,
+           lease_token=NULL, lease_expires_at=NULL,
+           next_retry_at=CASE WHEN attempts >= ? THEN NULL ELSE ? END,
+           error_code=?, updated_at=?
        WHERE notice_id=? AND recipient_principal_id=? AND status='processing' AND lease_token=?`,
-      now, code, now, noticeId, recipientPrincipalId, leaseToken,
+      this.maxDeliveryAttempts, this.maxDeliveryAttempts, retryAt, code, now,
+      noticeId, recipientPrincipalId, leaseToken,
     );
     if (result.meta?.changes !== 1) throw new Error("delivery_lease_lost");
   }
@@ -173,7 +186,7 @@ export class D1SecurityRepository {
          WHEN (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=? AND status='sent')
             = (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=?) THEN 'sent'
          WHEN (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=? AND status='sent') > 0 THEN 'partial'
-         WHEN (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=? AND status IN ('failed_retryable','failed_terminal'))
+         WHEN (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=? AND status='failed_terminal')
             = (SELECT COUNT(*) FROM notice_deliveries WHERE notice_id=?) THEN 'failed'
          ELSE 'processing'
        END, updated_at=?
