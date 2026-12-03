@@ -64,7 +64,7 @@ export class D1SecurityRepository {
            WHEN admin_login_rate_limits.window_started_at <= ? THEN NULL
            WHEN admin_login_rate_limits.blocked_until IS NOT NULL
              AND admin_login_rate_limits.blocked_until > ? THEN admin_login_rate_limits.blocked_until
-           WHEN admin_login_rate_limits.attempts >= ? THEN excluded.blocked_until
+           WHEN admin_login_rate_limits.attempts >= ? THEN ?
            ELSE NULL
          END,
          updated_at = excluded.updated_at
