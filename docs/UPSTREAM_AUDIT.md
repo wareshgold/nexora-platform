@@ -259,3 +259,87 @@ The pinned-source pass improves coverage but is not a complete security certific
 - Cloudflare account-level access controls, D1 production data, secrets, and deployment settings were not accessed.
 
 **Updated decision remains: HOLD — audit only.** No upstream application code has been added to NEXORA, no dependency installation or deployment has been performed, and the currently deployed NEXORA Worker has not been changed.
+
+
+## 9. Dependency, UI, and authorization review (2026-12-03)
+
+### 9.1 Lockfile inventory
+
+At the pinned upstream commit:
+
+- Root `package-lock.json`: lockfile v3, 107 package entries.
+- `ui/package-lock.json`: lockfile v3, 130 package entries.
+- Total locked entries: 237 across two separate npm dependency trees.
+- Root direct runtime dependency: `hono@4.12.26`.
+- Root direct development tools include `@cloudflare/workers-types@4.20260617.1`, `typescript@5.9.3`, and `wrangler@3.114.17`.
+- UI dependencies include `vue@3.5.38`, `vite@5.4.21`, `@vitejs/plugin-vue@5.2.4`, `tailwindcss@4.3.1`, and `vue-tsc@2.2.12`.
+
+Counts are package inventory only, not vulnerability counts. No dependencies were installed and no vulnerability scanner was executed.
+
+### 9.2 Dependency advisory findings
+
+- **Hono:** The locked `4.12.26` falls within the affected range for GHSA-h7mg-cq63-vhpq / CVE-2026-126358 (>=4.1.4 and <4.13.16). The upstream admin router uses wildcard middleware `admin.use("*", ...)` and is mounted under `/api/admin`. The advisory describes specific route-pattern and encoded-line-terminator cases where wildcard middleware can be skipped. This is a high-priority route-auth regression-test requirement; actual exploitability for this route composition must be demonstrated, not assumed. Upgrade to a patched supported release (4.13.16 or later) and test every route/path variant.
+- **Wrangler:** The lockfile pins `3.114.17`, the patched Wrangler 3 version for GHSA-36p8-mvp6-cv38 / CVE-2026-0933. The advisory affects the `wrangler pages deploy` command with untrusted `--commit-hash`; the template documents `wrangler deploy`. The pinned version is not below the stated patch floor.
+- **Vite:** The UI lockfile pins `5.4.21`, an old 5.x line. Current advisory tracking identifies multiple later-disclosed vulnerabilities affecting this version line, including issues in development-server / launch-editor paths. Upgrade to a maintained release and validate plugin/Node compatibility; do not expose the dev server to untrusted networks. Production exploitability is not established by this static review.
+- **License metadata:** The root lockfile contains LGPL-3.0-or-later package metadata (including combined expressions); the UI lockfile contains MPL-2.0 metadata. Produce a complete SBOM and third-party notices before redistribution. These metadata counts are not legal conclusions.
+
+References:
+- Hono advisory: https://github.com/honojs/hono/security/advisories/GHSA-h7mg-cq63-vhpq
+- Wrangler advisory: https://github.com/cloudflare/workers-sdk/security/advisories/GHSA-36p8-mvp6-cv38
+- Vite advisory tracking: https://inlinr.com/packages/vite/security?v=5.4.21
+
+### 9.3 Admin UI findings
+
+The Vue admin application is a privileged operator console, not a customer Mini App. The inspected `ui/src/App.vue`:
+
+- Exposes user list, groups, role/status/plan fields, notes, phone number, direct messaging, scheduled messaging, media upload, and cancellation controls.
+- Offers an `admin` role selector in the user table, matching the server-side user patch endpoint that accepts role changes.
+- Sends state-changing requests using cookie authentication without an explicit CSRF token or Origin validation visible in the UI/server routes reviewed.
+- Does not provide a visible logout/session-revocation action.
+- Frequently omits checking `response.ok` before updating local UI state: user save shows a saved indicator regardless of response status; delete actions remove records from local state regardless of server response; several loading/upload paths lack consistent error handling.
+- Does not visibly implement request cancellation, duplicate-submit protection, or consistent loading/disabled states for sensitive operations.
+- Loads broad user/group/scheduled lists without visible pagination in the inspected component.
+
+A search of the inspected UI source found no `v-html`, `innerHTML`, or `localStorage` matches. This limited negative search is not a full XSS or browser-security audit.
+
+Required UI changes: separate operator/customer surfaces; remove self-service admin role editing; make UI success state depend on validated server responses; implement logout and session expiry handling; add CSRF/Origin protections server-side; add pagination and data minimization; and require explicit confirmation/preview for bulk actions.
+
+### AUD-013 — Locked Hono version is affected by wildcard middleware routing advisory
+
+- **Severity:** High pending route-specific exploitability test
+- **Area:** Admin API authorization / framework dependency
+- **Evidence:** Root lockfile pins `hono@4.12.26`; `src/http/admin/routes.ts` registers `admin.use("*", ...)`; `src/http/app.ts` mounts the admin router at `/api/admin`.
+- **Observation:** The locked version is in the affected range for GHSA-h7mg-cq63-vhpq / CVE-2026-126358. The advisory describes route combinations and encoded path forms where RegExpRouter can skip wildcard middleware.
+- **Risk:** If the route composition matches an affected case, an admin endpoint could be reached without the intended session guard.
+- **Required remediation:** Upgrade Hono to a patched supported version and add integration tests for every admin route, route nesting, trailing slash, encoded line terminators, and alternate path forms. Consider explicit route-level authorization guards.
+- **Acceptance criteria:** Every admin handler rejects unauthenticated requests across the complete path test matrix; test evidence is retained.
+
+### AUD-014 — Admin UI can display false success after failed state-changing requests
+
+- **Severity:** Medium
+- **Area:** Operator correctness / delivery reporting
+- **Evidence:** `ui/src/App.vue`
+- **Observation:** User-save and delete handlers do not consistently inspect HTTP response status before displaying success or mutating local state. Other request flows also lack consistent error handling.
+- **Risk:** Operators may believe a customer, role, group, or scheduled-message change succeeded when the server rejected or failed it.
+- **Required remediation:** Centralize API response parsing; treat non-2xx, malformed JSON, and network errors as failures; update local state only after confirmed success; add retry-safe UI states and audit correlation IDs.
+- **Acceptance criteria:** UI tests simulate 401, 403, 400, 500, malformed JSON, and network failure; no failed operation displays success or mutates authoritative local state.
+
+### AUD-015 — UI lockfile pins legacy Vite 5.4.21
+
+- **Severity:** High supply-chain maintenance concern
+- **Area:** Build/dev tooling
+- **Evidence:** `ui/package-lock.json` pins `vite@5.4.21`; `ui/package.json` declares `vite: ^5.4.0`.
+- **Observation:** The pinned Vite release belongs to the legacy 5.x line and current advisory tracking reports multiple later-disclosed issues affecting this version line.
+- **Risk:** Development/build environments may be exposed to known vulnerabilities if the dev server or editor integrations are reachable by untrusted parties; continued use also increases maintenance risk.
+- **Required remediation:** Upgrade to a maintained Vite line, validate compatible Vue plugin and Node versions, regenerate the lockfile, and run security scanning and build regression tests. Never expose the development server to untrusted networks.
+- **Acceptance criteria:** Scanner output for the new lockfile has no untriaged high/critical findings; CI build/typecheck pass; dev server is bound to a trusted local interface by default.
+
+### 9.4 New architecture artifacts
+
+The audit branch now also contains:
+
+- `docs/DEPENDENCY_REVIEW.md` — locked dependency inventory, advisory triage, license metadata, and scanner/SBOM gate.
+- `docs/ACCESS_CONTROL_MATRIX.md` — proposed Owner / Operations Admin / Support Agent / Billing Admin / Customer / service-principal permissions.
+- `docs/SECURITY_REMEDIATION_PLAN.md` — phased P0–P3 remediation plan and required test suites.
+
+These documents are proposals and review artifacts only. They do not implement roles, change code, install dependencies, or authorize deployment.
