@@ -101,12 +101,11 @@ test("D1 repository prevents duplicate recipient delivery", async () => {
   await repo.markDeliverySent("notice-1", "principal-owner", first, { messageId: 99 });
   assert.equal(await repo.claimDelivery("notice-1", "principal-owner", "telegram-1"), null);
   const row = sqlite.prepare("SELECT status,provider_message_id FROM notice_deliveries WHERE notice_id='notice-1'").get();
-  assert.deepEqual(row, { status: "sent", provider_message_id: "99" });
+  assert.equal(row.status, "sent");
+  assert.equal(row.provider_message_id, "99");
 });
 
 test("D1 repository revokes sessions and excludes them from lookup", async () => {
-  const { d1 } = database();
-  insertPrincipal((await Promise.resolve(database())).sqlite);
   // Use a single database for session persistence.
   const second = database();
   insertPrincipal(second.sqlite);
