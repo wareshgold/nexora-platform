@@ -4,15 +4,15 @@ import { getCloudflareAccessAssertion, verifyCloudflareAccessJwt } from "./cloud
 const SESSION_COOKIE = "__Host-nexora-session";
 const CSRF_COOKIE = "__Host-nexora-csrf";
 
-const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
-  status,
-  headers: {
+const json = (body, status = 200, extraCookies = []) => {
+  const headers = new Headers({
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "pragma": "no-cache",
-    ...headers,
-  },
-});
+  });
+  for (const cookie of extraCookies) headers.append("Set-Cookie", cookie);
+  return new Response(JSON.stringify(body), { status, headers });
+};
 
 function cookieValue(request, name) {
   const cookie = request.headers.get("Cookie") ?? "";
@@ -132,12 +132,11 @@ export function createAdminAuthHandler(options) {
         return json({ ok: false, error: "temporarily_unavailable" }, 503);
       }
 
-      const headers = new Headers();
-      appendCookies(headers, [
+      const cookies = [
         serializeCookie(SESSION_COOKIE, credentials.sessionToken, { httpOnly: true, maxAge: ttl }),
         serializeCookie(CSRF_COOKIE, credentials.csrfToken, { maxAge: ttl }),
-      ]);
-      return json({ ok: true, principalId: admin.principalId, roles: admin.roles, expiresAt }, 200, headers);
+      ];
+      return json({ ok: true, principalId: admin.principalId, roles: admin.roles, expiresAt }, 200, cookies);
     }
 
     let session;
@@ -160,8 +159,10 @@ export function createAdminAuthHandler(options) {
     } catch {
       return json({ ok: false, error: "temporarily_unavailable" }, 503);
     }
-    const headers = new Headers();
-    clearSessionCookies(headers);
-    return json({ ok: true }, 200, headers);
+    const cookies = [
+      serializeCookie(SESSION_COOKIE, "", { httpOnly: true, maxAge: 0 }),
+      serializeCookie(CSRF_COOKIE, "", { maxAge: 0 }),
+    ];
+    return json({ ok: true }, 200, cookies);
   };
 }
