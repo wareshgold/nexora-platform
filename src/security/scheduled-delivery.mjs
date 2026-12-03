@@ -29,10 +29,20 @@ export async function deliverScheduledNotice(input) {
   }
 
   const results = [];
-  for (const recipientId of [...new Set(notice.recipients)]) {
+  const recipients = notice.recipients;
+  if (!recipients.every((recipient) => recipient && typeof recipient.principalId === "string"
+    && recipient.principalId.length > 0 && typeof recipient.telegramId === "string"
+    && recipient.telegramId.length > 0)) {
+    throw new TypeError("recipients require principalId and telegramId strings");
+  }
+  const uniqueRecipients = [...new Map(recipients.map((recipient) => [recipient.principalId, recipient])).values()];
+
+  for (const recipient of uniqueRecipients) {
+    const recipientId = recipient.telegramId;
+    const principalId = recipient.principalId;
     let claimed;
     try {
-      claimed = await repository.claimDelivery(notice.id, recipientId);
+      claimed = await repository.claimDelivery(notice.id, principalId, recipientId);
     } catch {
       results.push({ recipientId, status: "claim_failed" });
       continue;
@@ -45,13 +55,13 @@ export async function deliverScheduledNotice(input) {
 
     try {
       const providerResult = await sender.send(recipientId, notice);
-      await repository.markDeliverySent(notice.id, recipientId, leaseToken, {
+      await repository.markDeliverySent(notice.id, principalId, leaseToken, {
         messageId: providerResult?.messageId ?? null,
       });
       results.push({ recipientId, status: "sent" });
     } catch {
       try {
-        await repository.markDeliveryFailed(notice.id, recipientId, leaseToken, "provider_delivery_failed");
+        await repository.markDeliveryFailed(notice.id, principalId, leaseToken, "provider_delivery_failed");
       } catch {
         // The persisted claim remains visible for operational reconciliation.
       }
