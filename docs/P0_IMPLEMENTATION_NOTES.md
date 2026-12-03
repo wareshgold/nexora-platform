@@ -181,3 +181,19 @@ The first CI attempt on this implementation failed: **72 passed, 4 failed**. The
 Remaining gaps: Cloudflare Access app/policy configuration in an isolated environment, actual Cloudflare D1 integration, generic Admin API authorization middleware, login throttling, audit events, step-up authentication, session revocation after role changes, bounded JWKS caching/key-rotation tests, and reviewed out-of-band Owner provisioning.
 
 No migration was applied to any live database. No Worker deployment, production Access configuration, Secret, webhook, or Telegram bot was changed.
+
+
+## 16. Hybrid Admin Authentication test result — PASS
+
+The corrected test suite completed on the implementation commit:
+
+- Workflow: \`47068462931\`
+- Run URL: https://github.com/wareshgold/nexora-platform/actions/runs/47068462931
+- Tested commit: \`d8edb09e616ac152fe199ba6b34d1857e05adb55c5472e27491cf33d4d64a4e1\`
+- Job: \`security-tests\`
+- Result: **76 passed, 0 failed, 0 skipped**
+- SHA-256 checkout, Node.js 22, and the complete dependency-free test command all completed successfully.
+
+This green run includes the Cloudflare Access JWT verifier tests, Admin login/session/logout tests, the SQLite-backed second migration and identity lookup, and isolated Worker route tests. The latest subsequent commits only updated implementation documentation; no application code changed after the tested commit.
+
+Acceptance remains limited to deterministic unit/SQLite tests. It does not certify Cloudflare Access configuration, actual Cloudflare D1 behavior, deployment, or operational readiness.
