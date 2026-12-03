@@ -22,6 +22,34 @@ export class D1SecurityRepository {
     return this.db.prepare(sql).bind(...values).run();
   }
 
+  async createSession(session) {
+    await this.run(
+      `INSERT INTO sessions
+        (session_id_hash,principal_id,csrf_token_hash,auth_level,created_at,last_seen_at,expires_at)
+       VALUES (?,?,?,'standard',?,?,?)`,
+      session.sessionIdHash, session.principalId, session.csrfTokenHash,
+      this.now(), this.now(), session.expiresAt,
+    );
+  }
+
+  async findActiveSession(sessionIdHash) {
+    const now = this.now();
+    return this.db.prepare(
+      `SELECT session_id_hash,principal_id,csrf_token_hash,auth_level,expires_at
+       FROM sessions
+       WHERE session_id_hash=? AND revoked_at IS NULL AND expires_at > ?`,
+    ).bind(sessionIdHash, now).first();
+  }
+
+  async revokeSession(sessionIdHash) {
+    const result = await this.run(
+      `UPDATE sessions SET revoked_at=?, auth_level='standard'
+       WHERE session_id_hash=? AND revoked_at IS NULL`,
+      this.now(), sessionIdHash,
+    );
+    return result.meta?.changes === 1;
+  }
+
   async claimUpdate(updateId) {
     const now = this.now();
     const token = this.newToken();
