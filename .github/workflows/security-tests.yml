@@ -5,12 +5,16 @@ on:
     branches: [develop]
     paths:
       - "src/security/**"
+      - "src/repositories/**"
+      - "db/migrations/**"
       - "tests/security/**"
       - ".github/workflows/security-tests.yml"
   push:
     branches: ["feature/security-p0-20261203"]
     paths:
       - "src/security/**"
+      - "src/repositories/**"
+      - "db/migrations/**"
       - "tests/security/**"
       - ".github/workflows/security-tests.yml"
 
