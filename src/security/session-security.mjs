@@ -51,7 +51,7 @@ export async function verifyCsrfRequest(request, trustedOrigin, storedCsrfTokenH
   const origin = request.headers.get("Origin");
   if (!origin || origin === "null") return false;
   try {
-    if (new URL(origin).origin !== trusted) return false;
+    if (origin !== trusted) return false;
   } catch {
     return false;
   }
