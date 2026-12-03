@@ -74,3 +74,11 @@ A database claim alone cannot guarantee exactly-once Telegram sends if a worker 
 - Duplicate update returns 2xx without reprocessing.
 
 No webhook URL, Telegram configuration, production secret, or active Worker has been changed.
+
+## 7. Implemented isolated components
+
+The feature branch now contains `createTelegramWebhookHandler` and `D1SecurityRepository.claimUpdate/markProcessed/markFailed`. The handler checks the secret before body access, bounds the streamed request body, validates the update envelope, and uses a lease token for state transitions. The repository uses a conditional SQLite upsert with lease expiry and retryable-failure handling.
+
+The branch also contains per-recipient delivery orchestration and D1 lease methods. Delivery retry backoff and a configurable attempt cap are enforced at repository level. These components are covered by SQLite-backed repository tests and unit tests, but are not yet wired to a Worker route or Cron Trigger.
+
+Exactly-once provider delivery is still not guaranteed: if Telegram accepts a send and the Worker crashes before persisting the provider message ID, a later recovery can repeat the external side effect. A durable outbox and reconciliation policy remain required.
