@@ -30,6 +30,28 @@ export class D1SecurityRepository {
     return this.db.prepare(sql).bind(...values).run();
   }
 
+  async findActiveAdminByEmail(email) {
+    if (typeof email !== "string" || email.trim().length === 0) return null;
+    const identity = await this.db.prepare(
+      `SELECT a.principal_id
+       FROM admin_access_identities a
+       JOIN principals p ON p.id = a.principal_id
+       WHERE a.email = ? COLLATE NOCASE
+         AND a.status = 'active'
+         AND p.status = 'active'
+       LIMIT 1`,
+    ).bind(email.trim()).first();
+    if (!identity) return null;
+    const roleResult = await this.db.prepare(
+      `SELECT role FROM role_assignments
+       WHERE principal_id = ? AND revoked_at IS NULL
+       ORDER BY role`,
+    ).bind(identity.principal_id).all();
+    const roles = (roleResult?.results ?? []).map((row) => row.role);
+    if (roles.length === 0) return null;
+    return { principalId: identity.principal_id, roles };
+  }
+
   async createSession(session) {
     if (!session || !/^[a-f0-9]{64}$/.test(session.sessionIdHash ?? "")
       || !/^[a-f0-9]{64}$/.test(session.csrfTokenHash ?? "")
