@@ -204,13 +204,13 @@ test("fails closed when Telegram returns malformed successful getMe or getChat e
 
 test("fails closed when Telegram returns malformed successful getChatMember result", async () => {
   const handler = createTelegramAccessDiagnosticHandler({
-    fetchImpl: async (url) => {
+    fetchImpl: async (url, init) => {
       const method = url.split("/").pop();
+      const params = JSON.parse(init.body);
       if (method === "getMe") return telegramResponse({ id: 12345, username: "NexoraTestBot" });
       if (method === "getChat") {
-        const chatId = url.includes("getChat") ? null : null;
         return telegramResponse({
-          id: Number(env.NEXORA_VIP_EN_CHAT_ID), type: "channel", title: "Test channel",
+          id: Number(params.chat_id), type: "channel", title: "Test channel",
         });
       }
       if (method === "getChatMember") return telegramResponse(null);
