@@ -4,15 +4,28 @@
 
 This is a standalone, read-only diagnostic Worker. It is not imported by the production assistant and must be deployed under the separate name `nexora-telegram-diagnostics-isolated` using `wrangler.telegram-diagnostics.toml`.
 
+The endpoint is `POST /diagnostics/telegram-access`, protected by an independent bearer secret of at least 32 characters. Responses use `Cache-Control: no-store` and omit bot tokens, diagnostic secrets, and Telegram error descriptions.
+
+The diagnostic checks exactly four configured destinations:
+
+| Destination key | Language | Audience | Required variable |
+|---|---|---|---|
+| `PUBLIC_FA` | Persian | Public | `NEXORA_PUBLIC_FA_CHAT_ID` |
+| `VIP_FA` | Persian | VIP | `NEXORA_VIP_FA_CHAT_ID` |
+| `PUBLIC_EN` | English | Public | `NEXORA_PUBLIC_EN_CHAT_ID` |
+| `VIP_EN` | English | VIP | `NEXORA_VIP_EN_CHAT_ID` |
+
+For every destination, the diagnostic verifies that the `getChat` response ID exactly matches the configured numeric chat ID and that Telegram reports the chat type as `channel`. It does not call `getChatMember` for a mismatched ID or a non-channel chat.
+
+## Telegram API scope
+
 The only Telegram API methods called are:
 
 - `getMe`
 - `getChat`
 - `getChatMember`
 
-It never sends messages, edits channel state, reads member lists, changes webhook configuration, or changes bot permissions. The endpoint is `POST /diagnostics/telegram-access`, protected by an independent bearer secret of at least 32 characters. Responses use `Cache-Control: no-store` and omit bot tokens and Telegram error descriptions.
-
-For each configured VIP destination, the diagnostic also verifies that the `getChat` response ID exactly matches the configured numeric chat ID and that Telegram reports the chat type as `channel`. It does not call `getChatMember` for a mismatched ID or a non-channel chat.
+It never sends messages, edits channel state, reads member lists, changes webhook configuration, or changes bot permissions. The result reports the bot username, each destination's lookup result, channel title/type, membership status, and whether the bot is an administrator. A successful read-only check does not prove that the bot has permission to publish messages; send permissions must be verified separately through an approved method.
 
 ## Required bindings on the isolated Worker only
 
@@ -23,10 +36,12 @@ Secrets:
 
 Non-secret variables:
 
-- `NEXORA_VIP_EN_CHAT_ID`
+- `NEXORA_PUBLIC_FA_CHAT_ID`
 - `NEXORA_VIP_FA_CHAT_ID`
+- `NEXORA_PUBLIC_EN_CHAT_ID`
+- `NEXORA_VIP_EN_CHAT_ID`
 
-The channel IDs must be private-channel IDs in the `-100...` format and must fit within JavaScript's safe integer range. Do not put secret values in Wrangler vars, source control, logs, chat, or request bodies.
+All four destination IDs must be exact numeric Telegram channel IDs in the `-100...` format and must fit within JavaScript's safe integer range. The numeric ID format applies to public and private Telegram channels; it does not imply that a destination is private. Do not infer IDs from usernames or screenshots. Do not put secret values in Wrangler vars, source control, logs, chat, or request bodies.
 
 ## Important: the production token cannot be copied
 
@@ -37,7 +52,7 @@ Therefore, the isolated Worker cannot check the exact production bot until its t
 Options:
 
 1. Create a coordinated replacement token for the same bot through BotFather, then update the production Worker Secret and configure the same new token on this isolated Worker. Token rotation can invalidate the previous token and changes Production configuration, so this requires a separate explicit approval and a planned update.
-2. Use a separate test bot and add it to both VIP channels. This validates the diagnostic implementation and channel access for that test bot, but does **not** prove the production bot's access.
+2. Use a separate test bot and add it to four isolated test channels that represent the four destination classes. This validates the diagnostic implementation and channel access for that test bot, but does **not** prove the production bot's access.
 3. Do not deploy the isolated Worker until one of the above is approved.
 
 Do not add this diagnostic route to `nexora-assistant` as a workaround; that would modify the production Worker and is outside this isolated change.
@@ -45,10 +60,10 @@ Do not add this diagnostic route to `nexora-assistant` as a workaround; that wou
 ## Deploying after approval
 
 1. Create a new Worker named `nexora-telegram-diagnostics-isolated` from this branch/config. Do not select or overwrite `nexora-assistant`.
-2. Configure the bindings listed above in the isolated Worker only.
+2. Configure all four numeric destination variables and the two Secrets listed above in the isolated Worker only.
 3. Deploy with the separate config: `wrangler deploy --config wrangler.telegram-diagnostics.toml`.
 4. Call `POST /diagnostics/telegram-access` with `Authorization: Bearer <NEXORA_DIAGNOSTIC_SECRET>`. Send no request body.
-5. Expected output reports bot username, each channel's lookup result, membership status, and whether the bot is an administrator. A destination with an ID mismatch or unexpected chat type is reported as unverified, and membership is not queried for that destination.
+5. Confirm that the response contains exactly the four expected destination keys. Treat every failed lookup, identity mismatch, unexpected chat type, or failed membership check as unverified. Do not infer posting permission from membership alone.
 
 ## Local tests
 
