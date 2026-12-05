@@ -9,11 +9,14 @@ import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-rep
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationPath = resolve(here, "../../db/migrations/0004_signal_publication_outbox.sql");
 const migrationSql = await readFile(migrationPath, "utf8");
+const attemptMigrationPath = resolve(here, "../../db/migrations/0005_signal_publication_attempt_ledger.sql");
+const attemptMigrationSql = await readFile(attemptMigrationPath, "utf8");
 
 function makeD1() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
   sqlite.exec(migrationSql);
+  sqlite.exec(attemptMigrationSql);
   const db = {
     prepare(sql) {
       let values = [];
@@ -221,5 +224,108 @@ test("unclassified and ambiguous failures cannot be made retryable by a caller",
     assert.equal(row.attempts, 1);
     assert.equal(row.next_retry_at, null);
     assert.equal(await repository.claimDelivery(key), null);
+  } finally { db.close(); }
+});
+
+
+test("claim atomically creates one immutable attempt and claim audit row", async () => {
+  const { db, repository } = setup();
+  try {
+    const reserved = await repository.reserveSignal(signal(), ["VIP_FA"]);
+    const key = reserved.deliveries[0].idempotency_key;
+    const lease = await repository.claimDelivery(key);
+    assert.ok(lease?.attemptId);
+    assert.ok(lease?.invocationId);
+    const attempt = await db.prepare(
+      "SELECT id,delivery_id,attempt_number,outcome,invocation_id FROM signal_publication_attempts WHERE id=?",
+    ).bind(lease.attemptId).first();
+    assert.equal(attempt.attempt_number, 1);
+    assert.equal(attempt.outcome, "IN_FLIGHT");
+    assert.equal(attempt.invocation_id, lease.invocationId);
+    const audit = await db.prepare(
+      "SELECT event_type,actor_id FROM signal_publication_attempt_audit WHERE attempt_id=?",
+    ).bind(lease.attemptId).first();
+    assert.equal(audit.event_type, "CLAIMED");
+    assert.equal(audit.actor_id, lease.invocationId);
+  } finally { db.close(); }
+});
+
+test("attempt insert failure rolls back the guarded delivery claim", async () => {
+  const { db, repository } = setup();
+  try {
+    const reserved = await repository.reserveSignal(signal(), ["VIP_FA"]);
+    const key = reserved.deliveries[0].idempotency_key;
+    db.prepare(`CREATE TRIGGER reject_attempt BEFORE INSERT ON signal_publication_attempts
+      BEGIN SELECT RAISE(ABORT,'synthetic_attempt_insert_failure'); END`).run();
+    await assert.rejects(() => repository.claimDelivery(key), /synthetic_attempt_insert_failure/);
+    const row = await db.prepare(
+      "SELECT status,attempts,lease_token FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(row.status, "RESERVED");
+    assert.equal(row.attempts, 0);
+    assert.equal(row.lease_token, null);
+  } finally { db.close(); }
+});
+
+test("lease expiry marks the exact attempt UNKNOWN and late success reconciles atomically", async () => {
+  const ctx = setup();
+  const { db, repository } = ctx;
+  try {
+    const reserved = await repository.reserveSignal(signal(), ["VIP_FA"]);
+    const key = reserved.deliveries[0].idempotency_key;
+    const lease = await repository.claimDelivery(key);
+    ctx.advance(2_001);
+    assert.equal(await repository.expireSendingLeasesToUnknown(), 1);
+    const unknown = await db.prepare(
+      "SELECT outcome FROM signal_publication_attempts WHERE id=?",
+    ).bind(lease.attemptId).first();
+    assert.equal(unknown.outcome, "UNKNOWN");
+    const evidence = { idempotencyKey:key, attemptId:lease.attemptId,
+      invocationId:lease.invocationId, telegramChatId:"-1001234567890",
+      telegramMessageId:"987654", httpStatus:200, responseSha256:"a".repeat(64) };
+    assert.equal(await repository.reconcileLateSuccess(evidence), true);
+    const delivery = await db.prepare(
+      "SELECT status,telegram_chat_id,telegram_message_id,response_sha256 FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(delivery.status, "SENT");
+    assert.equal(delivery.telegram_chat_id, "-1001234567890");
+    assert.equal(delivery.telegram_message_id, "987654");
+    const accepted = await db.prepare(
+      "SELECT outcome,telegram_chat_id,telegram_message_id,response_sha256 FROM signal_publication_attempts WHERE id=?",
+    ).bind(lease.attemptId).first();
+    assert.equal(accepted.outcome, "ACCEPTED");
+    assert.equal(accepted.telegram_message_id, "987654");
+    const audit = await db.prepare(
+      "SELECT event_type,evidence_sha256 FROM signal_publication_attempt_audit WHERE attempt_id=? AND event_type='LATE_SUCCESS_RECONCILED'",
+    ).bind(lease.attemptId).first();
+    assert.equal(audit.evidence_sha256, "a".repeat(64));
+  } finally { db.close(); }
+});
+
+test("late success rejects wrong invocation and duplicate Telegram identity without partial writes", async () => {
+  const { db, repository } = setup();
+  try {
+    const first = await repository.reserveSignal(signal("SYNTH-LEDGER-1"), ["VIP_FA"]);
+    const key1 = first.deliveries[0].idempotency_key;
+    const lease1 = await repository.claimDelivery(key1);
+    await repository.markUnknown(key1, lease1.leaseToken, "transport_ambiguous");
+    const base = { idempotencyKey:key1, attemptId:lease1.attemptId,
+      invocationId:lease1.invocationId, telegramChatId:"-1001234567890",
+      telegramMessageId:"555", httpStatus:200, responseSha256:"b".repeat(64) };
+    assert.equal(await repository.reconcileLateSuccess({...base, invocationId:"wrong"}), false);
+    assert.equal(await repository.reconcileLateSuccess(base), true);
+
+    const second = await repository.reserveSignal(signal("SYNTH-LEDGER-2"), ["VIP_FA"]);
+    const key2 = second.deliveries[0].idempotency_key;
+    const lease2 = await repository.claimDelivery(key2);
+    await repository.markUnknown(key2, lease2.leaseToken, "transport_ambiguous");
+    const collision = { ...base, idempotencyKey:key2, attemptId:lease2.attemptId,
+      invocationId:lease2.invocationId };
+    await assert.rejects(() => repository.reconcileLateSuccess(collision));
+    const stillUnknown = await db.prepare(
+      "SELECT status,telegram_message_id FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key2).first();
+    assert.equal(stillUnknown.status, "UNKNOWN");
+    assert.equal(stillUnknown.telegram_message_id, null);
   } finally { db.close(); }
 });
