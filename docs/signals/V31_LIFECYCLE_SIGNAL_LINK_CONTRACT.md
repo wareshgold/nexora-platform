@@ -49,3 +49,15 @@ Every outcome has `lifecycleStatus: null` and `publishNotification: false`. Acce
 Fixtures cover one exact link, no link, multiple links, missing target, duplicate target identity, missing observation identity, unsupported event type, and incorrect canonical provenance.
 
 No Worker, D1 migration, Telegram channel, Runner, MT5 account, or production routing was changed by this contract.
+
+
+## 6. Deterministic source-metadata resolution
+
+The V3.1 wrapper currently takes the first metadata record found while iterating a linked-order set. That is not an approved priority rule and can be order-dependent.
+
+The pure helper `resolveV31SignalMetadataLink` now accepts only already-established linked order IDs and the existing signal-order metadata index:
+- no linked order IDs or no metadata record: `DEFERRED`;
+- exactly one metadata record with a non-empty existing `signal_id`: `LINKED`;
+- multiple metadata records (even if they repeat the same signal ID), malformed metadata, duplicate IDs, or invalid input: `QUARANTINED`.
+
+The helper does not query MT5, derive source event IDs, create signals, choose among multiple candidates, normalize lifecycle status, or publish. Its result can be passed to the existing lifecycle-to-signal validation gate. Synthetic tests cover order reversal to prove ambiguous input never selects a first candidate.
