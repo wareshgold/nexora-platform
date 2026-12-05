@@ -3,8 +3,8 @@
 **Status:** Draft copy for owner review; not published.
 **Brand:** NEXORA  
 **Positioning:** Precision. Intelligence. Infrastructure.  
-**Channels:** `@nexora_fa_official` and `@nexora_en_official`  
-**VIP entry point:** `@NEXORA_officialVIPBot`
+**Channels:** Persian and English public channel usernames are UNVERIFIED placeholders.  
+**VIP entry point:** official bot identity is UNVERIFIED; insert its link only after owner-approved verification.
 
 ## Editorial principles
 
@@ -32,7 +32,7 @@ NEXORA با یک هدف شکل گرفته است: ارائهٔ تجربه‌ای
 ما به‌جای وعدهٔ سود قطعی، بر شفافیت اطلاعات، نظم در انتشار و توجه به مدیریت ریسک تمرکز می‌کنیم.
 
 برای آشنایی با خدمات و مسیر دسترسی VIP:
-@NEXORA_officialVIPBot
+[لینک ربات رسمی پس از تأیید شناسه درج می‌شود / Official bot link to be inserted after verification]
 
 معامله در بازارهای مالی با ریسک همراه است و امکان از دست رفتن سرمایه وجود دارد.
 
@@ -49,7 +49,7 @@ This channel introduces our approach, educational material, service updates, and
 We do not promise guaranteed profits. Our focus is clear information, disciplined publishing, and risk awareness.
 
 Explore the service and VIP access:
-@NEXORA_officialVIPBot
+[لینک ربات رسمی پس از تأیید شناسه درج می‌شود / Official bot link to be inserted after verification]
 
 Trading financial markets involves risk, including the possible loss of capital.
 
@@ -73,7 +73,7 @@ Trading financial markets involves risk, including the possible loss of capital.
 در NEXORA هدف ما ایجاد یک جریان اطلاعاتی منظم و قابل‌پیگیری است؛ نه ایجاد انتظار سود تضمینی.
 
 آشنایی با دسترسی VIP:
-@NEXORA_officialVIPBot
+[لینک ربات رسمی پس از تأیید شناسه درج می‌شود / Official bot link to be inserted after verification]
 
 ### English
 
@@ -91,7 +91,7 @@ Information should be structured so users can understand:
 NEXORA aims to build an organized, traceable information flow—not an expectation of guaranteed returns.
 
 Learn about VIP access:
-@NEXORA_officialVIPBot
+[لینک ربات رسمی پس از تأیید شناسه درج می‌شود / Official bot link to be inserted after verification]
 
 ---
 
@@ -138,7 +138,7 @@ NEXORA focuses on structured information. The final decision and execution respo
 در سرویس VIP، اعضای مجاز به جریان اختصاصی اطلاعات و به‌روزرسانی‌های مرتبط دسترسی خواهند داشت؛ پس از تکمیل اتصال فنی و تأیید فرایند عضویت.
 
 برای مشاهدهٔ جزئیات سرویس و شرایط عضویت:
-@NEXORA_officialVIPBot
+[لینک ربات رسمی پس از تأیید شناسه درج می‌شود / Official bot link to be inserted after verification]
 
 جزئیات قیمت، مدت اشتراک و شرایط دسترسی پیش از فعال‌سازی به‌صورت شفاف اعلام خواهد شد.
 
@@ -151,7 +151,7 @@ The NEXORA public channel introduces the brand and shares educational content, a
 The VIP service is intended to provide eligible members with access to a dedicated information and update stream, once the technical connection and membership process are fully verified.
 
 Explore the service and membership details:
-@NEXORA_officialVIPBot
+[لینک ربات رسمی پس از تأیید شناسه درج می‌شود / Official bot link to be inserted after verification]
 
 Pricing, subscription duration, and access terms will be disclosed clearly before activation.
 
@@ -194,7 +194,7 @@ Historical results do not guarantee future performance.
 4. پیش از هر پرداخت، قیمت، مدت و قوانین دسترسی را بررسی کنید.
 
 ربات رسمی:
-@NEXORA_officialVIPBot
+[لینک ربات رسمی پس از تأیید شناسه درج می‌شود / Official bot link to be inserted after verification]
 
 تا زمان اعلام رسمی، هیچ پرداختی را به حساب یا شناسهٔ تأییدنشده ارسال نکنید.
 
@@ -209,7 +209,7 @@ To review the service:
 4. Check the price, duration, and access rules before making any payment.
 
 Official bot:
-@NEXORA_officialVIPBot
+[لینک ربات رسمی پس از تأیید شناسه درج می‌شود / Official bot link to be inserted after verification]
 
 Do not send payments to unverified accounts or payment details.
 
