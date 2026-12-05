@@ -84,6 +84,10 @@ WHEN NEW.status='SENT' AND OLD.status='SENDING'
 BEGIN
   SELECT CASE WHEN NEW.telegram_chat_id IS NULL
     OR NEW.telegram_message_id IS NULL
+    OR NEW.response_http_status IS NOT 200
+    OR NEW.response_sha256 IS NULL
+    OR length(NEW.response_sha256)<>64
+    OR NEW.response_sha256 GLOB '*[^a-f0-9]*'
     OR NEW.current_attempt_id IS NULL
     OR NOT EXISTS (
       SELECT 1 FROM signal_publication_attempts a
