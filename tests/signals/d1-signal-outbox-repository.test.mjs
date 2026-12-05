@@ -133,7 +133,7 @@ test("definite failures can retry after delay with the same idempotency key", as
     const reserved = await repository.reserveSignal(signal(), ["VIP_EN"]);
     const key = reserved.deliveries[0].idempotency_key;
     const first = await repository.claimDelivery(key);
-    await repository.markFailed(key, first.leaseToken, "telegram_rate_limited", true);
+    await repository.markFailed(key, first.leaseToken, "telegram_rate_limited");
     assert.equal(await repository.claimDelivery(key), null);
     ctx.advance(3_001);
     const retry = await repository.claimDelivery(key);
@@ -152,7 +152,7 @@ test("retryable failures become terminal at the configured attempt limit", async
     const reserved = await repository.reserveSignal(signal(), ["VIP_EN"]);
     const key = reserved.deliveries[0].idempotency_key;
     const lease = await repository.claimDelivery(key);
-    await repository.markFailed(key, lease.leaseToken, "telegram_rate_limited", true);
+    await repository.markFailed(key, lease.leaseToken, "telegram_rate_limited");
     const row = await db.prepare(
       "SELECT status,attempts,next_retry_at FROM signal_publication_deliveries WHERE idempotency_key=?",
     ).bind(key).first();
@@ -201,7 +201,25 @@ test("terminal failures, invalid destinations, and invalid identifiers fail clos
     const reserved = await repository.reserveSignal(signal(), ["VIP_FA"]);
     const key = reserved.deliveries[0].idempotency_key;
     const lease = await repository.claimDelivery(key);
-    await repository.markFailed(key, lease.leaseToken, "telegram_chat_forbidden", false);
+    await repository.markFailed(key, lease.leaseToken, "telegram_chat_forbidden");
+    assert.equal(await repository.claimDelivery(key), null);
+  } finally { db.close(); }
+});
+
+test("unclassified and ambiguous failures cannot be made retryable by a caller", async () => {
+  const { db, repository } = setup();
+  try {
+    const reserved = await repository.reserveSignal(signal(), ["VIP_EN"]);
+    const key = reserved.deliveries[0].idempotency_key;
+    const lease = await repository.claimDelivery(key);
+    // Even if a legacy caller supplies an extra truthy argument, it is ignored.
+    await repository.markFailed(key, lease.leaseToken, "telegram_timeout", true);
+    const row = await db.prepare(
+      "SELECT status,attempts,next_retry_at FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(row.status, "FAILED_TERMINAL");
+    assert.equal(row.attempts, 1);
+    assert.equal(row.next_retry_at, null);
     assert.equal(await repository.claimDelivery(key), null);
   } finally { db.close(); }
 });
