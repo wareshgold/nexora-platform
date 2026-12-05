@@ -329,3 +329,40 @@ test("late success rejects wrong invocation and duplicate Telegram identity with
     assert.equal(stillUnknown.telegram_message_id, null);
   } finally { db.close(); }
 });
+
+
+test("normal accepted send records the composite Telegram message identity", async () => {
+  const { db, repository } = setup();
+  try {
+    const reserved = await repository.reserveSignal(signal("SYNTH-LEDGER-NORMAL"), ["VIP_FA"]);
+    const key = reserved.deliveries[0].idempotency_key;
+    const lease = await repository.claimDelivery(key);
+    await repository.markSent(key, lease.leaseToken, "456789", "-1009876543210");
+    const attempt = await db.prepare(
+      "SELECT outcome,telegram_chat_id,telegram_message_id FROM signal_publication_attempts WHERE id=?",
+    ).bind(lease.attemptId).first();
+    assert.equal(attempt.outcome, "ACCEPTED");
+    assert.equal(attempt.telegram_chat_id, "-1009876543210");
+    assert.equal(attempt.telegram_message_id, "456789");
+  } finally { db.close(); }
+});
+
+test("late success rejects incomplete or malformed normalized response evidence", async () => {
+  const { db, repository } = setup();
+  try {
+    const reserved = await repository.reserveSignal(signal("SYNTH-LEDGER-EVIDENCE"), ["VIP_FA"]);
+    const key = reserved.deliveries[0].idempotency_key;
+    const lease = await repository.claimDelivery(key);
+    await repository.markUnknown(key, lease.leaseToken, "transport_ambiguous");
+    const base = { idempotencyKey:key, attemptId:lease.attemptId,
+      invocationId:lease.invocationId, telegramChatId:"-1001234567890",
+      telegramMessageId:"777", httpStatus:200, responseSha256:"c".repeat(64) };
+    assert.equal(await repository.reconcileLateSuccess({...base, responseSha256:"bad"}), false);
+    await assert.rejects(() => repository.reconcileLateSuccess({...base, httpStatus:500}),
+      /invalid_accepted_http_status/);
+    const row = await db.prepare(
+      "SELECT status FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(row.status, "UNKNOWN");
+  } finally { db.close(); }
+});
