@@ -1,0 +1,97 @@
+{
+  "fixture_set": "NEXORA_V31_PUBLICATION_SYNTHETIC_001",
+  "synthetic_only": true,
+  "no_real_account_or_customer_data": true,
+  "candidate": {
+    "entry": 4324.5,
+    "sl": 4320.5,
+    "tp": 4340.5
+  },
+  "cases": [
+    {
+      "id": "valid_verified_pending_order",
+      "input": {
+        "ok": true,
+        "dry_run": false,
+        "retcode": 10008,
+        "order": 987654321,
+        "deal": 0,
+        "order_mode": "PENDING_LIMIT_RESEARCH",
+        "verification": {
+          "verified": true,
+          "tolerance": 0.02,
+          "checks": { "price": true, "sl": true, "tp": true },
+          "expected": { "price": 4324.5, "sl": 4320.5, "tp": 4340.5 },
+          "observed": { "price": 4324.51, "sl": 4320.5, "tp": 4340.5, "source": "ACTIVE_ORDER" }
+        }
+      },
+      "expected": "ELIGIBLE_ENTRY_PENDING"
+    },
+    {
+      "id": "dry_run_success",
+      "input": { "ok": true, "dry_run": true, "reason": "LIVE_TRADING_ENABLE=false" },
+      "expected": "REJECT_NO_PUBLICATION"
+    },
+    {
+      "id": "gateway_rejection",
+      "input": { "ok": false, "reason": "LIMIT_ENTRY_NOT_PLACEABLE_AT_CURRENT_MARKET" },
+      "expected": "REJECT_NO_PUBLICATION"
+    },
+    {
+      "id": "ambiguous_order_send",
+      "input": { "ok": false, "reason": "ORDER_SEND_NONE", "last_error": "synthetic timeout" },
+      "expected": "QUARANTINE_NO_PUBLICATION_NO_AUTOMATIC_RETRY"
+    },
+    {
+      "id": "missing_order_ticket",
+      "input": {
+        "ok": true, "dry_run": false, "order_mode": "PENDING_LIMIT_RESEARCH",
+        "verification": { "verified": true }
+      },
+      "expected": "REJECT_NO_PUBLICATION"
+    },
+    {
+      "id": "duplicate_success_result",
+      "input": { "same_source_event_id": "SYNTH-XAU-0001", "same_order_ticket": "987654321" },
+      "expected": "ONE_SIGNAL_RECORD_ONE_DELIVERY_PER_DESTINATION"
+    },
+    {
+      "id": "pending_then_filled",
+      "input": {
+        "signal_id": "SYNTH-XAU-0001",
+        "initial_state": "ENTRY_PENDING",
+        "later_broker_observation": "FILLED"
+      },
+      "expected": "UPDATE_EXISTING_SIGNAL_LIFECYCLE_NOT_CREATE_NEW_SIGNAL"
+    },
+    {
+      "id": "partial_or_multiple_deals",
+      "input": {
+        "signal_id": "SYNTH-XAU-0001",
+        "deals": [
+          { "deal_ticket": "SYNTH-DEAL-1", "volume": 0.004 },
+          { "deal_ticket": "SYNTH-DEAL-2", "volume": 0.006 }
+        ]
+      },
+      "expected": "QUARANTINE_UNTIL_SOURCE_AGGREGATION_SEMANTICS_CONFIRMED"
+    },
+    {
+      "id": "cancelled_or_expired_pending_order",
+      "input": {
+        "signal_id": "SYNTH-XAU-0001",
+        "later_broker_observation": "CANCELLED_OR_EXPIRED"
+      },
+      "expected": "UPDATE_EXISTING_SIGNAL_LIFECYCLE_ONLY_AFTER_SOURCE_EVENT_MAPPING"
+    },
+    {
+      "id": "persian_english_value_parity",
+      "input": {
+        "signal_id": "SYNTH-XAU-0001",
+        "structured_values": { "direction": "BUY", "entry": 4324.5, "sl": 4320.5, "tp": 4340.5 },
+        "fa_rendered_values": { "direction": "BUY", "entry": 4324.5, "sl": 4320.5, "tp": 4340.5 },
+        "en_rendered_values": { "direction": "BUY", "entry": 4324.5, "sl": 4320.5, "tp": 4340.5 }
+      },
+      "expected": "EXACT_STRUCTURED_VALUE_PARITY"
+    }
+  ]
+}

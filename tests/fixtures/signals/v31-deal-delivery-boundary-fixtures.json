@@ -1,0 +1,119 @@
+{
+  "fixture_set": "NEXORA_V31_DEAL_DELIVERY_BOUNDARY_SYNTHETIC_001",
+  "synthetic_only": true,
+  "research_only": true,
+  "source_runner": "wareshgold/xauusd-strategy-a",
+  "source_branch": "fix/v31-deal-outbox-audit-recovery-20261205",
+  "cases": [
+    {
+      "id": "proven_crash_before_send",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "NOT_ATTEMPTED_PROVEN",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "SAFE_TO_SEND"
+    },
+    {
+      "id": "telegram_accepted_journal_append_failed",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "ACCEPTED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "DO_NOT_RESEND_RECONCILE_LOCAL_STATE"
+    },
+    {
+      "id": "telegram_accepted_outbox_delete_failed",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "ACCEPTED",
+        "journalTelegramSuccess": true,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "DO_NOT_RESEND_RECONCILE_LOCAL_STATE"
+    },
+    {
+      "id": "transport_timeout_acceptance_unknown",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "AMBIGUOUS",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "UNKNOWN_NO_AUTOMATIC_RESEND"
+    },
+    {
+      "id": "restart_pending_row_without_attempt_marker",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "UNKNOWN_NO_AUTOMATIC_RESEND"
+    },
+    {
+      "id": "crash_after_send_call_before_response",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "UNKNOWN_NO_AUTOMATIC_RESEND"
+    },
+    {
+      "id": "definite_retryable_rejection",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "DEFINITELY_REJECTED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": true
+      },
+      "expected": "SAFE_TO_RETRY"
+    },
+    {
+      "id": "journal_confirms_success_even_if_outbox_remains",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": true,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "DO_NOT_RESEND_RECONCILE_LOCAL_STATE"
+    },
+    {
+      "id": "delivered_marker_confirms_success",
+      "evidence": {
+        "outboxPresent": false,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": true,
+        "retryableRejection": false
+      },
+      "expected": "DO_NOT_RESEND_RECONCILE_LOCAL_STATE"
+    },
+    {
+      "id": "no_outbox_and_no_delivery_evidence",
+      "evidence": {
+        "outboxPresent": false,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "UNKNOWN_NO_AUTOMATIC_RESEND"
+    }
+  ]
+}
