@@ -183,17 +183,21 @@ export class D1SignalOutboxRepository {
       throw new TypeError("invalid_delivery_failure");
     }
     const now = this.timestamp();
-    const retryAt = retryable
+    const retryAllowed = retryable;
+    const retryAt = retryAllowed
       ? new Date(Date.parse(now) + this.retryDelayMs).toISOString()
       : null;
     const result = await this.db.prepare(
       `UPDATE signal_publication_deliveries
-       SET status=?, lease_token=NULL, lease_expires_at=NULL,
-           next_retry_at=?, last_error_code=?, updated_at=?
+       SET status=CASE WHEN ?=1 AND attempts < ? THEN 'FAILED_RETRYABLE' ELSE 'FAILED_TERMINAL' END,
+           lease_token=NULL, lease_expires_at=NULL,
+           next_retry_at=CASE WHEN ?=1 AND attempts < ? THEN ? ELSE NULL END,
+           last_error_code=?, updated_at=?
        WHERE idempotency_key=? AND status='SENDING' AND lease_token=?`,
     ).bind(
-      retryable ? "FAILED_RETRYABLE" : "FAILED_TERMINAL",
-      retryAt, errorCode, now, idempotencyKey, leaseToken,
+      retryAllowed ? 1 : 0, this.maxAttempts,
+      retryAllowed ? 1 : 0, this.maxAttempts, retryAt,
+      errorCode, now, idempotencyKey, leaseToken,
     ).run();
     if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
   }
