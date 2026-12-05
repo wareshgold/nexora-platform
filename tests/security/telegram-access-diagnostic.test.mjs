@@ -165,3 +165,59 @@ test("sanitizes transport failures", async () => {
   assert.equal(body.bot_auth.kind, "transport_error");
   assert.equal(JSON.stringify(body).includes(env.TELEGRAM_BOT_TOKEN), false);
 });
+
+test("fails closed when Telegram returns malformed successful getMe or getChat envelopes", async () => {
+  const handlerFor = (method, body) => createTelegramAccessDiagnosticHandler({
+    fetchImpl: async (url) => {
+      const calledMethod = url.split("/").pop();
+      if (calledMethod !== method) throw new Error("unexpected Telegram method");
+      return new Response(JSON.stringify(body), { status: 200 });
+    },
+  });
+  const missingMe = await handlerFor("getMe", { ok: true })(
+    request(), env,
+  );
+  assert.equal(missingMe.status, 200);
+  assert.deepEqual((await missingMe.json()).bot_auth, {
+    ok: false, kind: "invalid_telegram_response", http_status: 200,
+  });
+
+  const nullMe = await handlerFor("getMe", { ok: true, result: null })(
+    request(), env,
+  );
+  assert.deepEqual((await nullMe.json()).bot_auth, {
+    ok: false, kind: "invalid_telegram_response", http_status: 200,
+  });
+
+  const malformedChatHandler = createTelegramAccessDiagnosticHandler({
+    fetchImpl: async (url) => {
+      const method = url.split("/").pop();
+      if (method === "getMe") return telegramResponse({ id: 12345, username: "NexoraTestBot" });
+      if (method === "getChat") return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      throw new Error("membership must not be checked");
+    },
+  });
+  const body = await (await malformedChatHandler(request(), env)).json();
+  assert.equal(body.channels[0].chat.kind, "invalid_telegram_response");
+  assert.equal(body.channels[1].chat.kind, "invalid_telegram_response");
+});
+
+test("fails closed when Telegram returns malformed successful getChatMember result", async () => {
+  const handler = createTelegramAccessDiagnosticHandler({
+    fetchImpl: async (url) => {
+      const method = url.split("/").pop();
+      if (method === "getMe") return telegramResponse({ id: 12345, username: "NexoraTestBot" });
+      if (method === "getChat") {
+        const chatId = url.includes("getChat") ? null : null;
+        return telegramResponse({
+          id: Number(env.NEXORA_VIP_EN_CHAT_ID), type: "channel", title: "Test channel",
+        });
+      }
+      if (method === "getChatMember") return telegramResponse(null);
+      throw new Error("unexpected Telegram method");
+    },
+  });
+  const body = await (await handler(request(), env)).json();
+  assert.equal(body.channels[0].membership.kind, "invalid_telegram_response");
+  assert.equal(body.channels[1].membership.kind, "invalid_telegram_response");
+});
