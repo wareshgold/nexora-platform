@@ -337,7 +337,7 @@ test("normal accepted send records the composite Telegram message identity", asy
     const reserved = await repository.reserveSignal(signal("SYNTH-LEDGER-NORMAL"), ["VIP_FA"]);
     const key = reserved.deliveries[0].idempotency_key;
     const lease = await repository.claimDelivery(key);
-    await repository.markSent(key, lease.leaseToken, "456789", "-1009876543210");
+    await repository.markSent(key, lease.leaseToken, "456789", "-1009876543210", 200, "d".repeat(64));
     const attempt = await db.prepare(
       "SELECT outcome,telegram_chat_id,telegram_message_id,response_http_status,response_sha256 FROM signal_publication_attempts WHERE id=?",
     ).bind(lease.attemptId).first();
