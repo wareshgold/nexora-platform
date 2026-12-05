@@ -57,6 +57,43 @@ CREATE TABLE signal_publication_attempt_audit (
 -- A successful guarded delivery UPDATE is the sole source of attempt creation.
 -- If this INSERT fails, SQLite/D1 rolls back the delivery UPDATE as part of the
 -- same statement transaction.
+CREATE TRIGGER signal_publication_attempt_validate_late_success
+BEFORE UPDATE OF status ON signal_publication_deliveries
+WHEN NEW.status='SENT' AND OLD.status='UNKNOWN'
+BEGIN
+  SELECT CASE WHEN NEW.telegram_chat_id IS NULL
+    OR NEW.telegram_message_id IS NULL
+    OR NEW.response_http_status<>200
+    OR NEW.response_sha256 IS NULL
+    OR length(NEW.response_sha256)<>64
+    OR NEW.response_sha256 GLOB '*[^a-f0-9]*'
+    OR NEW.current_attempt_id IS NULL
+    OR NEW.current_invocation_id IS NULL
+    OR NOT EXISTS (
+      SELECT 1 FROM signal_publication_attempts a
+      WHERE a.id=NEW.current_attempt_id AND a.delivery_id=NEW.id
+        AND a.invocation_id=NEW.current_invocation_id
+        AND a.outcome='UNKNOWN'
+    )
+  THEN RAISE(ABORT,'late_success_evidence_or_attempt_mismatch') END;
+END;
+
+CREATE TRIGGER signal_publication_attempt_validate_normal_success
+BEFORE UPDATE OF status ON signal_publication_deliveries
+WHEN NEW.status='SENT' AND OLD.status='SENDING'
+BEGIN
+  SELECT CASE WHEN NEW.telegram_chat_id IS NULL
+    OR NEW.telegram_message_id IS NULL
+    OR NEW.current_attempt_id IS NULL
+    OR NOT EXISTS (
+      SELECT 1 FROM signal_publication_attempts a
+      WHERE a.id=NEW.current_attempt_id AND a.delivery_id=NEW.id
+        AND a.invocation_id=NEW.current_invocation_id
+        AND a.outcome='IN_FLIGHT'
+    )
+  THEN RAISE(ABORT,'send_success_attempt_or_chat_identity_mismatch') END;
+END;
+
 CREATE TRIGGER signal_publication_attempt_after_claim
 AFTER UPDATE OF status ON signal_publication_deliveries
 WHEN NEW.status='SENDING' AND OLD.status<>'SENDING'
@@ -135,7 +172,8 @@ AFTER UPDATE OF status ON signal_publication_deliveries
 WHEN NEW.status='SENT' AND OLD.status='SENDING'
 BEGIN
   UPDATE signal_publication_attempts
-  SET outcome='ACCEPTED',telegram_message_id=NEW.telegram_message_id,
+  SET outcome='ACCEPTED',telegram_chat_id=NEW.telegram_chat_id,
+      telegram_message_id=NEW.telegram_message_id,
       completed_at=NEW.sent_at
   WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id AND outcome='IN_FLIGHT';
   INSERT INTO signal_publication_attempt_audit
