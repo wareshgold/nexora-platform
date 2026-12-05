@@ -124,7 +124,7 @@ test("allows only one active claim and requires the matching lease token to comp
     assert.ok(first);
     assert.equal(await repository.claimDelivery(key), null);
     await assert.rejects(() => repository.markSent(key, "wrong-lease", 123), /lease_lost/);
-    await repository.markSent(key, first.leaseToken, 123);
+    await repository.markSent(key, first.leaseToken, 123, "-1001234567890");
     assert.equal(await repository.claimDelivery(key), null);
   } finally { db.close(); }
 });
