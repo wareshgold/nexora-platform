@@ -7,6 +7,12 @@ ALTER TABLE signal_publication_deliveries
   ADD COLUMN current_attempt_started_at TEXT;
 ALTER TABLE signal_publication_deliveries
   ADD COLUMN current_invocation_id TEXT;
+ALTER TABLE signal_publication_deliveries
+  ADD COLUMN telegram_chat_id TEXT;
+ALTER TABLE signal_publication_deliveries
+  ADD COLUMN response_http_status INTEGER;
+ALTER TABLE signal_publication_deliveries
+  ADD COLUMN response_sha256 TEXT;
 
 CREATE TABLE signal_publication_attempts (
   id TEXT PRIMARY KEY NOT NULL,
