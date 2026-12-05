@@ -114,6 +114,10 @@ test("two workers racing to claim one destination produce exactly one lease winn
     const row = await readDelivery(db, key);
     assert.equal(row.status, "SENDING");
     assert.ok(claims.some((claim) => claim?.leaseToken === row.lease_token));
+    const attempts = await db.prepare(
+      "SELECT COUNT(*) AS count FROM signal_publication_attempts WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(attempts.count, 1);
   } finally {
     db.close();
   }
