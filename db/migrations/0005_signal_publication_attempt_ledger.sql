@@ -33,7 +33,7 @@ CREATE TABLE signal_publication_attempts (
   completed_at TEXT,
   UNIQUE(delivery_id, attempt_number),
   UNIQUE(id, delivery_id),
-  CHECK ((telegram_chat_id IS NULL) = (telegram_message_id IS NULL))
+  CHECK (telegram_chat_id IS NULL OR telegram_message_id IS NOT NULL)
 );
 
 CREATE UNIQUE INDEX signal_publication_attempts_telegram_identity
