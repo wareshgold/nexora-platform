@@ -1,0 +1,72 @@
+{
+  "fixture_set": "NEXORA_V31_LIFECYCLE_SIGNAL_LINK_001",
+  "synthetic_only": true,
+  "canonical": false,
+  "cases": [
+    {
+      "id": "one_exact_existing_signal",
+      "observation_id": "synthetic-observation-001",
+      "source_event": "TELEGRAM_DEAL_LIFECYCLE",
+      "linked_signal_ids": ["signal-001"],
+      "existing_signal_ids": ["signal-001"],
+      "expected_disposition": "LINKED_RAW_OBSERVATION"
+    },
+    {
+      "id": "no_signal_link",
+      "observation_id": "synthetic-observation-002",
+      "source_event": "PENDING_ORDER_LIFECYCLE",
+      "linked_signal_ids": [],
+      "existing_signal_ids": ["signal-001"],
+      "expected_disposition": "DEFERRED"
+    },
+    {
+      "id": "multiple_signal_links",
+      "observation_id": "synthetic-observation-003",
+      "source_event": "TELEGRAM_DEAL_LIFECYCLE",
+      "linked_signal_ids": ["signal-001", "signal-002"],
+      "existing_signal_ids": ["signal-001", "signal-002"],
+      "expected_disposition": "QUARANTINED"
+    },
+    {
+      "id": "linked_signal_missing_from_store",
+      "observation_id": "synthetic-observation-004",
+      "source_event": "POSITION_LIFECYCLE",
+      "linked_signal_ids": ["signal-missing"],
+      "existing_signal_ids": ["signal-001"],
+      "expected_disposition": "QUARANTINED"
+    },
+    {
+      "id": "duplicate_existing_signal_identity",
+      "observation_id": "synthetic-observation-005",
+      "source_event": "TRAIL_UPDATE",
+      "linked_signal_ids": ["signal-001"],
+      "existing_signal_ids": ["signal-001", "signal-001"],
+      "expected_disposition": "QUARANTINED"
+    },
+    {
+      "id": "missing_source_observation_identity",
+      "observation_id": null,
+      "source_event": "PENDING_ORDER_EXPIRED",
+      "linked_signal_ids": ["signal-001"],
+      "existing_signal_ids": ["signal-001"],
+      "expected_disposition": "QUARANTINED"
+    },
+    {
+      "id": "unmapped_source_event",
+      "observation_id": "synthetic-observation-007",
+      "source_event": "INVENTED_LIFECYCLE_EVENT",
+      "linked_signal_ids": ["signal-001"],
+      "existing_signal_ids": ["signal-001"],
+      "expected_disposition": "QUARANTINED"
+    },
+    {
+      "id": "raw_provenance_marked_canonical",
+      "observation_id": "synthetic-observation-008",
+      "source_event": "TELEGRAM_DEAL_LIFECYCLE",
+      "linked_signal_ids": ["signal-001"],
+      "existing_signal_ids": ["signal-001"],
+      "canonical": true,
+      "expected_disposition": "QUARANTINED"
+    }
+  ]
+}
