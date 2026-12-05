@@ -9,11 +9,14 @@ import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-rep
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationPath = resolve(here, "../../db/migrations/0004_signal_publication_outbox.sql");
 const migrationSql = await readFile(migrationPath, "utf8");
+const attemptMigrationPath = resolve(here, "../../db/migrations/0005_signal_publication_attempt_ledger.sql");
+const attemptMigrationSql = await readFile(attemptMigrationPath, "utf8");
 
 function makeSharedD1() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
   sqlite.exec(migrationSql);
+  sqlite.exec(attemptMigrationSql);
   const db = {
     prepare(sql) {
       let values = [];
