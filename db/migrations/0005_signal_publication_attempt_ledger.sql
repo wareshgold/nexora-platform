@@ -47,7 +47,7 @@ CREATE TABLE signal_publication_attempt_audit (
   id TEXT PRIMARY KEY NOT NULL,
   attempt_id TEXT NOT NULL REFERENCES signal_publication_attempts(id) ON DELETE RESTRICT,
   delivery_id TEXT NOT NULL REFERENCES signal_publication_deliveries(id) ON DELETE RESTRICT,
-  event_type TEXT NOT NULL CHECK (event_type IN ('CLAIMED','DEFINITELY_REJECTED','BECAME_UNKNOWN','LATE_SUCCESS_RECONCILED','QUARANTINED')),
+  event_type TEXT NOT NULL CHECK (event_type IN ('CLAIMED','SEND_ACCEPTED','DEFINITELY_REJECTED','BECAME_UNKNOWN','LATE_SUCCESS_RECONCILED','QUARANTINED')),
   actor_type TEXT NOT NULL CHECK (actor_type IN ('WORKER_INVOCATION','SYSTEM')),
   actor_id TEXT NOT NULL,
   evidence_sha256 TEXT,
@@ -140,7 +140,7 @@ BEGIN
   WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id AND outcome='IN_FLIGHT';
   INSERT INTO signal_publication_attempt_audit
     (id,attempt_id,delivery_id,event_type,actor_type,actor_id,created_at)
-  SELECT 'sent:' || id,id,delivery_id,'LATE_SUCCESS_RECONCILED',
+  SELECT 'sent:' || id,id,delivery_id,'SEND_ACCEPTED',
          'WORKER_INVOCATION',invocation_id,NEW.sent_at
   FROM signal_publication_attempts
   WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id;
