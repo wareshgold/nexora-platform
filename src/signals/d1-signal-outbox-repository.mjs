@@ -177,13 +177,15 @@ export class D1SignalOutboxRepository {
     if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
   }
 
-  async markFailed(idempotencyKey, leaseToken, errorCode, retryable) {
+  async markFailed(idempotencyKey, leaseToken, errorCode) {
     requiredString(leaseToken, "lease_token", 200);
-    if (typeof retryable !== "boolean" || !/^[a-z0-9_]{1,64}$/.test(errorCode ?? "")) {
+    if (!/^[a-z0-9_]{1,64}$/.test(errorCode ?? "")) {
       throw new TypeError("invalid_delivery_failure");
     }
     const now = this.timestamp();
-    const retryAllowed = retryable;
+    // Only an explicit, definite Telegram rate-limit rejection is retryable.
+    // Timeouts, transport failures, and unclassified outcomes must use UNKNOWN.
+    const retryAllowed = errorCode === "telegram_rate_limited";
     const retryAt = retryAllowed
       ? new Date(Date.parse(now) + this.retryDelayMs).toISOString()
       : null;
