@@ -146,6 +146,23 @@ test("definite failures can retry after delay with the same idempotency key", as
   } finally { db.close(); }
 });
 
+test("retryable failures become terminal at the configured attempt limit", async () => {
+  const { db, repository } = setup({ maxAttempts: 1 });
+  try {
+    const reserved = await repository.reserveSignal(signal(), ["VIP_EN"]);
+    const key = reserved.deliveries[0].idempotency_key;
+    const lease = await repository.claimDelivery(key);
+    await repository.markFailed(key, lease.leaseToken, "telegram_rate_limited", true);
+    const row = await db.prepare(
+      "SELECT status,attempts,next_retry_at FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(row.status, "FAILED_TERMINAL");
+    assert.equal(row.attempts, 1);
+    assert.equal(row.next_retry_at, null);
+    assert.equal(await repository.claimDelivery(key), null);
+  } finally { db.close(); }
+});
+
 test("ambiguous send outcomes and expired sending leases become UNKNOWN and cannot auto-retry", async () => {
   const ctx = setup();
   const { db, repository } = ctx;
