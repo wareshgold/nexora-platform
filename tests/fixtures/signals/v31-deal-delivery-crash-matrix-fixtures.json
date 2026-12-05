@@ -1,0 +1,94 @@
+{
+  "fixture_set": "NEXORA_V31_DEAL_DELIVERY_CRASH_MATRIX_SYNTHETIC_001",
+  "synthetic_only": true,
+  "research_only": true,
+  "evidence_basis": "Persisted evidence visible after restart; crash stage is test metadata and must not be used as hidden evidence by the classifier.",
+  "required_stages": [
+    "BEFORE_OUTBOX_PERSIST",
+    "AFTER_OUTBOX_PERSIST_BEFORE_SEND",
+    "DURING_SEND_BEFORE_RESPONSE",
+    "AFTER_TELEGRAM_ACCEPT_BEFORE_JOURNAL",
+    "AFTER_JOURNAL_BEFORE_OUTBOX_DELETE",
+    "AFTER_OUTBOX_DELETE_BEFORE_STATE_SAVE"
+  ],
+  "cases": [
+    {
+      "id": "crash_before_outbox_persist",
+      "stage": "BEFORE_OUTBOX_PERSIST",
+      "evidence": {
+        "outboxPresent": false,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "UNKNOWN_NO_AUTOMATIC_RESEND",
+      "why": "No durable outbox or delivery evidence; broker history recovery is a separate source-reconciliation concern."
+    },
+    {
+      "id": "crash_after_outbox_persist_before_send",
+      "stage": "AFTER_OUTBOX_PERSIST_BEFORE_SEND",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "UNKNOWN_NO_AUTOMATIC_RESEND",
+      "why": "The current V3.1 outbox has no persisted pre-send attempt marker; restart evidence cannot prove that the send call did not begin."
+    },
+    {
+      "id": "crash_during_send_before_response",
+      "stage": "DURING_SEND_BEFORE_RESPONSE",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "UNKNOWN_NO_AUTOMATIC_RESEND",
+      "why": "The remote API may have accepted the message even though no response was persisted."
+    },
+    {
+      "id": "crash_after_telegram_accept_before_journal",
+      "stage": "AFTER_TELEGRAM_ACCEPT_BEFORE_JOURNAL",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": false,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "UNKNOWN_NO_AUTOMATIC_RESEND",
+      "why": "The simulated truth is acceptance, but the restart-visible local evidence does not record it."
+    },
+    {
+      "id": "crash_after_journal_before_outbox_delete",
+      "stage": "AFTER_JOURNAL_BEFORE_OUTBOX_DELETE",
+      "evidence": {
+        "outboxPresent": true,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": true,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "DO_NOT_RESEND_RECONCILE_LOCAL_STATE",
+      "why": "The successful journal record is sufficient evidence to block another send while local outbox state is repaired."
+    },
+    {
+      "id": "crash_after_outbox_delete_before_state_save",
+      "stage": "AFTER_OUTBOX_DELETE_BEFORE_STATE_SAVE",
+      "evidence": {
+        "outboxPresent": false,
+        "telegramOutcome": "NOT_RECORDED",
+        "journalTelegramSuccess": true,
+        "deliveredMarkerPersisted": false,
+        "retryableRejection": false
+      },
+      "expected": "DO_NOT_RESEND_RECONCILE_LOCAL_STATE",
+      "why": "The successful journal record remains after the outbox row is removed; repair state without resending."
+    }
+  ]
+}
