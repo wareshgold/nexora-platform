@@ -31,14 +31,15 @@ Proposed logical fields:
 | `lease_token_hash` | Hash of the lease token; never persist the raw token in the attempt ledger |
 | `claimed_at` / `lease_expires_at` | Claim interval |
 | `attempt_state` | `CLAIMED`, `ACCEPTED`, `DEFINITELY_REJECTED`, `AMBIGUOUS`, or `EXPIRED_UNKNOWN` |
-| `telegram_message_id` | Present only after a validated Telegram success response |
+| `telegram_message_id` | Present only after a validated Telegram success response; must be positive for ordinary immediate channel publication |
 | `telegram_chat_id` | Observed destination returned by Telegram; compare with the configured destination mapping |
+| `telegram_chat_type` / `telegram_message_date` | Observed chat type and positive Telegram message timestamp used by the send-response evidence contract |
 | `response_received_at` | Time the adapter received the response |
 | `response_sha256` | Digest of the bounded, redacted response evidence; not a substitute for preserving the required audit evidence |
 | `evidence_kind` | Controlled enum describing direct API response evidence versus operator-supplied evidence |
 | `created_at` / `updated_at` | Audit timestamps |
 
-The table should have a unique constraint on `(delivery_id, attempt_number)`, a unique `attempt_id`, and foreign keys that prevent attempts from outliving their delivery. Raw bot tokens, webhook secrets, and unnecessary message contents must never be stored.
+The table should have a unique constraint on `(delivery_id, attempt_number)`, a unique `attempt_id`, and foreign keys that prevent attempts from outliving their delivery. Telegram message identity must be unique by the composite `(telegram_chat_id, telegram_message_id)`; Telegram documents `message_id` as unique only inside its chat, not globally. Raw bot tokens, webhook secrets, and unnecessary message contents must never be stored.
 
 The delivery row should gain a nullable `current_attempt_id` reference. This field identifies the most recent attempt even after the active lease fields are cleared. It must not be used as a send authorization.
 
@@ -113,7 +114,7 @@ The future implementation must test at least:
 
 ## 8. Open decisions before implementation
 
-- Confirm the exact Telegram Bot API success response fields and the destination chat-ID comparison rules from current official documentation.
+- The official Telegram response contract is documented in `docs/signals/NEXORA_TELEGRAM_SEND_RESPONSE_EVIDENCE_CONTRACT.md`; it requires a complete `ok=true` envelope, positive `message_id`, exact configured `chat.id`, expected `chat.type`, positive `date`, and attempt-context binding. Review that contract before implementation.
 - Define how response evidence is durably retained and redacted. A digest alone cannot independently reconstruct or validate a response.
 - Decide whether the audit table stores a bounded redacted response envelope or an immutable evidence reference in a separately controlled store.
 - Define operator identity and authorization for manual evidence.
@@ -132,3 +133,12 @@ This design does not authorize:
 - publishing trading signals or merging the draft PR.
 
 The current safe behavior remains: an expired or ambiguous delivery stays `UNKNOWN` until a separately reviewed evidence-based reconciliation path exists.
+
+
+## 10. Telegram response evidence contract
+
+The official Telegram Bot API response fields and the acceptance/failure classification are specified in `docs/signals/NEXORA_TELEGRAM_SEND_RESPONSE_EVIDENCE_CONTRACT.md`.
+
+Important correction to message identity: Telegram defines `Message.message_id` as unique inside its chat. Any message collision check must therefore use the composite `(telegram_chat_id, telegram_message_id)`, not a globally unique message ID.
+
+The Bot API does not echo a NEXORA attempt ID. Late-response correlation must be proven by NEXORA's own in-flight attempt context and durable evidence. If that context/evidence is absent after process loss, the delivery remains `UNKNOWN`.
