@@ -168,17 +168,19 @@ export class D1SignalOutboxRepository {
       : null;
   }
 
-  async markSent(idempotencyKey, leaseToken, telegramMessageId) {
+  async markSent(idempotencyKey, leaseToken, telegramMessageId, telegramChatId) {
     requiredString(leaseToken, "lease_token", 200);
     const messageId = String(telegramMessageId);
     if (!/^[1-9][0-9]*$/.test(messageId)) throw new TypeError("invalid_telegram_message_id");
+    const chatId = requiredString(String(telegramChatId ?? ""), "telegram_chat_id", 32);
+    if (!/^-?[1-9][0-9]*$/.test(chatId)) throw new TypeError("invalid_telegram_chat_id");
     const now = this.timestamp();
     const result = await this.db.prepare(
       `UPDATE signal_publication_deliveries
        SET status='SENT', lease_token=NULL, lease_expires_at=NULL,
-           telegram_message_id=?, sent_at=?, updated_at=?, last_error_code=NULL
+           telegram_message_id=?, telegram_chat_id=?, sent_at=?, updated_at=?, last_error_code=NULL
        WHERE idempotency_key=? AND status='SENDING' AND lease_token=?`,
-    ).bind(messageId, now, now, idempotencyKey, leaseToken).run();
+    ).bind(messageId, chatId, now, now, idempotencyKey, leaseToken).run();
     if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
   }
 
