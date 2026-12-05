@@ -136,7 +136,7 @@ test("late success after lease expiry cannot overwrite UNKNOWN through the ordin
     clock.value += 2_001;
     assert.equal(await worker.expireSendingLeasesToUnknown(), 1);
     await assert.rejects(
-      () => worker.markSent(key, lease.leaseToken, 987654),
+      () => worker.markSent(key, lease.leaseToken, 987654, "-1001234567890", 200, "e".repeat(64)),
       /signal_delivery_lease_lost/,
     );
 
@@ -160,7 +160,7 @@ test("success, retryable failure, ambiguity, and untouched reservation remain in
     );
 
     const publicFaLease = await worker.claimDelivery(keys.PUBLIC_FA);
-    await worker.markSent(keys.PUBLIC_FA, publicFaLease.leaseToken, 101);
+    await worker.markSent(keys.PUBLIC_FA, publicFaLease.leaseToken, 101, "-1001234567890", 200, "f".repeat(64));
 
     const vipFaLease = await worker.claimDelivery(keys.VIP_FA);
     await worker.markFailed(keys.VIP_FA, vipFaLease.leaseToken, "telegram_rate_limited", true);
