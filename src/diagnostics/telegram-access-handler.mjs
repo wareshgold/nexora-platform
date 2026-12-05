@@ -10,7 +10,9 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 });
 
 function isPrivateChannelId(value) {
-  return typeof value === "string" && /^-100\d{6,}$/.test(value);
+  return typeof value === "string" &&
+    /^-100\\d{6,}$/.test(value) &&
+    Number.isSafeInteger(Number(value));
 }
 
 async function telegramCall(fetchImpl, token, method, params = {}) {
@@ -96,12 +98,32 @@ export function createTelegramAccessDiagnosticHandler({ fetchImpl = fetch } = {}
 
     const results = [];
     for (const channel of channels) {
+      const expectedChatId = Number(channel.chatId);
       const chat = await telegramCall(fetchImpl, token, "getChat", {
         chat_id: channel.chatId,
       });
 
       if (!chat.ok) {
-        results.push({ language: channel.language, chat: chat });
+        results.push({ language: channel.language, chat });
+        continue;
+      }
+
+      // A successful getChat response is not enough: prove it describes the
+      // exact configured destination and that the destination is a channel.
+      if (!chat.result || chat.result.id !== expectedChatId) {
+        results.push({
+          language: channel.language,
+          chat: { ok: false, kind: "chat_identity_mismatch" },
+          membership: { ok: false, kind: "not_checked" },
+        });
+        continue;
+      }
+      if (chat.result.type !== "channel") {
+        results.push({
+          language: channel.language,
+          chat: { ok: false, kind: "unexpected_chat_type" },
+          membership: { ok: false, kind: "not_checked" },
+        });
         continue;
       }
 
