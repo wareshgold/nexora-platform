@@ -44,6 +44,19 @@ A checkbox is not complete merely because a design document exists. Mark impleme
 | Staging integration | OPEN / NOT AUTHORIZED YET | All source, security, destination, and delivery gates |
 | Production release | NOT AUTHORIZED | Separate release review and explicit owner approval |
 
+## 3A. Latest owner-reported channel updates — 2026-12-05
+
+The following are owner-reported updates from the project conversation. They are recorded as reported progress, not as independently verified Telegram API evidence.
+
+- [x] Owner reports the same NEXORA logo/profile image is set on all four channels; visual rendering/crop remains unverified.
+- [x] Owner reports the Persian and English public channels each received the six-post introductory content sequence, in matching order.
+- [x] Owner reports the English channel text was updated and pinned. Exact pinned-message state and both channel descriptions still require direct inspection.
+- [ ] Independently verify the exact public channel usernames, numeric chat IDs, channel types, bot membership, administrator roles, and posting permissions.
+- [ ] Inspect both public channels to confirm the six posts, language parity, links, formatting, and pinned-message state.
+- [ ] Capture timestamped, redacted evidence for each of the four destinations.
+
+These owner reports do not close the four-channel inventory gate and do not authorize customer acquisition, VIP invitations, signal publication, payment collection, Worker deployment, or production changes.
+
 ## 4. Workstream A — Brand, product, and service definition
 
 ### Completed / evidenced foundations
@@ -52,7 +65,7 @@ A checkbox is not complete merely because a design document exists. Mark impleme
 - [x] Public and VIP service layers defined at a conceptual level.
 - [x] Persian and English are the initial supported languages.
 - [x] Public-facing material must not disclose internal strategy/project names.
-- [x] Logo and channel profile-image work intentionally deferred; it is not a technical launch blocker.
+- [x] Owner reports that the same NEXORA logo/profile image has been set on all four channels (2026-12-05); visual rendering and circular crop have not been independently verified.
 
 ### Open
 - [ ] Owner-approve final brand description and public claims.
@@ -97,12 +110,12 @@ The repository operations matrix intentionally uses unverified placeholders. Do 
 - [x] Channel routing and publishing principles exist: `docs/operations/TELEGRAM_CHANNEL_OPERATIONS_MATRIX.md`.
 
 ### Remaining
-- [ ] Review and owner-approve Persian public launch copy.
-- [ ] Review and owner-approve English public launch copy.
+- [x] Owner reviewed and approved the six-post Persian public introductory sequence in conversation on 2026-12-05; Telegram publication is owner-reported, not independently verified.
+- [x] Owner reviewed and approved the six-post English public introductory sequence in conversation on 2026-12-05; Telegram publication is owner-reported, not independently verified.
 - [ ] Finalize both public channel descriptions and usernames.
 - [x] Draft matched public channel descriptions and pinned welcome posts in `docs/content/NEXORA_PUBLIC_CHANNEL_BRANDING_AND_SETUP.md`.
 - [ ] Verify the recorded public usernames in Telegram before publishing or sharing links.
-- [ ] Prepare Persian and English pinned welcome messages.
+- [ ] Independently inspect and record the pinned welcome message in each public channel; owner reports English channel text was updated and pinned, but exact Telegram state has not been inspected.
 - [ ] Prepare service explanation, risk notice, FAQ, and VIP call-to-action.
 - [ ] Prepare a modest public content calendar and assign an owner.
 - [ ] Verify Persian RTL rendering, punctuation, numerals, links, and line breaks in Telegram clients.
