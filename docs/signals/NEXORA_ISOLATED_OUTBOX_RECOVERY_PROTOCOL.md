@@ -118,3 +118,19 @@ This protocol does not authorize:
 - sending Telegram messages or publishing trading signals;
 - merging the draft PR;
 - changing canonical trading rules or live execution.
+
+
+## 10. Synthetic concurrency and partial-destination tests
+
+Companion test: `tests/signals/d1-signal-outbox-concurrency.test.mjs`.
+
+The test uses two independent repository instances sharing one in-memory SQLite-backed D1 test adapter. It covers:
+
+1. Concurrent reservation of the same immutable source event converges on one event row and four destination rows.
+2. Two workers racing to claim the same destination produce one lease winner.
+3. A lease that expires to `UNKNOWN` cannot be changed to `SENT` through the ordinary `markSent` path using the stale lease token; it remains non-sendable.
+4. A mixed result across four destinations remains isolated: one `SENT`, one `FAILED_RETRYABLE`, one `UNKNOWN`, and one untouched `RESERVED`.
+
+**Important limitation:** the two-worker test validates the conditional SQL behavior through the local SQLite adapter. It is not a distributed Cloudflare D1 concurrency test and does not prove production scheduling or isolation characteristics.
+
+**Late-success gap remains open:** the current repository intentionally rejects a stale `markSent` after lease expiry, but it has no separate audited reconciliation operation to record independently verified Telegram acceptance against an `UNKNOWN` row. Do not work around this by reopening the row, replacing the lease token, or retrying the send. A future reconciliation API should be separately designed with durable evidence and an atomic audit record before implementation.
