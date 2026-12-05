@@ -143,3 +143,16 @@ The follow-on design proposal is `docs/signals/NEXORA_LATE_SUCCESS_ATTEMPT_LEDGE
 It records why the current repository cannot safely reconcile a late success after lease expiry: the expiry transition clears the active lease token and no immutable per-attempt identity/evidence is retained. The proposal describes an append-oriented attempt ledger, atomic claim/attempt creation, conditional late-success reconciliation, conflict handling, and required synthetic tests.
 
 This is design only. The current safe behavior remains `UNKNOWN`; no migration or repository implementation has been changed.
+
+
+## 12. Official Telegram send-response evidence contract
+
+The reviewed official Bot API response contract is recorded in `docs/signals/NEXORA_TELEGRAM_SEND_RESPONSE_EVIDENCE_CONTRACT.md`.
+
+For ordinary immediate channel publication, the accepted response must contain a complete `ok=true` envelope and a `Message` result with a positive `message_id`, exact configured `chat.id`, expected `chat.type`, and positive `date`, all bound by the adapter to the exact in-flight attempt. The optional `from` field is not required for channel messages.
+
+Telegram documents `message_id` as unique only inside its chat. Collision checks must use `(chat.id, message_id)`. The Bot API does not echo the application's attempt ID, so a response cannot independently prove which local attempt produced it.
+
+A complete `ok=false` envelope is a definite API rejection only when received intact from the configured HTTPS endpoint without protocol contradiction; retryability remains a separate policy. A valid `parameters.retry_after` is a documented flood-control delay. Timeouts, lost/truncated responses, malformed envelopes, and protocol contradictions remain ambiguous and must not auto-retry.
+
+No implementation or production integration is authorized by this source review.
