@@ -357,7 +357,7 @@ test("late success rejects incomplete or malformed normalized response evidence"
     const base = { idempotencyKey:key, attemptId:lease.attemptId,
       invocationId:lease.invocationId, telegramChatId:"-1001234567890",
       telegramMessageId:"777", httpStatus:200, responseSha256:"c".repeat(64) };
-    assert.equal(await repository.reconcileLateSuccess({...base, responseSha256:"bad"}), false);
+    await assert.rejects(() => repository.reconcileLateSuccess({...base, responseSha256:"bad"}), /invalid_response_sha256/);
     await assert.rejects(() => repository.reconcileLateSuccess({...base, httpStatus:500}),
       /invalid_accepted_http_status/);
     const row = await db.prepare(
