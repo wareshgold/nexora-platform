@@ -57,6 +57,25 @@ The following are owner-reported updates from the project conversation. They are
 
 These owner reports do not close the four-channel inventory gate and do not authorize customer acquisition, VIP invitations, signal publication, payment collection, Worker deployment, or production changes.
 
+## 3B. Repository and infrastructure audit — 2026-12-05
+
+Read-only review of the current GitHub branch and pull requests:
+
+- PR #1, `feat/telegram-vip-channel-foundation-20261205`: OPEN, DRAFT, not merged; base `feature/security-p0-20261203`. The branch contains the outbox, synthetic fixtures, pure Telegram response classifier, source-boundary audits, and this checklist.
+- PR #2, `feat/isolated-telegram-access-diagnostics-20261205`: OPEN, DRAFT, not merged; base `feature/security-p0-20261203`. It is a separate read-only diagnostics Worker proposal.
+- The latest reviewed PR #1 commit has no combined status checks; no workflow run was returned for either reviewed PR head.
+- The current `.github/workflows/security-tests.yml` pull-request trigger targets base branch `develop`, while these PRs target `feature/security-p0-20261203`. Its push trigger targets `feature/security-p0-20261203`, not either feature head. Therefore these PRs do not receive this workflow's checks as currently configured.
+- That workflow runs only `tests/security/*.test.mjs`; it does not run `tests/signals/*.test.mjs`, including the outbox concurrency and Telegram response-classifier suites.
+- PR #2 diagnostics inspect only the two VIP destinations (English and Persian), not the public channels. Its tests mock Telegram responses and use synthetic IDs; they do not prove access for the production bot or actual channels.
+- The outbox concurrency tests use a local `node:sqlite` D1-like adapter. This is useful synthetic concurrency evidence, but it does not prove Cloudflare D1 production transaction/batch semantics.
+- The late-success Attempt Ledger remains a design proposal; no corresponding migration or production reconciliation implementation was found in the reviewed scope.
+- The response classifier is a pure local classifier with synthetic fixtures; it does not send Telegram messages or persist delivery evidence.
+- Exact-commit local test execution was not performed as part of this read-only GitHub audit.
+
+**Required next engineering gates:** align CI triggers with the actual PR base/head strategy; add the relevant signal/outbox tests to CI; run the full intended test set on the exact branch commit; review D1 behavior against an isolated Cloudflare D1 database only after separate authorization; extend read-only destination verification to all four channels using an approved isolated method.
+
+**Safety result:** this audit did not deploy a Worker, change a webhook, call Telegram, publish a message, apply a migration, or modify Production.
+
 ## 4. Workstream A — Brand, product, and service definition
 
 ### Completed / evidenced foundations
