@@ -56,6 +56,7 @@ A checkbox is not complete merely because a design document exists. Mark impleme
 
 ### Open
 - [ ] Owner-approve final brand description and public claims.
+- [x] Owner decision: initial rollout focuses on the two public channels; Persian and English channels must be structurally and editorially equivalent, differing only by language and RTL/LTR layout. Recorded 2026-12-05.
 - [ ] Approve the final product/service names for Public and VIP.
 - [ ] Approve risk disclosures and prohibited marketing claims.
 - [ ] Decide whether performance reporting is included at launch; if yes, define source, period, sample size, costs, methodology, and limitations.
@@ -99,11 +100,14 @@ The repository operations matrix intentionally uses unverified placeholders. Do 
 - [ ] Review and owner-approve Persian public launch copy.
 - [ ] Review and owner-approve English public launch copy.
 - [ ] Finalize both public channel descriptions and usernames.
+- [x] Draft matched public channel descriptions and pinned welcome posts in `docs/content/NEXORA_PUBLIC_CHANNEL_BRANDING_AND_SETUP.md`.
+- [ ] Verify the recorded public usernames in Telegram before publishing or sharing links.
 - [ ] Prepare Persian and English pinned welcome messages.
 - [ ] Prepare service explanation, risk notice, FAQ, and VIP call-to-action.
 - [ ] Prepare a modest public content calendar and assign an owner.
 - [ ] Verify Persian RTL rendering, punctuation, numerals, links, and line breaks in Telegram clients.
 - [ ] Verify English typography, links, and layout.
+- [x] Define the parity rule: same topics, sequence, cadence, claims, disclaimers, and service boundaries; only language and RTL/LTR layout differ.
 - [ ] Confirm that both language variants have equivalent claims and service terms.
 - [ ] Publish only after explicit approval of the exact final text and destination.
 
@@ -295,12 +299,15 @@ Append decisions here with date, decision owner, rationale, evidence links, and 
 | 2026-12-05 | Immutable attempt-ledger and late-success reconciliation design documented; implementation and migration remain separate gates | Project record | DESIGN ONLY |
 | 2026-12-05 | V3.1 source audit identifies Demo/research provenance and blocks treating deal lifecycle as a new signal | Project record | READ-ONLY AUDIT |
 | 2026-12-05 | Four destination operations matrix retains unverified placeholders pending numeric ID and permission evidence | Project record | OPEN |
+| 2026-12-05 | Initial rollout limited to Persian and English public channels; both must be identical in structure and information except language/RTL-LTR layout | Owner decision | APPROVED SCOPE |
+| 2026-12-05 | Matched public channel branding/setup specification and bilingual description/pinned-post drafts created; not published | Engineering documentation | DRAFT READY |
 
 ## 16. Related source documents
 
 - `docs/operations/TELEGRAM_CHANNEL_OPERATIONS_MATRIX.md`
 - `docs/operations/TWO_DAY_EXECUTION_PLAN_2026-12-05.md`
 - `docs/content/BILINGUAL_PUBLIC_CHANNEL_LAUNCH_PACK.md`
+- `docs/content/NEXORA_PUBLIC_CHANNEL_BRANDING_AND_SETUP.md`
 - `docs/content/VIP_SIGNAL_MESSAGE_TEMPLATES.md`
 - `docs/content/VIP_VALUE_PROPOSITION_AND_FAQ.md`
 - `docs/signals/SIGNAL_PUBLICATION_CONTRACT.md`
