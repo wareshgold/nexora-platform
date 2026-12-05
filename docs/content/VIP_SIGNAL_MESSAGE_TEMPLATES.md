@@ -1,7 +1,7 @@
 # NEXORA VIP — Bilingual Message Templates
 
 **Status:** Layout specification only; not connected to a signal source and not approved for live use.
-**Destinations:** `@nexora_fa_VIP` and `@nexora_en_VIP`
+**Destinations:** Persian VIP and English VIP channel identities are UNVERIFIED; populate only after owner-approved Telegram inventory.
 
 ## 1. Publication gate
 
