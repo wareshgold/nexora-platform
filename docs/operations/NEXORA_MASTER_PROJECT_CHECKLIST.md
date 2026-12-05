@@ -69,7 +69,7 @@ Read-only review of the merged base branch `feature/security-p0-20261203` and it
 - The outbox concurrency tests use a local `node:sqlite` D1-like adapter. This is synthetic concurrency evidence, not proof of Cloudflare D1 production transaction/batch semantics.
 - The late-success Attempt Ledger remains a design proposal; no production reconciliation implementation or applied migration is evidenced.
 - The Telegram response classifier remains a pure local classifier with synthetic fixtures; it does not send Telegram messages or persist provider delivery evidence.
-- PR #4, `feat/four-channel-readonly-diagnostics-20261205`, is OPEN as a draft against `feature/security-p0-20261203`. Its exact-head CI run `47519112023` succeeded: 14 security test files + 11 signal test files = 25 files; 211 passed, 0 failed, 0 skipped (Node.js 22). Tests are mocked and do not verify real channel IDs or production bot access.
+- PR #4, `feat/four-channel-readonly-diagnostics-20261205`, is OPEN as a draft against `feature/security-p0-20261203`. Its latest reviewed CI run succeeded: 14 security test files + 11 signal test files = 25 files; 211 passed, 0 failed, 0 skipped (Node.js 22). The exact current-head run is linked in the PR description. Tests are mocked and do not verify real channel IDs or production bot access.
 
 **Required next engineering gates:** review and validate the four-destination diagnostics PR; run CI on its exact head; verify destination IDs and bot access only through an explicitly approved isolated environment; separately review Cloudflare D1 semantics and the Attempt Ledger design.
 
