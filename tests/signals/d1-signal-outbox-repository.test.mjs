@@ -123,8 +123,8 @@ test("allows only one active claim and requires the matching lease token to comp
     const first = await repository.claimDelivery(key);
     assert.ok(first);
     assert.equal(await repository.claimDelivery(key), null);
-    await assert.rejects(() => repository.markSent(key, "wrong-lease", 123, "-1001234567890"), /lease_lost/);
-    await repository.markSent(key, first.leaseToken, 123, "-1001234567890");
+    await assert.rejects(() => repository.markSent(key, "wrong-lease", 123, "-1001234567890", 200, "d".repeat(64)), /lease_lost/);
+    await repository.markSent(key, first.leaseToken, 123, "-1001234567890", 200, "d".repeat(64));
     assert.equal(await repository.claimDelivery(key), null);
   } finally { db.close(); }
 });
@@ -339,11 +339,13 @@ test("normal accepted send records the composite Telegram message identity", asy
     const lease = await repository.claimDelivery(key);
     await repository.markSent(key, lease.leaseToken, "456789", "-1009876543210");
     const attempt = await db.prepare(
-      "SELECT outcome,telegram_chat_id,telegram_message_id FROM signal_publication_attempts WHERE id=?",
+      "SELECT outcome,telegram_chat_id,telegram_message_id,response_http_status,response_sha256 FROM signal_publication_attempts WHERE id=?",
     ).bind(lease.attemptId).first();
     assert.equal(attempt.outcome, "ACCEPTED");
     assert.equal(attempt.telegram_chat_id, "-1009876543210");
     assert.equal(attempt.telegram_message_id, "456789");
+    assert.equal(attempt.response_http_status, 200);
+    assert.equal(attempt.response_sha256, "d".repeat(64));
   } finally { db.close(); }
 });
 
