@@ -142,3 +142,15 @@ The official Telegram Bot API response fields and the acceptance/failure classif
 Important correction to message identity: Telegram defines `Message.message_id` as unique inside its chat. Any message collision check must therefore use the composite `(telegram_chat_id, telegram_message_id)`, not a globally unique message ID.
 
 The Bot API does not echo a NEXORA attempt ID. Late-response correlation must be proven by NEXORA's own in-flight attempt context and durable evidence. If that context/evidence is absent after process loss, the delivery remains `UNKNOWN`.
+
+
+## 11. Isolated Telegram response classifier
+
+The source-aligned response contract now has a pure synthetic implementation:
+- `src/signals/telegram-send-response-evidence.mjs`
+- `tests/fixtures/signals/telegram-send-response-evidence-fixtures.json`
+- `tests/signals/telegram-send-response-evidence.test.mjs`
+
+It validates a complete response against an explicit attempt context, returns `ACCEPTED`, `DEFINITELY_REJECTED`, `AMBIGUOUS`, or `QUARANTINED`, and includes chat-scoped message identity and a late-success eligibility gate. It has no network, persistence, retry, or Telegram send behavior.
+
+This is not the attempt ledger implementation. Durable attempt creation, Worker response capture, D1 transactions, reconciliation audit storage, and production integration remain unimplemented and unauthorized. Run the new test file locally before any further design step.
