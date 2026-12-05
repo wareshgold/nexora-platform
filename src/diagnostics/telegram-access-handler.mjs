@@ -9,7 +9,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
   },
 });
 
-function isPrivateChannelId(value) {
+function isTelegramChannelId(value) {
   return typeof value === "string" &&
     /^-100\d{6,}$/.test(value) &&
     Number.isSafeInteger(Number(value));
@@ -62,8 +62,10 @@ async function telegramCall(fetchImpl, token, method, params = {}) {
  * Required bindings:
  * - TELEGRAM_BOT_TOKEN: Secret for the bot being checked
  * - NEXORA_DIAGNOSTIC_SECRET: independent, high-entropy bearer Secret
- * - NEXORA_VIP_EN_CHAT_ID / NEXORA_VIP_FA_CHAT_ID: private channel IDs
+ * - NEXORA_PUBLIC_FA_CHAT_ID / NEXORA_VIP_FA_CHAT_ID
+ * - NEXORA_PUBLIC_EN_CHAT_ID / NEXORA_VIP_EN_CHAT_ID
  *
+ * Every destination must be configured by its exact numeric Telegram channel ID.
  * This handler must not be mounted on the production assistant Worker.
  */
 export function createTelegramAccessDiagnosticHandler({ fetchImpl = fetch } = {}) {
@@ -87,13 +89,15 @@ export function createTelegramAccessDiagnosticHandler({ fetchImpl = fetch } = {}
     }
 
     const token = env?.TELEGRAM_BOT_TOKEN;
-    const channels = [
-      { language: "en", chatId: env?.NEXORA_VIP_EN_CHAT_ID },
-      { language: "fa", chatId: env?.NEXORA_VIP_FA_CHAT_ID },
+    const destinations = [
+      { key: "PUBLIC_FA", language: "fa", audience: "public", chatId: env?.NEXORA_PUBLIC_FA_CHAT_ID },
+      { key: "VIP_FA", language: "fa", audience: "vip", chatId: env?.NEXORA_VIP_FA_CHAT_ID },
+      { key: "PUBLIC_EN", language: "en", audience: "public", chatId: env?.NEXORA_PUBLIC_EN_CHAT_ID },
+      { key: "VIP_EN", language: "en", audience: "vip", chatId: env?.NEXORA_VIP_EN_CHAT_ID },
     ];
 
     if (typeof token !== "string" || token.length === 0
-      || channels.some(({ chatId }) => !isPrivateChannelId(chatId))) {
+      || destinations.some(({ chatId }) => !isTelegramChannelId(chatId))) {
       return json({ ok: false, error: "diagnostic_configuration_incomplete" }, 503);
     }
 
@@ -102,27 +106,35 @@ export function createTelegramAccessDiagnosticHandler({ fetchImpl = fetch } = {}
       return json({
         ok: false,
         bot_auth: identity,
-        channels: [],
+        destinations: [],
       }, identity.kind === "transport_error" ? 502 : 200);
     }
 
     const results = [];
-    for (const channel of channels) {
-      const expectedChatId = Number(channel.chatId);
+    for (const destination of destinations) {
+      const expectedChatId = Number(destination.chatId);
       const chat = await telegramCall(fetchImpl, token, "getChat", {
-        chat_id: channel.chatId,
+        chat_id: destination.chatId,
       });
 
       if (!chat.ok) {
-        results.push({ language: channel.language, chat });
+        results.push({
+          destination: destination.key,
+          language: destination.language,
+          audience: destination.audience,
+          chat,
+          membership: { ok: false, kind: "not_checked" },
+        });
         continue;
       }
 
       // A successful getChat response is not enough: prove it describes the
       // exact configured destination and that the destination is a channel.
-      if (!chat.result || chat.result.id !== expectedChatId) {
+      if (chat.result.id !== expectedChatId) {
         results.push({
-          language: channel.language,
+          destination: destination.key,
+          language: destination.language,
+          audience: destination.audience,
           chat: { ok: false, kind: "chat_identity_mismatch" },
           membership: { ok: false, kind: "not_checked" },
         });
@@ -130,7 +142,9 @@ export function createTelegramAccessDiagnosticHandler({ fetchImpl = fetch } = {}
       }
       if (chat.result.type !== "channel") {
         results.push({
-          language: channel.language,
+          destination: destination.key,
+          language: destination.language,
+          audience: destination.audience,
           chat: { ok: false, kind: "unexpected_chat_type" },
           membership: { ok: false, kind: "not_checked" },
         });
@@ -138,13 +152,15 @@ export function createTelegramAccessDiagnosticHandler({ fetchImpl = fetch } = {}
       }
 
       const membership = await telegramCall(fetchImpl, token, "getChatMember", {
-        chat_id: channel.chatId,
+        chat_id: destination.chatId,
         user_id: identity.result.id,
       });
 
       const status = membership.ok ? membership.result.status : null;
       results.push({
-        language: channel.language,
+        destination: destination.key,
+        language: destination.language,
+        audience: destination.audience,
         chat: {
           ok: true,
           type: chat.result.type,
@@ -162,7 +178,7 @@ export function createTelegramAccessDiagnosticHandler({ fetchImpl = fetch } = {}
         ok: true,
         username: typeof identity.result.username === "string" ? identity.result.username : null,
       },
-      channels: results,
+      destinations: results,
     });
   };
 }

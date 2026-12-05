@@ -59,22 +59,21 @@ These owner reports do not close the four-channel inventory gate and do not auth
 
 ## 3B. Repository and infrastructure audit — 2026-12-05
 
-Read-only review of the current GitHub branch and pull requests:
+Read-only review of the merged base branch `feature/security-p0-20261203` and its post-merge CI evidence:
 
-- PR #1, `feat/telegram-vip-channel-foundation-20261205`: OPEN, DRAFT, not merged; base `feature/security-p0-20261203`. The branch contains the outbox, synthetic fixtures, pure Telegram response classifier, source-boundary audits, and this checklist.
-- PR #2, `feat/isolated-telegram-access-diagnostics-20261205`: OPEN, DRAFT, not merged; base `feature/security-p0-20261203`. It is a separate read-only diagnostics Worker proposal.
-- The latest reviewed PR #1 commit has no combined status checks; no workflow run was returned for either reviewed PR head.
-- The current `.github/workflows/security-tests.yml` pull-request trigger targets base branch `develop`, while these PRs target `feature/security-p0-20261203`. Its push trigger targets `feature/security-p0-20261203`, not either feature head. Therefore these PRs do not receive this workflow's checks as currently configured.
-- That workflow runs only `tests/security/*.test.mjs`; it does not run `tests/signals/*.test.mjs`, including the outbox concurrency and Telegram response-classifier suites.
-- PR #2 diagnostics inspect only the two VIP destinations (English and Persian), not the public channels. Its tests mock Telegram responses and use synthetic IDs; they do not prove access for the production bot or actual channels.
-- The outbox concurrency tests use a local `node:sqlite` D1-like adapter. This is useful synthetic concurrency evidence, but it does not prove Cloudflare D1 production transaction/batch semantics.
-- The late-success Attempt Ledger remains a design proposal; no corresponding migration or production reconciliation implementation was found in the reviewed scope.
-- The response classifier is a pure local classifier with synthetic fixtures; it does not send Telegram messages or persist delivery evidence.
-- Exact-commit local test execution was not performed as part of this read-only GitHub audit.
+- PR #1, `feat/telegram-vip-channel-foundation-20261205`, is CLOSED and MERGED. Merge commit: `fb2cd0cb4ad718bd35fca16bccf2cdae0e51c21d3c9201626aeb20ecd12b9357`.
+- PR #2, `feat/isolated-telegram-access-diagnostics-20261205`, is CLOSED and MERGED. Merge commit: `6ce2d92e7e50f6a384d205213cef8cc4f09556d326b439c98432de0d86b7564e`.
+- Post-merge CI for the merged base completed successfully on the latest inspected commit: 14 security test files + 11 signal test files = 25 files; 210 passed, 0 failed, 0 skipped (Node.js 22). This is synthetic/local test evidence, not Telegram or Cloudflare integration evidence.
+- The CI workflow now targets the actual PR base `feature/security-p0-20261203`, includes both `tests/security` and `tests/signals`, and runs on the merged base and approved validation branches.
+- The merged diagnostics Worker was initially limited to the two VIP destinations. It used mocked Telegram responses and synthetic IDs; it did not prove access for the production bot or actual channels.
+- The outbox concurrency tests use a local `node:sqlite` D1-like adapter. This is synthetic concurrency evidence, not proof of Cloudflare D1 production transaction/batch semantics.
+- The late-success Attempt Ledger remains a design proposal; no production reconciliation implementation or applied migration is evidenced.
+- The Telegram response classifier remains a pure local classifier with synthetic fixtures; it does not send Telegram messages or persist provider delivery evidence.
+- PR #4, `feat/four-channel-readonly-diagnostics-20261205`, is OPEN as a draft against `feature/security-p0-20261203`. Its latest reviewed CI run succeeded: 14 security test files + 11 signal test files = 25 files; 211 passed, 0 failed, 0 skipped (Node.js 22). The exact current-head run is linked in the PR description. Tests are mocked and do not verify real channel IDs or production bot access.
 
-**Required next engineering gates:** align CI triggers with the actual PR base/head strategy; add the relevant signal/outbox tests to CI; run the full intended test set on the exact branch commit; review D1 behavior against an isolated Cloudflare D1 database only after separate authorization; extend read-only destination verification to all four channels using an approved isolated method.
+**Required next engineering gates:** review and validate the four-destination diagnostics PR; run CI on its exact head; verify destination IDs and bot access only through an explicitly approved isolated environment; separately review Cloudflare D1 semantics and the Attempt Ledger design.
 
-**Safety result:** this audit did not deploy a Worker, change a webhook, call Telegram, publish a message, apply a migration, or modify Production.
+**Safety result:** no Worker was deployed, no webhook or Secret was changed, no Telegram API call or message was made, no migration was applied, and Production was not modified.
 
 ## 4. Workstream A — Brand, product, and service definition
 
@@ -189,9 +188,9 @@ Design exists in the channel operations matrix, but commercial and policy decisi
 - [ ] Run the complete Node security suite against the exact current commit.
 - [ ] Review all P0 security findings and implementation notes.
 - [ ] Verify secret handling, environment separation, webhook authentication, machine-to-machine authentication, rate limiting, payload size limits, and audit logging.
-- [ ] Confirm diagnostic Worker cannot send messages or mutate production state.
+- [x] Review diagnostic Worker source boundary: only getMe/getChat/getChatMember; no send or mutation method is present. This is source/test review, not a deployed-environment test.
 - [ ] Verify deployment configuration and bindings in an isolated environment only.
-- [ ] Review CI status and resolve failures before considering PR readiness.
+- [x] Review merged-base CI status: successful, 25 test files, 210 passed, 0 failed, 0 skipped. The new four-destination branch still requires its own CI run.
 
 **Acceptance gate:** exact-commit test report, security review, no secrets in repository/logs, and confirmed production isolation.
 
@@ -208,7 +207,7 @@ Design exists in the channel operations matrix, but commercial and policy decisi
 
 ### Remaining
 - [ ] Run the exact response-classifier test file locally on the intended branch HEAD.
-- [ ] Run all signal/outbox tests on the same exact commit and record command, commit SHA, totals, and failures.
+- [x] Run all signal/outbox tests in merged-base CI on commit `6ce2d92e7e50f6a384d205213cef8cc4f09556d326b439c98432de0d86b7564e`: 11 signal test files included in 25 total; 210 passed, 0 failed, 0 skipped. This does not validate production D1 semantics.
 - [ ] Review the complete response classifier against the official Telegram contract.
 - [ ] Validate `ok=true`, positive integer `message_id`, exact `chat.id`, expected `chat.type`, valid positive `date`, and attempt-context binding.
 - [ ] Reject `message_id=0` for ordinary immediate publication.
