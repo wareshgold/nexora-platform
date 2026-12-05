@@ -9,24 +9,29 @@ on:
       - "src/security/**"
       - "src/repositories/**"
       - "src/worker/**"
+      - "src/diagnostics/**"
       - "src/signals/**"
       - "db/migrations/**"
       - "tests/security/**"
       - "tests/signals/**"
+      - "tests/fixtures/signals/**"
       - ".github/workflows/security-tests.yml"
   push:
     branches:
       - develop
       - feature/security-p0-20261203
       - "fix/ci-security-signals-*"
+      - "ci/verify-full-suite-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
       - "src/worker/**"
+      - "src/diagnostics/**"
       - "src/signals/**"
       - "db/migrations/**"
       - "tests/security/**"
       - "tests/signals/**"
+      - "tests/fixtures/signals/**"
       - ".github/workflows/security-tests.yml"
 
 permissions:
@@ -53,5 +58,10 @@ jobs:
           AUTH_HEADER="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
           git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" fetch --no-tags --depth=1 origin "refs/heads/${REF_NAME}"
           git checkout --detach FETCH_HEAD
+      - name: Verify test suite files exist
+        run: |
+          set -euo pipefail
+          test -n "$(find tests/security -maxdepth 1 -type f -name '*.test.mjs' -print -quit)"
+          test -n "$(find tests/signals -maxdepth 1 -type f -name '*.test.mjs' -print -quit)"
       - name: Run dependency-free security and signal tests
         run: node --test tests/security/*.test.mjs tests/signals/*.test.mjs
