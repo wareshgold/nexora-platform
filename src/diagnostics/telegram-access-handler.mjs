@@ -43,6 +43,16 @@ async function telegramCall(fetchImpl, token, method, params = {}) {
     };
   }
 
+  if (!payload.result || typeof payload.result !== "object" || Array.isArray(payload.result)) {
+    return { ok: false, kind: "invalid_telegram_response", http_status: response.status };
+  }
+  if (method === "getMe" && (!Number.isSafeInteger(payload.result.id) || payload.result.id <= 0)) {
+    return { ok: false, kind: "invalid_telegram_response", http_status: response.status };
+  }
+  if (method === "getChatMember" && typeof payload.result.status !== "string") {
+    return { ok: false, kind: "invalid_telegram_response", http_status: response.status };
+  }
+
   return { ok: true, result: payload.result };
 }
 
