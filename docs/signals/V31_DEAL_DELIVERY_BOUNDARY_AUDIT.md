@@ -88,3 +88,32 @@ node --test tests/signals/v31-deal-delivery-boundary-classifier.test.mjs
 6. Keep the NEXORA D1 migration isolated until a separate explicit deployment authorization.
 
 No canonical strategy rules, signal source identity, fill semantics, or trading execution behavior are defined by this audit.
+
+
+## Fault-injection crash matrix
+
+Companion fixture: `tests/fixtures/signals/v31-deal-delivery-crash-matrix-fixtures.json`.  
+Companion test: `tests/signals/v31-deal-delivery-crash-matrix.test.mjs`.
+
+The matrix models restart-visible persisted evidence after six injected process-stop points:
+
+1. Before outbox persistence.
+2. After outbox persistence but before the Telegram call.
+3. During the Telegram call before a response is persisted.
+4. After simulated Telegram acceptance but before the journal append.
+5. After a successful journal append but before outbox deletion.
+6. After outbox deletion but before state save.
+
+The crash-stage label is test metadata only; the classifier receives only the persisted evidence object. Knowing in a test that a crash was injected before the send call must not leak into a production decision unless an equivalent durable marker exists.
+
+For the current V3.1 source, stages 2–4 collapse to the same restart-visible state: pending outbox row with no persisted attempt/result. They therefore classify as `UNKNOWN_NO_AUTOMATIC_RESEND`, even where the synthetic test knows the send had not yet begun or had already been accepted. That is deliberate and exposes information the current outbox does not persist.
+
+After a successful journal append, journal evidence blocks resend even if outbox deletion or state save has not completed. Recovery at those stages is local reconciliation, not another Telegram send.
+
+Run:
+
+```powershell
+node --test tests/signals/v31-deal-delivery-crash-matrix.test.mjs
+```
+
+These are deterministic fault-injection contract tests over synthetic persisted-state snapshots. They do not kill a process, invoke the Runner, call Telegram, or prove runtime filesystem atomicity.
