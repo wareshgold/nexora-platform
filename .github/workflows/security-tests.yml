@@ -21,6 +21,7 @@ on:
       - develop
       - feature/security-p0-20261203
       - "fix/ci-security-signals-*"
+      - "feat/isolated-telegram-access-diagnostics-*"
       - "ci/verify-full-suite-*"
     paths:
       - "src/security/**"
