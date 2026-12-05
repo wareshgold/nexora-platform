@@ -7,6 +7,7 @@ import {
   classifyTelegramSendResponse,
   telegramMessageIdentityKey,
   classifyLateTelegramSuccess,
+  classifyTelegramMessageIdentityClaim,
 } from "../../src/signals/telegram-send-response-evidence.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -112,4 +113,40 @@ test("invalid transport inputs fail closed", () => {
 test("classifier exposes no sender, retry, or persistence side-effect interface", () => {
   assert.deepEqual(Object.keys(classifyTelegramSendResponse(hydrate(fixture.cases[0].input))).sort(),
     ["identity", "outcome", "reason", "retryAfterSeconds"].sort());
+});
+
+test("same chat/message claimed again by the same attempt is idempotent", () => {
+  const identity = { chatId: -1005762786145, messageId: 501, deliveryId: "delivery-fa-001", attemptId: "attempt-fa-001" };
+  assert.equal(classifyTelegramMessageIdentityClaim(identity, [identity]), "IDEMPOTENT_DUPLICATE");
+});
+
+test("same chat/message claimed by another delivery is quarantined", () => {
+  const identity = { chatId: -1005762786145, messageId: 501, deliveryId: "delivery-fa-002", attemptId: "attempt-fa-002" };
+  const existing = [{ chatId: -1005762786145, messageId: 501, deliveryId: "delivery-fa-001", attemptId: "attempt-fa-001" }];
+  assert.equal(classifyTelegramMessageIdentityClaim(identity, existing), "QUARANTINED");
+});
+
+test("same message ID in a different chat is a distinct identity claim", () => {
+  const identity = { chatId: -1006020687950, messageId: 501, deliveryId: "delivery-en-001", attemptId: "attempt-en-001" };
+  const existing = [{ chatId: -1005762786145, messageId: 501, deliveryId: "delivery-fa-001", attemptId: "attempt-fa-001" }];
+  assert.equal(classifyTelegramMessageIdentityClaim(identity, existing), "NEW_IDENTITY");
+});
+
+test("normalized classifier output does not retain response text or credentials", () => {
+  const body = {
+    ok: true,
+    result: {
+      message_id: 509,
+      chat: { id: -1005762786145, type: "channel" },
+      date: 1796457600,
+      text: "PRIVATE_SIGNAL_PAYLOAD_SHOULD_NOT_BE_RETAINED",
+    },
+    bot_token: "SECRET_TOKEN_SHOULD_NOT_BE_RETAINED",
+  };
+  const result = classifyTelegramSendResponse({
+    httpStatus: 200, bodyComplete: true, body, attemptContext: contexts.VALID,
+  });
+  const serialized = JSON.stringify(result);
+  assert.equal(serialized.includes("PRIVATE_SIGNAL_PAYLOAD_SHOULD_NOT_BE_RETAINED"), false);
+  assert.equal(serialized.includes("SECRET_TOKEN_SHOULD_NOT_BE_RETAINED"), false);
 });
