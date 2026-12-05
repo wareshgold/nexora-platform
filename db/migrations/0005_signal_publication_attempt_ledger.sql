@@ -63,7 +63,7 @@ WHEN NEW.status='SENT' AND OLD.status='UNKNOWN'
 BEGIN
   SELECT CASE WHEN NEW.telegram_chat_id IS NULL
     OR NEW.telegram_message_id IS NULL
-    OR NEW.response_http_status<>200
+    OR NEW.response_http_status IS NOT 200
     OR NEW.response_sha256 IS NULL
     OR length(NEW.response_sha256)<>64
     OR NEW.response_sha256 GLOB '*[^a-f0-9]*'
@@ -199,6 +199,29 @@ BEGIN
          'quarantine_transition',NEW.updated_at
   FROM signal_publication_attempts
   WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id;
+END;
+
+
+CREATE TRIGGER signal_publication_attempt_audit_no_update
+BEFORE UPDATE ON signal_publication_attempt_audit
+BEGIN
+  SELECT RAISE(ABORT,'attempt_audit_append_only');
+END;
+
+CREATE TRIGGER signal_publication_attempt_audit_no_delete
+BEFORE DELETE ON signal_publication_attempt_audit
+BEGIN
+  SELECT RAISE(ABORT,'attempt_audit_append_only');
+END;
+
+CREATE TRIGGER signal_publication_attempt_outcome_transition
+BEFORE UPDATE OF outcome ON signal_publication_attempts
+WHEN NOT (
+  (OLD.outcome='IN_FLIGHT' AND NEW.outcome IN ('ACCEPTED','DEFINITELY_REJECTED','UNKNOWN','QUARANTINED'))
+  OR (OLD.outcome='UNKNOWN' AND NEW.outcome IN ('ACCEPTED','QUARANTINED'))
+)
+BEGIN
+  SELECT RAISE(ABORT,'invalid_attempt_outcome_transition');
 END;
 
 CREATE TRIGGER signal_publication_attempts_no_update_identity
