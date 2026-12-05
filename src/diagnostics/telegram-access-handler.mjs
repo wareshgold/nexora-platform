@@ -11,7 +11,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 
 function isPrivateChannelId(value) {
   return typeof value === "string" &&
-    /^-100\\d{6,}$/.test(value) &&
+    /^-100\d{6,}$/.test(value) &&
     Number.isSafeInteger(Number(value));
 }
 
