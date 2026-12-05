@@ -84,7 +84,10 @@ test("rejects expired, malformed, and signature-tampered tokens", async () => {
   await assert.rejects(() => verifyCloudflareAccessJwt(expired, config), /expired/);
   await assert.rejects(() => verifyCloudflareAccessJwt("not.a.jwt", config), /invalid/);
   const valid = await signedToken(pair, claims());
-  const tampered = valid.slice(0, -1) + (valid.endsWith("A") ? "B" : "A");
+  const [header, payload, signature] = valid.split(".");
+  const tamperedCharacter = signature[10] === "A" ? "B" : "A";
+  const tamperedSignature = signature.slice(0, 10) + tamperedCharacter + signature.slice(11);
+  const tampered = `${header}.${payload}.${tamperedSignature}`;
   await assert.rejects(() => verifyCloudflareAccessJwt(tampered, config), /signature_invalid/);
 });
 
