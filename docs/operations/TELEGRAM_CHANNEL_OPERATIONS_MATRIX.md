@@ -2,16 +2,16 @@
 
 **Status:** Operational design; no Telegram configuration or channel was changed.
 **Scope:** Persian and English public/VIP channels.
-**Bot:** `@NEXORA_officialVIPBot` (display name: `NEXORA | Official`)
+**Bot identity:** UNVERIFIED — confirm against the active Worker configuration and Telegram owner inventory before use.
 
 ## 1. Channel map
 
 | Language | Audience | Channel | Intended role |
 |---|---|---|---|
-| Persian | Public | `@nexora_fa_official` | Brand education, service explanation, public updates, transparent reports, VIP onboarding |
-| Persian | VIP | `@nexora_fa_VIP` | Authorized signal publication and lifecycle updates, member notices, exclusive reports |
-| English | Public | `@nexora_en_official` | English equivalent of the Persian public channel |
-| English | VIP | `@nexora_en_VIP` | English equivalent of the Persian VIP channel |
+| Persian | Public | `UNVERIFIED_PUBLIC_FA_CHANNEL` | Brand education, service explanation, public updates, transparent reports, VIP onboarding |
+| Persian | VIP | `UNVERIFIED_VIP_FA_CHANNEL` | Authorized signal publication and lifecycle updates, member notices, exclusive reports |
+| English | Public | `UNVERIFIED_PUBLIC_EN_CHANNEL` | English equivalent of the Persian public channel |
+| English | VIP | `UNVERIFIED_VIP_EN_CHANNEL` | English equivalent of the Persian VIP channel |
 
 The four channels are two language surfaces for one service, not separate trading engines or independently generated signal sources.
 
@@ -43,7 +43,7 @@ No destination is considered configured until its numeric Telegram chat ID, chan
 
 Target lifecycle (design only; payment provider and policy remain undecided):
 
-1. User starts `@NEXORA_officialVIPBot`.
+1. User starts the verified official NEXORA bot (identity and username must be confirmed before launch).
 2. Bot presents language choice and public-channel links.
 3. User selects a VIP product and sees its terms, price, duration, renewal/cancellation rules, and risk disclosure before payment.
 4. Payment confirmation must come from a trusted provider callback or a manually audited owner action—not a user-supplied screenshot or Telegram username.
