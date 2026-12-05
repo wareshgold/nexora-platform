@@ -134,3 +134,12 @@ The test uses two independent repository instances sharing one in-memory SQLite-
 **Important limitation:** the two-worker test validates the conditional SQL behavior through the local SQLite adapter. It is not a distributed Cloudflare D1 concurrency test and does not prove production scheduling or isolation characteristics.
 
 **Late-success gap remains open:** the current repository intentionally rejects a stale `markSent` after lease expiry, but it has no separate audited reconciliation operation to record independently verified Telegram acceptance against an `UNKNOWN` row. Do not work around this by reopening the row, replacing the lease token, or retrying the send. A future reconciliation API should be separately designed with durable evidence and an atomic audit record before implementation.
+
+
+## 11. Late-success attempt-ledger design
+
+The follow-on design proposal is `docs/signals/NEXORA_LATE_SUCCESS_ATTEMPT_LEDGER_DESIGN.md`.
+
+It records why the current repository cannot safely reconcile a late success after lease expiry: the expiry transition clears the active lease token and no immutable per-attempt identity/evidence is retained. The proposal describes an append-oriented attempt ledger, atomic claim/attempt creation, conditional late-success reconciliation, conflict handling, and required synthetic tests.
+
+This is design only. The current safe behavior remains `UNKNOWN`; no migration or repository implementation has been changed.
