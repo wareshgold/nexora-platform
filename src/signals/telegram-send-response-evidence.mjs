@@ -135,3 +135,25 @@ export function classifyLateTelegramSuccess(input) {
   }
   return "RECONCILE_CANDIDATE";
 }
+
+/** Pure conflict check for the chat-scoped Telegram message identity. */
+export function classifyTelegramMessageIdentityClaim(identity, existingClaims) {
+  if (!isRecord(identity) || !isSafeInteger(identity.chatId) ||
+      !isPositiveInteger(identity.messageId) ||
+      typeof identity.deliveryId !== "string" || !identity.deliveryId ||
+      typeof identity.attemptId !== "string" || !identity.attemptId ||
+      !Array.isArray(existingClaims)) {
+    throw new TypeError("invalid_message_identity_claim");
+  }
+  const matches = existingClaims.filter((claim) =>
+    isRecord(claim) &&
+    claim.chatId === identity.chatId &&
+    claim.messageId === identity.messageId
+  );
+  if (matches.length === 0) return "NEW_IDENTITY";
+  if (matches.every((claim) =>
+    claim.deliveryId === identity.deliveryId &&
+    claim.attemptId === identity.attemptId
+  )) return "IDEMPOTENT_DUPLICATE";
+  return "QUARANTINED";
+}
