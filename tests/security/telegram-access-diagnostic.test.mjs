@@ -23,7 +23,11 @@ function telegramResponse(result, status = 200) {
   });
 }
 
-function fakeTelegramFetch({ chatFailures = [], memberFailures = [] } = {}) {
+function fakeTelegramFetch({
+  chatFailures = [],
+  memberFailures = [],
+  chatOverrides = {},
+} = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     const method = url.split("/").pop();
@@ -37,11 +41,10 @@ function fakeTelegramFetch({ chatFailures = [], memberFailures = [] } = {}) {
       if (chatFailures.includes(params.chat_id)) {
         return new Response(JSON.stringify({ ok: false, error_code: 400, description: "chat unavailable" }), { status: 400 });
       }
-      return telegramResponse({
-        id: Number(params.chat_id),
-        type: "channel",
-        title: params.chat_id === env.NEXORA_VIP_EN_CHAT_ID ? "English VIP" : "Persian VIP",
-      });
+      const expected = params.chat_id === env.NEXORA_VIP_EN_CHAT_ID
+        ? { id: Number(env.NEXORA_VIP_EN_CHAT_ID), type: "channel", title: "English VIP" }
+        : { id: Number(env.NEXORA_VIP_FA_CHAT_ID), type: "channel", title: "Persian VIP" };
+      return telegramResponse({ ...expected, ...chatOverrides[params.chat_id] });
     }
     if (method === "getChatMember") {
       if (memberFailures.includes(params.chat_id)) {
@@ -76,9 +79,10 @@ test("rejects missing token, diagnostic secret, or invalid channel IDs", async (
   assert.equal((await handler(request(), { ...env, TELEGRAM_BOT_TOKEN: "" })).status, 503);
   assert.equal((await handler(request(), { ...env, NEXORA_DIAGNOSTIC_SECRET: "short" })).status, 401);
   assert.equal((await handler(request(), { ...env, NEXORA_VIP_FA_CHAT_ID: "not-a-channel-id" })).status, 503);
+  assert.equal((await handler(request(), { ...env, NEXORA_VIP_FA_CHAT_ID: "-100999999999999999999999999999" })).status, 503);
 });
 
-test("checks bot identity and both channel memberships using read-only Telegram methods", async () => {
+test("checks exact bot identity, exact channel IDs, and channel membership using read-only methods", async () => {
   const { calls, fetchImpl } = fakeTelegramFetch();
   const handler = createTelegramAccessDiagnosticHandler({ fetchImpl });
   const response = await handler(request(), env);
@@ -88,13 +92,43 @@ test("checks bot identity and both channel memberships using read-only Telegram 
   assert.equal(body.ok, true);
   assert.deepEqual(body.bot_auth, { ok: true, username: "NexoraTestBot" });
   assert.deepEqual(body.channels.map((item) => item.language), ["en", "fa"]);
-  assert.ok(body.channels.every((item) => item.chat.ok && item.membership.is_admin));
+  assert.ok(body.channels.every((item) => item.chat.ok && item.chat.type === "channel" && item.membership.is_admin));
   assert.deepEqual(calls.map((item) => item.method), [
     "getMe", "getChat", "getChatMember", "getChat", "getChatMember",
   ]);
   assert.ok(calls.every((item) => item.method !== "sendMessage"));
   assert.ok(calls.every((item) => !JSON.stringify(item).includes(env.TELEGRAM_BOT_TOKEN)));
   assert.ok(!JSON.stringify(body).includes(env.TELEGRAM_BOT_TOKEN));
+});
+
+test("does not check membership when getChat returns a different channel ID", async () => {
+  const { calls, fetchImpl } = fakeTelegramFetch({
+    chatOverrides: {
+      [env.NEXORA_VIP_EN_CHAT_ID]: { id: -1001111111111 },
+    },
+  });
+  const handler = createTelegramAccessDiagnosticHandler({ fetchImpl });
+  const body = await (await handler(request(), env)).json();
+
+  assert.deepEqual(body.channels[0].chat, { ok: false, kind: "chat_identity_mismatch" });
+  assert.deepEqual(body.channels[0].membership, { ok: false, kind: "not_checked" });
+  assert.equal(calls.filter((item) => item.method === "getChatMember").length, 1);
+  assert.equal(body.channels[1].chat.ok, true);
+});
+
+test("does not check membership when getChat returns a non-channel chat type", async () => {
+  const { calls, fetchImpl } = fakeTelegramFetch({
+    chatOverrides: {
+      [env.NEXORA_VIP_EN_CHAT_ID]: { type: "group" },
+    },
+  });
+  const handler = createTelegramAccessDiagnosticHandler({ fetchImpl });
+  const body = await (await handler(request(), env)).json();
+
+  assert.deepEqual(body.channels[0].chat, { ok: false, kind: "unexpected_chat_type" });
+  assert.deepEqual(body.channels[0].membership, { ok: false, kind: "not_checked" });
+  assert.equal(calls.filter((item) => item.method === "getChatMember").length, 1);
+  assert.equal(body.channels[1].chat.ok, true);
 });
 
 test("reports a channel lookup failure without preventing the other channel check", async () => {
