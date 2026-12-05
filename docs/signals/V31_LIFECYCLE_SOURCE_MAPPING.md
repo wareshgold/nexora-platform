@@ -84,3 +84,13 @@ Until the unresolved gates above are approved:
 7. Do not send customer notifications from these observations yet.
 
 This register does not modify the Runner, MT5, Telegram Worker, D1 database, or production routing.
+
+
+## 7. Event identity audit
+
+A separate read-only identity audit now records the exact source dedupe markers and their limitations:
+- Deal: integer broker deal ticket; source namespace still requires approval.
+- Order: `order_ticket:state_name`; state suppression marker, not immutable observation identity.
+- Position: `POSITION:position_ticket:sl:tp`; narrow SL/TP marker, not full snapshot identity.
+
+See [V3.1 Lifecycle Event Identity Audit](V31_LIFECYCLE_EVENT_IDENTITY_AUDIT.md) and its synthetic test fixtures. No identity formula is promoted to canonical.
