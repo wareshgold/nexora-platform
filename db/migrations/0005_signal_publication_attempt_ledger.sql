@@ -129,6 +129,23 @@ BEGIN
      NEW.response_sha256,NEW.sent_at);
 END;
 
+
+CREATE TRIGGER signal_publication_attempt_on_normal_success
+AFTER UPDATE OF status ON signal_publication_deliveries
+WHEN NEW.status='SENT' AND OLD.status='SENDING'
+BEGIN
+  UPDATE signal_publication_attempts
+  SET outcome='ACCEPTED',telegram_message_id=NEW.telegram_message_id,
+      completed_at=NEW.sent_at
+  WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id AND outcome='IN_FLIGHT';
+  INSERT INTO signal_publication_attempt_audit
+    (id,attempt_id,delivery_id,event_type,actor_type,actor_id,created_at)
+  SELECT 'sent:' || id,id,delivery_id,'LATE_SUCCESS_RECONCILED',
+         'WORKER_INVOCATION',invocation_id,NEW.sent_at
+  FROM signal_publication_attempts
+  WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id;
+END;
+
 CREATE TRIGGER signal_publication_attempts_no_update_identity
 BEFORE UPDATE OF id,delivery_id,signal_id,destination_key,idempotency_key,
                  attempt_number,payload_sha256,invocation_id,started_at
