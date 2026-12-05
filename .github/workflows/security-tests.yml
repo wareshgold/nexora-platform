@@ -16,6 +16,7 @@ on:
       - "tests/signals/**"
       - "tests/fixtures/signals/**"
       - "wrangler.d1-attempt-ledger-ci.toml"
+      - "wrangler.d1-attempt-ledger-ci.toml"
       - ".github/workflows/security-tests.yml"
   push:
     branches:
