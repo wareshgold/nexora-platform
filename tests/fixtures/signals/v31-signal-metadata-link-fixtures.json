@@ -1,0 +1,118 @@
+{
+  "fixture_set": "NEXORA_V31_SIGNAL_METADATA_LINK_001",
+  "synthetic_only": true,
+  "canonical": false,
+  "cases": [
+    {
+      "id": "single_metadata_record",
+      "linked_order_ids": [
+        7001,
+        7002
+      ],
+      "metadata": {
+        "7001": {
+          "signal_id": "sig-A"
+        }
+      },
+      "expected_disposition": "LINKED",
+      "expected_reason": null,
+      "expected_signal_id": "sig-A"
+    },
+    {
+      "id": "no_metadata_records",
+      "linked_order_ids": [
+        7001,
+        7002
+      ],
+      "metadata": {},
+      "expected_disposition": "DEFERRED",
+      "expected_reason": "NO_SIGNAL_METADATA_FOR_LINKED_ORDERS"
+    },
+    {
+      "id": "no_linked_orders",
+      "linked_order_ids": [],
+      "metadata": {},
+      "expected_disposition": "DEFERRED",
+      "expected_reason": "NO_LINKED_ORDERS"
+    },
+    {
+      "id": "multiple_metadata_records_same_signal",
+      "linked_order_ids": [
+        7001,
+        7002
+      ],
+      "metadata": {
+        "7001": {
+          "signal_id": "sig-A"
+        },
+        "7002": {
+          "signal_id": "sig-A"
+        }
+      },
+      "expected_disposition": "QUARANTINED",
+      "expected_reason": "MULTIPLE_SIGNAL_METADATA_RECORDS"
+    },
+    {
+      "id": "multiple_metadata_records_different_signals",
+      "linked_order_ids": [
+        7001,
+        7002
+      ],
+      "metadata": {
+        "7001": {
+          "signal_id": "sig-A"
+        },
+        "7002": {
+          "signal_id": "sig-B"
+        }
+      },
+      "expected_disposition": "QUARANTINED",
+      "expected_reason": "MULTIPLE_SIGNAL_METADATA_RECORDS"
+    },
+    {
+      "id": "malformed_metadata",
+      "linked_order_ids": [
+        7001
+      ],
+      "metadata": {
+        "7001": {
+          "direction": "BUY"
+        }
+      },
+      "expected_disposition": "QUARANTINED",
+      "expected_reason": "SIGNAL_METADATA_MALFORMED"
+    },
+    {
+      "id": "duplicate_linked_order_id",
+      "linked_order_ids": [
+        7001,
+        7001
+      ],
+      "metadata": {
+        "7001": {
+          "signal_id": "sig-A"
+        }
+      },
+      "expected_disposition": "QUARANTINED",
+      "expected_reason": "DUPLICATE_LINKED_ORDER_ID"
+    },
+    {
+      "id": "invalid_order_id",
+      "linked_order_ids": [
+        0
+      ],
+      "metadata": {},
+      "expected_disposition": "QUARANTINED",
+      "expected_reason": "LINKED_ORDER_ID_INVALID"
+    },
+    {
+      "id": "invalid_index",
+      "linked_order_ids": [
+        7001
+      ],
+      "metadata": [],
+      "expected_disposition": "QUARANTINED",
+      "expected_reason": "SIGNAL_ORDER_INDEX_INVALID"
+    }
+  ]
+}
