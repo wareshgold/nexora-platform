@@ -146,6 +146,23 @@ BEGIN
   WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id;
 END;
 
+
+CREATE TRIGGER signal_publication_attempt_on_quarantine
+AFTER UPDATE OF status ON signal_publication_deliveries
+WHEN NEW.status='QUARANTINED' AND OLD.status<>'QUARANTINED'
+BEGIN
+  UPDATE signal_publication_attempts
+  SET outcome='QUARANTINED',reason_code=NEW.last_error_code,completed_at=NEW.updated_at
+  WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id
+    AND outcome IN ('IN_FLIGHT','UNKNOWN');
+  INSERT INTO signal_publication_attempt_audit
+    (id,attempt_id,delivery_id,event_type,actor_type,actor_id,created_at)
+  SELECT 'quarantined:' || id,id,delivery_id,'QUARANTINED','SYSTEM',
+         'quarantine_transition',NEW.updated_at
+  FROM signal_publication_attempts
+  WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id;
+END;
+
 CREATE TRIGGER signal_publication_attempts_no_update_identity
 BEFORE UPDATE OF id,delivery_id,signal_id,destination_key,idempotency_key,
                  attempt_number,payload_sha256,invocation_id,started_at
