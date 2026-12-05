@@ -1,0 +1,121 @@
+{
+  "fixture_set": "NEXORA_V31_LIFECYCLE_EVENT_IDENTITY_001",
+  "synthetic_only": true,
+  "canonical": false,
+  "source_version": "SP2L_V3_1_XAUUSD_RR4_ACT40_TRAIL40_20261101",
+  "cases": [
+    {
+      "id": "deal_ticket_replay_same_namespace",
+      "family": "DEAL",
+      "source_identity": "deal.ticket",
+      "scenario": "same broker deal ticket is observed again after polling/restart",
+      "expected": "DEDUPLICATE_WITHIN_APPROVED_NAMESPACE",
+      "unresolved": "namespace approval remains required"
+    },
+    {
+      "id": "deal_ticket_same_number_other_account",
+      "family": "DEAL",
+      "source_identity": "deal.ticket",
+      "scenario": "same numeric deal ticket appears in a different broker account/server namespace",
+      "expected": "DO_NOT_COLLIDE_ACROSS_NAMESPACES",
+      "unresolved": "exact namespace tuple not approved"
+    },
+    {
+      "id": "order_state_changed",
+      "family": "ORDER",
+      "source_marker": "order_ticket:state_name",
+      "scenario": "same order ticket observed first PLACED then PARTIAL",
+      "expected": "PRESERVE_BOTH_RAW_STATE_OBSERVATIONS",
+      "unresolved": "no immutable per-observation event ID"
+    },
+    {
+      "id": "order_state_recurrence",
+      "family": "ORDER",
+      "source_marker": "order_ticket:state_name",
+      "scenario": "same order ticket returns to a previously observed state after an intervening state",
+      "expected": "DO_NOT_TREAT_STATE_MARKER_AS_EVENT_ID",
+      "unresolved": "source does not expose a monotonic observation sequence"
+    },
+    {
+      "id": "order_same_state_payload_changed",
+      "family": "ORDER",
+      "source_marker": "order_ticket:state_name",
+      "scenario": "volume_current or price_current changes while state name remains unchanged",
+      "expected": "RECOGNIZE_CURRENT_MARKER_SUPPRESSES_CHANGED_PAYLOAD",
+      "unresolved": "no source snapshot identity"
+    },
+    {
+      "id": "position_non_marker_fields_changed",
+      "family": "POSITION",
+      "source_marker": "POSITION:position_ticket:sl:tp",
+      "scenario": "volume, price_current, or floating profit changes while SL and TP stay constant",
+      "expected": "RECOGNIZE_CURRENT_MARKER_SUPPRESSES_CHANGED_PAYLOAD",
+      "unresolved": "no snapshot sequence/timestamp"
+    },
+    {
+      "id": "position_marker_recurrence",
+      "family": "POSITION",
+      "source_marker": "POSITION:position_ticket:sl:tp",
+      "scenario": "SL/TP pair changes and later returns to an earlier pair",
+      "expected": "DO_NOT_TREAT_MARKER_AS_EVENT_ID",
+      "unresolved": "no source observation sequence"
+    },
+    {
+      "id": "position_sl_tp_changed",
+      "family": "POSITION",
+      "source_marker": "POSITION:position_ticket:sl:tp",
+      "scenario": "same position ticket receives a new SL value",
+      "expected": "RAW_MARKER_CHANGES_BUT_NOT_IMMUTABLE_EVENT_ID",
+      "unresolved": "marker is a narrow state fingerprint"
+    },
+    {
+      "id": "multiple_signal_metadata_same_position",
+      "family": "LINKAGE",
+      "scenario": "two linked order IDs both resolve to existing signal metadata for one position",
+      "expected": "QUARANTINE_AMBIGUOUS_LINK",
+      "unresolved": "source iterates a set and takes first metadata"
+    },
+    {
+      "id": "one_signal_metadata_same_position",
+      "family": "LINKAGE",
+      "scenario": "linked order set resolves to exactly one signal metadata record",
+      "expected": "ALLOW_ADAPTER_TO_PROPOSE_EXACT_SINGLE_LINK",
+      "unresolved": "broker linkage still must be validated"
+    },
+    {
+      "id": "no_signal_metadata",
+      "family": "LINKAGE",
+      "scenario": "tracked position has no linked signal metadata",
+      "expected": "DEFER_NO_SIGNAL_LINK",
+      "unresolved": "do not create a signal from lifecycle event"
+    },
+    {
+      "id": "history_empty_vs_failure",
+      "family": "HISTORY",
+      "scenario": "empty list is returned versus None or exception",
+      "expected": "EMPTY_IS_VALID_BUT_NONE_OR_EXCEPTION_DEFER",
+      "unresolved": "never collapse query failure into empty history"
+    },
+    {
+      "id": "restart_pending_outbox",
+      "family": "RECOVERY",
+      "scenario": "process restarts with a durable pending deal notification",
+      "expected": "RETRY_ORIGINAL_DURABLE_PAYLOAD_BY_DEAL_TICKET",
+      "unresolved": "delivery remains at-least-once across network/crash boundary"
+    },
+    {
+      "id": "deal_second_resolution_timestamp",
+      "family": "TIMESTAMP",
+      "scenario": "two distinct deal observations share deal.time seconds but have distinct tickets",
+      "expected": "KEEP_TICKET_DISTINCT_AND_PRESERVE_RAW_TIME",
+      "unresolved": "time_msc and timezone normalization not established"
+    },
+    {
+      "id": "position_timestamp_absent",
+      "family": "TIMESTAMP",
+      "scenario": "position snapshot has no source observation timestamp",
+      "expected": "DO_NOT_INVENT_CHRONOLOGY_OR_EVENT_ID",
+      "unresolved": "snapshot identity remains unresolved"
+    }
+  ]
+}
