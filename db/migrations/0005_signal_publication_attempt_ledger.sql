@@ -174,6 +174,8 @@ BEGIN
   UPDATE signal_publication_attempts
   SET outcome='ACCEPTED',telegram_chat_id=NEW.telegram_chat_id,
       telegram_message_id=NEW.telegram_message_id,
+      response_http_status=NEW.response_http_status,
+      response_sha256=NEW.response_sha256,
       completed_at=NEW.sent_at
   WHERE id=NEW.current_attempt_id AND delivery_id=NEW.id AND outcome='IN_FLIGHT';
   INSERT INTO signal_publication_attempt_audit
