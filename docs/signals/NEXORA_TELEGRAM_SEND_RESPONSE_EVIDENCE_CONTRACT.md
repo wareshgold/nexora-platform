@@ -1,6 +1,6 @@
 # NEXORA Telegram Bot API Send-Response Evidence Contract
 
-**Status:** Source-aligned design contract; research only, not implemented.
+**Status:** Source-aligned contract with an isolated pure classifier and synthetic tests; no Worker/repository delivery integration.
 **Source reviewed:** Official Telegram Bot API documentation, reviewed 2026-12-05.
 **Scope:** Ordinary `sendMessage` publication to configured NEXORA Telegram channels.
 **Production impact:** None. No Worker, database, Telegram call, Runner, migration, or publication behavior changed.
@@ -108,7 +108,23 @@ Before implementation, add tests for:
 14. Conflicting message IDs for one attempt, or the same chat/message pair claimed by different deliveries, quarantine.
 15. Response evidence never contains bot tokens, webhook secrets, or unnecessary message text.
 
-## 7. Remaining decisions
+## 7. Isolated research implementation
+
+A pure, side-effect-free classifier and synthetic fixtures now exist:
+- `src/signals/telegram-send-response-evidence.mjs`
+- `tests/fixtures/signals/telegram-send-response-evidence-fixtures.json`
+- `tests/signals/telegram-send-response-evidence.test.mjs`
+
+The classifier validates a supplied, already-received response and supplied attempt context. It does not perform fetch, persist evidence, send, retry, reserve attempts, or update delivery state. It returns only normalized identity fields, not raw Telegram message text or credentials.
+
+The module also provides:
+- chat-scoped message identity keys;
+- duplicate/conflict classification for an existing identity claim;
+- a pure late-success eligibility gate requiring the exact durable attempt context.
+
+The fixtures are explicitly synthetic and research-only. They do not prove Cloudflare Worker transport behavior, D1 transaction semantics, or production correctness. Local execution of the new Node test file is still required.
+
+## 8. Remaining decisions
 
 - Decide the bounded redacted response-evidence representation and retention period.
 - Decide how to prove a request was not transmitted before using `NOT_ATTEMPTED_PROVEN`.
@@ -117,6 +133,6 @@ Before implementation, add tests for:
 - Review actual Cloudflare Worker fetch behavior and D1 conditional batch semantics with adapter-level tests.
 - Keep the attempt-ledger migration separate and versioned; do not modify an already shared migration.
 
-## 8. Explicit non-authorization
+## 9. Explicit non-authorization
 
-This contract is research/design only. It does not authorize applying a migration, modifying the repository implementation, deploying or changing the active Worker, sending Telegram messages, connecting the Runner, publishing signals, or merging the draft PR.
+This contract and isolated classifier are research-only. They do not authorize applying a migration, integrating the classifier into the delivery repository or Worker, deploying or changing the active Worker, sending Telegram messages, connecting the Runner, publishing signals, or merging the draft PR.
