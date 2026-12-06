@@ -18,6 +18,7 @@ test("dispatch probe emits fetch boundary markers without logging bearer credent
       ATTEMPT_LEDGER_TEST_MODE: "enabled",
       ATTEMPT_LEDGER_TEST_TOKEN: secret,
       DB: {
+        batch() {},
         prepare(sql) {
           assert.equal(sql, "SELECT 1 AS binding_ok");
           return { first: async () => ({ binding_ok: 1 }) };
@@ -54,6 +55,7 @@ test("dispatch probe records a bounded health failure while preserving the 503 r
       ATTEMPT_LEDGER_TEST_MODE: "enabled",
       ATTEMPT_LEDGER_TEST_TOKEN: "test-only-token",
       DB: {
+        batch() {},
         prepare() {
           return { first: async () => { throw new Error("synthetic read-only failure"); } };
         },
