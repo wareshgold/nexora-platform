@@ -74,16 +74,37 @@ Results:
 
 Interpretation:
 - This is a real Remote D1 experiment using two independent client processes/requests, not the earlier same-connection in-memory SQLite `Promise.all` test.
-- It demonstrates one-winner guarded claim behavior and exactly one trigger-created attempt/audit pair for this fixture.
+- It demonstrates one-winner guarded claim behavior and exactly one trigger-created attempt/audit pair for this fixture at the database layer.
+- Important qualification: this was a direct Wrangler SQL experiment, not an invocation of D1SignalOutboxRepository. It therefore did not validate the repository's interpretation of the D1 result metadata.
 - It does not prove all Cloudflare D1 concurrency schedules, high-load behavior, or every transition's race behavior. The exact server-side overlap window is not instrumented; record this as a concurrent independent-request test, not a formal linearizability proof.
 - The winning request is not attributed to A or B from the captured outputs; do not infer which one won.
+
+## Critical finding: D1 total_changes includes trigger writes
+
+The remote race output returned `meta.changes=3` for one successful guarded delivery update that also created one attempt and one audit row. Cloudflare's D1 API documentation defines `meta.changes` using SQLite `sqlite3_total_changes()`, which includes changes made by triggers:
+- https://developers.cloudflare.com/api/resources/d1/
+- https://developers.cloudflare.com/d1/best-practices/query-d1/
+
+The original repository compared `result.meta?.changes === 1` (or `!== 1`) in claim, success, failure, UNKNOWN, quarantine, and reconciliation methods. With the actual trigger-backed D1 result, this could cause:
+- a successful claim to be returned as `null`, leaving the caller believing it did not acquire the lease;
+- successful status transitions to throw `signal_delivery_lease_lost`;
+- late-success reconciliation to return `false` after the database had already accepted it;
+- lease-expiry counts to include trigger writes rather than the number of delivery rows.
+
+### Correction now in PR #8
+
+The repository has been changed to use guarded `UPDATE ... RETURNING id` and D1 `.first()` for single-row state transitions. Bulk lease expiry uses `UPDATE ... RETURNING id` and `.all()`, returning the number of delivery rows rather than total trigger writes. This follows Cloudflare's documented conditional-update pattern:
+https://developers.cloudflare.com/d1/best-practices/query-d1/
+
+A regression test simulates D1 metadata including trigger-side writes and exercises claim, retry, SENT, UNKNOWN, quarantine, lease expiry, and late-success reconciliation. This correction is committed on the PR #8 branch; fresh CI is currently required on the updated head. It is not yet a production or live Worker validation.
 
 ## Remaining validation before merge
 
 1. Review the design closure in PR #5 against the implemented PR #6/PR #8 behavior.
 2. Run additional isolated Remote D1 probes for retry claim after definite rejection, lease expiry to UNKNOWN, exact late-success reconciliation, duplicate reconciliation, and concurrent reconciliation/transition attempts where safe.
 3. Preserve exact outputs and target identity for each staging probe; never reuse production resources.
-4. Review the complete PR diff and confirm all CI checks on the final updated head.
+4. Confirm CI on the D1 total_changes regression fix and final updated PR head.
+5. Add an isolated Remote D1 Worker-binding test that invokes the repository methods (not only direct Wrangler SQL) and confirms RETURNING behavior with the installed triggers.
 5. Keep PRs #5, #6, and #8 as Draft until their dependencies and evidence are reviewed; no automatic merge.
 
 ## Safety boundary
