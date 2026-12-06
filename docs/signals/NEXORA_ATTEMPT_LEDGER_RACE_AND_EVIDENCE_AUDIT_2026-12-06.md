@@ -48,7 +48,7 @@ Target was verified before execution:
 
 Remote evidence-integrity probes:
 - Valid normalized acceptance evidence persisted.
-- Rewriting accepted evidence was rejected by trigger `attempt_publication_evidence_requires_transition` (see exact trigger name in migration 0006: `signal_publication_attempt_evidence_requires_transition`).
+- Rewriting accepted evidence was rejected by trigger `signal_publication_attempt_evidence_requires_transition`.
 - Acceptance without normalized response evidence was rejected by the database trigger.
 - No production database, Worker deployment, or Telegram API was involved.
 
