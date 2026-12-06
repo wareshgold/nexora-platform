@@ -107,9 +107,62 @@ async function runRepositoryChecks(db) {
     retryAudit.map((row) => row.event_type).join(",") === "CLAIMED,DEFINITELY_REJECTED,CLAIMED,SEND_ACCEPTED",
     "retry audit sequence must contain exactly the expected four events",
   );
-  checks.push("repository retry creates a second attempt and preserves immutable history");
 
-  // 2. Lease expiry -> UNKNOWN -> no reclaim -> exact late success -> duplicate is a no-op.
+  // Migration 0006 must prevent post-acceptance evidence rewriting.
+  let evidenceGuardRejected = false;
+  try {
+    await db.prepare(
+      "UPDATE signal_publication_attempts SET response_sha256=? WHERE id=?",
+    ).bind("f".repeat(64), secondLease.attemptId).run();
+  } catch (error) {
+    if (!String(error?.message ?? error).includes("attempt_evidence_requires_outcome_transition")) throw error;
+    evidenceGuardRejected = true;
+  }
+  const acceptedEvidence = await one(
+    db,
+    "SELECT outcome,response_sha256 FROM signal_publication_attempts WHERE id=?",
+    secondLease.attemptId,
+  );
+  assert(evidenceGuardRejected, "migration 0006 must reject rewriting accepted response evidence");
+  assert(acceptedEvidence.outcome === "ACCEPTED" && acceptedEvidence.response_sha256 === "a".repeat(64),
+    "rejected evidence rewrite must leave accepted evidence unchanged");
+  checks.push("migration 0006 rejects post-acceptance response-evidence rewriting");
+
+  // 2. Two repository claims race through the real Worker D1 binding.
+  const raceReservation = await repository.reserveSignal(
+    syntheticSignal(`${runId}:claim-race`),
+    ["VIP_FA"],
+  );
+  const raceKey = raceReservation.deliveries[0].idempotency_key;
+  const raceResults = await Promise.all([
+    repository.claimDelivery(raceKey),
+    repository.claimDelivery(raceKey),
+  ]);
+  const raceWinners = raceResults.filter(Boolean);
+  assert(raceWinners.length === 1, "concurrent repository claims must have exactly one lease winner");
+  const raceDelivery = await one(
+    db,
+    "SELECT id,status,attempts FROM signal_publication_deliveries WHERE idempotency_key=?",
+    raceKey,
+  );
+  const raceAttempts = await all(
+    db,
+    "SELECT id,outcome FROM signal_publication_attempts WHERE idempotency_key=?",
+    raceKey,
+  );
+  const raceAudit = await all(
+    db,
+    "SELECT event_type FROM signal_publication_attempt_audit WHERE delivery_id=?",
+    raceDelivery.id,
+  );
+  assert(raceDelivery.status === "SENDING" && raceDelivery.attempts === 1, "race must increment delivery attempts once");
+  assert(raceAttempts.length === 1 && raceAttempts[0].outcome === "IN_FLIGHT", "race must create exactly one in-flight attempt");
+  assert(raceAudit.length === 1 && raceAudit[0].event_type === "CLAIMED", "race must create exactly one claim audit");
+  await repository.markUnknown(raceKey, raceWinners[0].leaseToken, "remote_binding_race_probe_complete");
+  assert(await repository.claimDelivery(raceKey) === null, "UNKNOWN race fixture must not be reclaimed");
+  checks.push("concurrent repository claims through Worker D1 binding produce one lease, attempt, and audit");
+
+  // 3. Lease expiry -> UNKNOWN -> no reclaim -> exact late success -> duplicate is a no-op.
   const unknownReservation = await repository.reserveSignal(
     syntheticSignal(`${runId}:lease-expiry`),
     ["PUBLIC_EN"],
