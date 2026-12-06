@@ -36,6 +36,10 @@ The existing two-worker `Promise.all` test shares one synchronous in-memory SQLi
 
 The Remote D1 smoke fixture previously validated sequential state transitions and late-success reconciliation. It did not issue concurrent remote requests. A separate remote concurrency experiment remains outstanding and must be designed to avoid introducing a Worker deployment or Telegram side effects.
 
+## CI iteration note
+
+The first CI run executed the new tests and caught a test-harness assertion issue: Node's SQLite rows use null-prototype objects. The retry-history assertion now normalizes selected fields before deep comparison. The corrected commit requires a fresh complete CI run; the first run is recorded as failed, not passed.
+
 ## Required validation before merge
 
 1. GitHub Actions full security/signal suite passes on this branch.
