@@ -59,7 +59,7 @@ This snapshot supplements the living control document `docs/operations/NEXORA_MA
 |---|---|---|---|
 | #5 | Attempt Ledger design closure | Open, Draft; docs-only | Reconcile design decisions with implementation and evidence; then review |
 | #6 | Attempt Ledger implementation, migration 0005, local/remote validation | Open, Draft | Review implementation against #5 and #8; close remaining remote transition probes |
-| #8 | Evidence immutability, migration 0006, retry/reconciliation audit | Open, Draft; D1 total_changes code fix passed CI #129; audit snapshot passed CI #132 | Remote D1 Worker-binding verification; transition probes; final review |
+| #8 | Evidence immutability, migration 0006, retry/reconciliation audit | Open, Draft; D1 total_changes code fix passed CI #129; latest report head passed CI #133 | Remote D1 Worker-binding verification; transition probes; final review |
 | #9 | Current NEXORA roadmap and workstream gates | Open, Draft; documentation only | Review task inventory and merge when approved |
 | #10 | Hybrid Admin authentication contract and implementation audit | Open, Draft; documentation only | Review accepted constraints and remaining security gaps |
 | #11 | Upstream Telegram template security/adoption audit | Open, Draft; read-only source audit, MIT license identified | Owner decision on no-as-is adoption recommendation; dependency audit remains open |
