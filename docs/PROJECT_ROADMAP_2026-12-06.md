@@ -2,7 +2,9 @@
 
 Snapshot date: 2026-12-06
 Working repository: `wareshgold/nexora-platform`
-Active integration branch: `develop`
+Repository default branch: `main`
+Documentation PR target: `develop`
+Attempt Ledger PR base: `feature/security-p0-20261203`
 Roadmap status: engineering and controlled infrastructure foundation; not production-release ready.
 
 This snapshot supplements the living control document `docs/operations/NEXORA_MASTER_PROJECT_CHECKLIST.md` and the original `docs/DEVELOPMENT_PLAN.md`. The master checklist remains the detailed task register; this roadmap is the current executive view across Telegram, delivery, security, administration, subscriptions, source admission, and release operations. It does not authorize deployment, customer activation, payment collection, signal publication, or trading execution.
@@ -65,6 +67,21 @@ This snapshot supplements the living control document `docs/operations/NEXORA_MA
 Do not merge these PRs merely because individual tests pass. Review dependency order, branch bases, migration compatibility, CI on final heads, and the complete diff first.
 
 ## 4. Priority workstreams
+
+### P0 — Resolve branch and integration alignment before merging
+
+Current GitHub state has different PR bases:
+- Attempt Ledger PRs #5, #6, and #8 target `feature/security-p0-20261203`.
+- Documentation PRs #9, #10, and #11 target `develop`.
+- Repository default branch is `main`.
+- The detailed master checklist and merged security/channel foundation are on the feature/security integration branch.
+
+Before merging any of these Draft PRs:
+1. Confirm the intended path from feature/security to develop and main.
+2. Confirm whether the documentation PRs should target develop or the feature/security integration branch.
+3. Confirm the dependency order for PR #5, #6, and #8 and whether their migrations should land together.
+4. Ensure the final review sees the merged code and documentation in one coherent integration branch.
+5. Do not merge a PR merely because its own branch is clean; branch ancestry and target alignment are part of acceptance.
 
 ### P0 — Verify four Telegram destinations before any staging integration
 
