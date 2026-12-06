@@ -63,3 +63,14 @@ Evidence JSON and Wrangler stdout/stderr logs are written under `artifacts/remot
 ## Interpretation
 
 A PASS establishes that the listed repository methods executed through a local Worker and a real remote D1 binding against this isolated staging database. It does not establish production readiness, deployed Worker behavior, Telegram API delivery, formal linearizability, or high-load stability.
+
+
+## Read-only remote-binding diagnosis
+
+If direct `wrangler d1 execute --remote` succeeds but the local Worker's authenticated `/health` route returns 503, use the separate one-shot probe:
+
+```powershell
+& "$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File ".\\scripts\\probe_attempt_ledger_remote_d1_binding_readonly.ps1" -NewDatabaseId "71767c9a-5433-4b17-8f6d-23fe7b585547"
+```
+
+This probe does not apply migrations or call repository methods. It performs only the Worker's `SELECT 1` health query, captures the bounded error diagnostic and logs, writes local SHA256 evidence, and copies the result to the clipboard. It is intended for the already-migrated isolated database and must not be pointed at production.
