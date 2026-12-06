@@ -5,7 +5,7 @@ Working repository: `wareshgold/nexora-platform`
 Active integration branch: `develop`
 Roadmap status: engineering and controlled infrastructure foundation; not production-release ready.
 
-This snapshot supplements the original `docs/DEVELOPMENT_PLAN.md`. It records the current state across the Telegram product, delivery infrastructure, security, administration, subscriptions, and release operations. It does not authorize deployment, customer activation, payment collection, signal publication, or trading execution.
+This snapshot supplements the living control document `docs/operations/NEXORA_MASTER_PROJECT_CHECKLIST.md` and the original `docs/DEVELOPMENT_PLAN.md`. The master checklist remains the detailed task register; this roadmap is the current executive view across Telegram, delivery, security, administration, subscriptions, source admission, and release operations. It does not authorize deployment, customer activation, payment collection, signal publication, or trading execution.
 
 ## 1. Product and safety baseline
 
@@ -16,7 +16,7 @@ This snapshot supplements the original `docs/DEVELOPMENT_PLAN.md`. It records th
 - Persian and English VIP channels are private.
 - Telegram assistant command foundation exists: `/start`, `/help`, `/services`, `/channels`, `/about`, `/contact`.
 - The existing `nexora-assistant` Worker is the protected deployed endpoint; it must not be overwritten during isolated development.
-- The owner reported that six introductory posts have been published across the public channels and the same logo is configured on the four channels.
+- Owner-reported, not independently verified: the same logo/profile image is set on all four channels; six introductory posts were published in matching order in both Persian and English public channels; English channel text was updated and pinned. Exact Telegram state, descriptions, links, RTL/LTR rendering, and four-destination permissions remain unverified.
 - VIP membership activation, payment collection, customer onboarding, and real signal publishing remain gated.
 
 ### Non-negotiable boundaries
@@ -49,7 +49,7 @@ This snapshot supplements the original `docs/DEVELOPMENT_PLAN.md`. It records th
 - Migrations 0001–0006 have been applied to that staging database only.
 - Remote evidence-integrity probes passed: accepted evidence persisted; accepted-evidence rewrite and incomplete acceptance were rejected.
 - Independent concurrent Remote D1 claim experiment passed for one synthetic delivery: one claim changed the row, the competing claim changed zero rows, and read-back showed exactly one IN_FLIGHT attempt and one CLAIMED audit row.
-- PR #8 head before the new evidence-documentation commit had successful GitHub Actions runs #121, #122, and #123; the evidence-documentation update requires fresh CI on the new head.
+- GitHub Actions runs #121–#123 passed on PR #8 head `1d38734...`; after recording remote race evidence, runs #124 and #125 also passed on updated PR #8 heads. Latest audited PR #8 head `e971c69...` has successful run #125.
 
 ## 3. Active pull requests — all Draft, none merged
 
@@ -63,21 +63,34 @@ Do not merge these PRs merely because individual tests pass. Review dependency o
 
 ## 4. Priority workstreams
 
+### P0 — Verify four Telegram destinations before any staging integration
+
+The current operations inventory still treats all four numeric chat IDs, channel types, bot membership, admin roles, and posting permissions as unverified. Merged read-only diagnostics are not proof until run against the exact configured destinations in an approved isolated environment.
+
+1. Verify `PUBLIC_FA`, `VIP_FA`, `PUBLIC_EN`, and `VIP_EN` independently using read-only Telegram inspection.
+2. Confirm exact username, numeric chat ID, public/private type, bot membership, administrator role, and required post/media permissions.
+3. Record verifier, timestamp, method, and redacted evidence in an access-restricted inventory; do not commit private invite links or secrets.
+4. Inspect both public channels for six-post sequence, language parity, pinned message, descriptions, formatting, and links.
+5. Keep customer channels out of synthetic tests; use isolated test destinations.
+
+Acceptance: four individually verified destinations and redacted timestamped evidence. No test post is required or authorized.
+
+### P0 — Source admission and event semantics remain blocked
+
+The existing read-only V3.1 source audit distinguishes `CANDIDATE`, `ORDER_ATTEMPT`, `ORDER_RESULT`, `TELEGRAM_SIGNAL`, `PENDING_ORDER_LIFECYCLE`, `TELEGRAM_DEAL_LIFECYCLE`, and `POSITION_LIFECYCLE`. The existing deal-notification outbox is not a new-signal producer. The inspected runner is Demo/research, not an approved live customer source. An existing formatter's static `TP (1R)` label conflicts with the inspected `TP_R=4.0` configuration and must not be reused.
+
+1. Owner must choose whether any first publication scope is clearly labelled Demo/research notices only, or whether trading-event publication waits for a separately approved live source.
+2. Approve exact source component and immutable source version.
+3. Prove a source-owned immutable event ID and uniqueness/retention; do not assume deal ticket, order ticket, timestamp, or current signal key is globally unique.
+4. Approve eligible event classes and whether signal emission occurs before or after verified pending-order registration.
+5. Resolve entry, fill, SL/TP, direction, symbol, risk, timestamp, partial-fill, cancellation, expiry, close, and outcome semantics from source evidence.
+6. Resolve order/deal/position lifecycle correlation, conflicting metadata behavior, and Demo/Research/Real provenance.
+7. Approve public/VIP routing and customer-facing lifecycle wording.
+8. Only then freeze a versioned machine schema and create synthetic fixtures from approved source semantics.
+
+Acceptance: owner-approved, source-referenced event mapping. No inferred trade semantics or AI-generated/AI-approved decisions.
+
 ### P0 — Close Attempt Ledger safely
-
-1. Preserve the remote claim-race evidence in the PR #8 audit report.
-2. Run isolated staging probes for:
-   - definite rate-limit rejection followed by a retry claim creating attempt #2;
-   - lease expiry from SENDING to UNKNOWN;
-   - proof UNKNOWN cannot be automatically reclaimed for another send;
-   - exact same-attempt/same-invocation late-success reconciliation;
-   - duplicate late-success reconciliation idempotency;
-   - concurrent reconciliation or competing state transitions where a deterministic safe fixture can be constructed.
-3. Verify attempt and audit counts, outcomes, and immutable history after each transition.
-4. Review PR #5 design closure against PR #6 and PR #8 implementation.
-5. Obtain fresh CI on the final PR #8 head and on any rebased/updated PR heads.
-6. Only then prepare an explicit merge sequence. Keep all PRs Draft until reviewed.
-
 ### P1 — Finish isolated Worker and upstream template decisions
 
 1. Record the exact upstream template repository URL, commit, and license.
@@ -91,26 +104,42 @@ Do not merge these PRs merely because individual tests pass. Review dependency o
 
 ### P1 — Administrator identity and access control
 
-The hybrid admin-auth model has been selected conceptually; implementation and full validation remain open.
+The accepted model is **Cloudflare Access + internal NEXORA authentication**. Cloudflare Access authenticates the upstream human identity; NEXORA must separately map it to an active principal and active admin role, issue an internal session, and enforce route permissions.
 
-1. Finalize administrator identity and bootstrap procedure.
-2. Implement least-privilege roles and permissions.
-3. Define session creation, expiry, rotation, revocation, and CSRF/request-origin protections as applicable.
-4. Add rate limits and fail-closed behavior to privileged routes.
-5. Add append-only administrative audit events.
-6. Test unauthorized, expired, replayed, and privilege-escalation paths.
-7. Keep admin endpoints inaccessible until the full gate passes.
+Agreed constraints now recorded in PR #10:
+- Verify Access JWT signature through JWKS and validate issuer, audience, and time claims.
+- Require verified identity to map to an active NEXORA principal with an active admin role; Access alone is not authorization.
+- Issue random opaque internal sessions; store only session/CSRF hashes.
+- Use Secure, HttpOnly, SameSite=Strict cookies; logout revokes the server-side session.
+- Privileged requests require matching Access identity, active session, role/route authorization, exact Origin, and CSRF.
+- Roles: `owner`, `operations_admin`, `support_agent`, `billing_admin`.
+- Rate limit: 5 authentication attempts per 15 minutes per IP.
+- Audit excludes raw IP, email, JWT, session token, and CSRF token.
+- No public signup, shared password, browser-side role promotion, or `/promote`; first owner requires controlled provisioning.
+
+Remaining: final route permission matrix, Access issuer/audience/hostname configuration per environment, first-owner provisioning/recovery, session TTL/rotation/concurrent-session policy, audit retention, rate-limit failure behavior, and exact integration tests. No admin route is enabled until implementation and review pass.
 
 ### P1 — User, VIP entitlement, and subscription model
 
-1. Define minimal user identity fields and data-retention limits.
-2. Define subscription states, plan identifiers, start/end times, grace/expiry, renewal, suspension, and cancellation.
-3. Define the authoritative entitlement check for each VIP destination.
-4. Design safe Telegram private-channel membership verification and invite lifecycle.
-5. Define payment-provider integration only after provider, legal, and operational requirements are reviewed.
-6. Add audit events for subscription and entitlement changes.
-7. Test duplicate updates, retries, expired subscriptions, refunds/cancellations, and manual support overrides.
-8. Do not invite customers or activate paid membership until these controls are complete.
+Commercial policy is still open. Before implementing billing or automated access, obtain owner decisions on:
+- final VIP product names and included service;
+- price and currency;
+- subscription duration and start-time rule;
+- payment provider and trusted payment confirmation;
+- manual vs automatic renewal;
+- cancellation effective time;
+- refund and chargeback policy;
+- grace period, failed-renewal, trial, suspension, and reinstatement rules;
+- whether Persian and English VIP channels are one entitlement or separate entitlements;
+- support and dispute process.
+
+After decisions:
+1. Define minimal principal and entitlement data model, audit events, retention, and deletion rules.
+2. Verify payment callbacks cryptographically and idempotently; never treat screenshots or a Telegram username as payment proof.
+3. Implement least-privilege invite issuance/join approval and revocation.
+4. Test expiry, refund, chargeback, duplicate/delayed/replayed callbacks, and concurrent grant/revoke.
+5. Do not collect broker credentials, payment-card data, or unnecessary personal data.
+
 
 ### P1 — Telegram delivery and operational reliability
 
@@ -128,6 +157,18 @@ The hybrid admin-auth model has been selected conceptually; implementation and f
 3. Avoid performance guarantees and unsupported claims.
 4. Prepare customer onboarding and VIP instructions, but do not publish invitations or payment instructions until entitlement and support flows are ready.
 5. Keep signal examples clearly labelled as illustrative/research until a separately approved publishing workflow exists.
+
+### P1 — Isolated end-to-end staging (blocked by upstream gates)
+
+Do not start this workstream until source policy, destination inventory, security, and transport gates have passed.
+
+1. Create a separate staging Worker with separate credentials and bindings.
+2. Use isolated Telegram test destinations only.
+3. Test valid/malformed/missing-identity/unsupported/stale/wrong-environment/duplicate events and unauthorized senders.
+4. Test all four routes, independent partial outcomes, and Persian/English structured-value parity.
+5. Fault-test timeout, reset, malformed response, process termination, lease expiry, late response, and duplicate provider response.
+6. Verify kill switch, rollback, and secret-safe observability.
+7. Produce an evidence report tied to exact commit SHA and configuration version.
 
 ### P2 — Controlled release
 
