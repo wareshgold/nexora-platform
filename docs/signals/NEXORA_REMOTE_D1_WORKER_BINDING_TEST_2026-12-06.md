@@ -74,3 +74,5 @@ If direct `wrangler d1 execute --remote` succeeds but the local Worker's authent
 ```
 
 This probe does not apply migrations or call repository methods. It performs only the Worker's `SELECT 1` health query, captures the bounded error diagnostic and logs, writes local SHA256 evidence, and copies the result to the clipboard. It is intended for the already-migrated isolated database and must not be pointed at production.
+
+The probe uses the repository's existing `wrangler.d1-attempt-ledger-ci.toml` as its configuration template. It does not use or contact the old staging database.
