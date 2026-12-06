@@ -30,6 +30,7 @@ function makeDb() {
           return { meta: { changes: Number(result.changes) } };
         },
         first() { return sqlite.prepare(sql).get(...values) ?? null; },
+        all() { return { results: sqlite.prepare(sql).all(...values) }; },
       };
       return statement;
     },
