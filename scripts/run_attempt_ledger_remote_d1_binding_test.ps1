@@ -99,9 +99,8 @@ ATTEMPT_LEDGER_TEST_TOKEN = "$Token"
     Write-Host ([Environment]::NewLine + "=== APPLY MIGRATIONS 0001-0006 TO THE NEW DATABASE ===") -ForegroundColor Cyan
     $ApplyApproval = Read-Host "Type APPLY to apply repository migrations to $DatabaseName"
     if ($ApplyApproval -cne "APPLY") { throw "STOP: migration application was not approved." }
-    $MigrationOutput = & $Npx --yes wrangler@4.171.0 d1 migrations apply $DatabaseName --remote --config $LocalConfig 2>&1
+    & $Npx --yes wrangler@4.171.0 d1 migrations apply $DatabaseName --remote --config $LocalConfig
     $MigrationCode = $LASTEXITCODE
-    $MigrationOutput | ForEach-Object { Write-Host "$_" }
     if ($MigrationCode -ne 0) { throw "STOP: migrations did not apply successfully. No Worker test was run." }
 
     $MigrationList = & $Npx --yes wrangler@4.171.0 d1 migrations list $DatabaseName --remote --config $LocalConfig 2>&1
