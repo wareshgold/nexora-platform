@@ -127,7 +127,7 @@ test("retry creates a second immutable attempt and preserves each attempt's outc
     const attempts = await db.prepare(
       "SELECT attempt_number,outcome FROM signal_publication_attempts WHERE idempotency_key=? ORDER BY attempt_number",
     ).bind(key).all();
-    assert.deepEqual(attempts.results, [
+    assert.deepEqual(attempts.results.map((row) => ({ attempt_number: row.attempt_number, outcome: row.outcome })), [
       { attempt_number: 1, outcome: "DEFINITELY_REJECTED" },
       { attempt_number: 2, outcome: "ACCEPTED" },
     ]);
