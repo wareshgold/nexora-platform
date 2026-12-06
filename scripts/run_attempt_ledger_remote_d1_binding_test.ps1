@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 
-$DatabaseName = "nexora-attempt-ledger-worker-binding-20261206"
+$DatabaseName = "nexora-ledger-wb-20261206"
 $SourceDatabaseName = "nexora-attempt-ledger-staging-20261205"
 $SourceDatabaseId = "4610ae8b-7ff9-41b4-94f1-0df339cf6a4f"
 $SourceConfig = Join-Path $Root "wrangler.d1-attempt-ledger-remote-test.toml"
