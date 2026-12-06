@@ -27,13 +27,15 @@ Cloudflare supports this mode by setting `remote = true` on the D1 binding: Work
 1. Claim a synthetic delivery.
 2. Record a definite Telegram rate-limit rejection.
 3. Retry after the configured delay and create attempt 2 without rewriting attempt 1.
-4. Accept synthetic normalized response evidence through `markSent`.
-5. Claim a second synthetic delivery and advance the injected repository clock beyond its lease.
-6. Invoke `expireSendingLeasesToUnknown` through the real repository and verify the delivery and exact attempt become UNKNOWN.
-7. Verify UNKNOWN cannot be claimed again.
-8. Verify a wrong invocation cannot reconcile the delivery.
-9. Reconcile late success for the exact attempt and invocation.
-10. Repeat reconciliation and verify it returns false and writes no duplicate acceptance audit.
+4. Verify migration 0006 rejects post-acceptance response-evidence rewriting and preserves the original evidence.
+5. Run two concurrent `claimDelivery` calls through the Worker binding and verify exactly one lease, attempt, and CLAIMED audit.
+6. Transition the concurrency fixture to UNKNOWN so it cannot be reclaimed.
+7. Claim a second synthetic delivery and advance the injected repository clock beyond its lease.
+8. Invoke `expireSendingLeasesToUnknown` through the real repository and verify the delivery and exact attempt become UNKNOWN.
+9. Verify UNKNOWN cannot be claimed again.
+10. Verify a wrong invocation cannot reconcile the delivery.
+11. Reconcile late success for the exact attempt and invocation.
+12. Repeat reconciliation and verify it returns false and writes no duplicate acceptance audit.
 
 The Telegram identifiers and response hashes in this test are synthetic fixtures, not real Telegram evidence.
 
