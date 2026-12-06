@@ -46,7 +46,7 @@ This snapshot supplements the living control document `docs/operations/NEXORA_MA
 ### Security and delivery engineering
 
 - Isolated P0 security work includes migrations 0001–0003 and read-only diagnostics.
-- Attempt Ledger design, implementation, and evidence audit are under review in PRs #5, #6, and #8; they are not merged. Prior PR #8 head `e971c69...` passed CI run #125. A later review found that Cloudflare D1 meta.changes includes trigger writes; PR #8 now uses UPDATE RETURNING for trigger-backed repository transitions. CI on the latest fix/documentation head is pending.
+- Attempt Ledger design, implementation, and evidence audit are under review in PRs #5, #6, and #8; they are not merged. PR #8's D1 total_changes correction uses UPDATE RETURNING for trigger-backed repository transitions. The code-fix commit `4ea9072...` passed CI runs #128–#129; audit/documentation heads `89b8825...` passed run #131. The newest audit-only head `51ea0ed...` has run #132 in progress.
 - Disposable Remote D1 staging database exists: `nexora-attempt-ledger-staging-20261205`, UUID `4610ae8b-7ff9-41b4-94f1-0df339cf6a4f`, region WEUR.
 - Migrations 0001–0006 have been applied to that staging database only.
 - Remote evidence-integrity probes passed: accepted evidence persisted; accepted-evidence rewrite and incomplete acceptance were rejected.
@@ -59,7 +59,7 @@ This snapshot supplements the living control document `docs/operations/NEXORA_MA
 |---|---|---|---|
 | #5 | Attempt Ledger design closure | Open, Draft; docs-only | Reconcile design decisions with implementation and evidence; then review |
 | #6 | Attempt Ledger implementation, migration 0005, local/remote validation | Open, Draft | Review implementation against #5 and #8; close remaining remote transition probes |
-| #8 | Evidence immutability, migration 0006, retry/reconciliation audit | Open, Draft; D1 total_changes issue fixed in code; fresh CI pending | Remote D1 Worker-binding verification; transition probes; final review |
+| #8 | Evidence immutability, migration 0006, retry/reconciliation audit | Open, Draft; D1 total_changes code fix passed CI #129; run #132 validating latest audit-only head | Remote D1 Worker-binding verification; transition probes; final review |
 | #9 | Current NEXORA roadmap and workstream gates | Open, Draft; documentation only | Review task inventory and merge when approved |
 | #10 | Hybrid Admin authentication contract and implementation audit | Open, Draft; documentation only | Review accepted constraints and remaining security gaps |
 | #11 | Upstream Telegram template security/adoption audit | Open, Draft; read-only source audit, MIT license identified | Owner decision on no-as-is adoption recommendation; dependency audit remains open |
