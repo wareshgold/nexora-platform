@@ -32,8 +32,10 @@ Synthetic tests cover accepted-evidence rewrite rejection, incomplete acceptance
 
 ## CI and local validation
 
-- PR #8 head: `1d38734de68337b8e1db931d2214d0ac2e94c185302050814cf507ebb035b455`.
-- GitHub Actions run #123 (pull_request), #122 (pull_request), and #121 (push) completed successfully on that exact head; run #123 is the latest PR validation.
+- Original PR #8 head: `1d38734de68337b8e1db931d2214d0ac2e94c185302050814cf507ebb035b455`.
+- GitHub Actions runs #121–#123 passed on that original head.
+- The D1 total_changes code correction passed runs #128 (push) and #129 (pull_request) on commit `4ea90726d81c48ac1f304f3c0044c032097941e0135bc15909d7599719d2ac8d`.
+- Latest PR #8 head `9ae0d936ecec5f8ec341dfc2f72da25050452c24f2376dd53615a80cbc5f8596` passed GitHub Actions run #130 (pull_request).
 - Wrangler 4.171.0 local D1 migration/smoke validation includes migration 0006 and passed.
 - The initial test-harness assertion failure caused by Node SQLite null-prototype rows was corrected; the failed run remains historical and is not represented as a passing run.
 
