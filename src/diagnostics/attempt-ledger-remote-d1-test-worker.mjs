@@ -47,6 +47,19 @@ async function runRepositoryChecks(db) {
   });
   const checks = [];
 
+  // The expiry repository method is intentionally global. Refuse to run if any
+  // pre-existing SENDING row could expire during this synthetic test window.
+  const expiryGuard = new Date(clock + 2_000).toISOString();
+  const preExistingExpiringLeases = await all(
+    db,
+    "SELECT id FROM signal_publication_deliveries WHERE status='SENDING' AND lease_expires_at <= ?",
+    expiryGuard,
+  );
+  assert(
+    preExistingExpiringLeases.length === 0,
+    "pre-existing SENDING lease expires within the test window; refusing to run the global expiry sweep",
+  );
+
   // 1. Definite rejection -> retry -> second attempt -> accepted synthetic evidence.
   const retryReservation = await repository.reserveSignal(
     syntheticSignal(`${runId}:retry`),
