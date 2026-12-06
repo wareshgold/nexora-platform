@@ -279,11 +279,26 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === `${PATH}/health`) {
+      const startedAt = Date.now();
       try {
         const probe = await env.DB.prepare("SELECT 1 AS binding_ok").first();
-        return response({ ready: probe?.binding_ok === 1, binding: "DB", workerExecution: "local", databaseBinding: "remote" });
-      } catch {
-        return response({ error: "remote_d1_binding_probe_failed" }, 503);
+        return response({
+          ready: probe?.binding_ok === 1,
+          binding: "DB",
+          workerExecution: "local",
+          databaseBinding: "remote",
+          probeDurationMs: Date.now() - startedAt,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return response({
+          error: "remote_d1_binding_probe_failed",
+          diagnostic: {
+            errorName: error instanceof Error ? error.name : "UnknownError",
+            errorMessage: message.slice(0, 400),
+            probeDurationMs: Date.now() - startedAt,
+          },
+        }, 503);
       }
     }
 

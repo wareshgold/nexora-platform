@@ -43,12 +43,39 @@ test("remote D1 test worker rejects requests without the exact local test token"
 test("health endpoint proves the configured D1 binding is callable without writing", async () => {
   const result = await worker.fetch(request("/__test/attempt-ledger/health"), env);
   assert.equal(result.status, 200);
-  assert.deepEqual(await result.json(), {
-    ready: true,
-    binding: "DB",
-    workerExecution: "local",
-    databaseBinding: "remote",
-  });
+  const body = await result.json();
+  assert.equal(body.ready, true);
+  assert.equal(body.binding, "DB");
+  assert.equal(body.workerExecution, "local");
+  assert.equal(body.databaseBinding, "remote");
+  assert.equal(typeof body.probeDurationMs, "number");
+});
+
+test("health endpoint returns bounded diagnostics when the D1 probe throws", async () => {
+  const result = await worker.fetch(
+    request("/__test/attempt-ledger/health"),
+    {
+      ...env,
+      DB: {
+        prepare() {
+          return {
+            async first() {
+              const error = new Error("remote proxy timed out");
+              error.name = "TimeoutError";
+              throw error;
+            },
+          };
+        },
+        batch() { throw new Error("health route must not write"); },
+      },
+    },
+  );
+  assert.equal(result.status, 503);
+  const body = await result.json();
+  assert.equal(body.error, "remote_d1_binding_probe_failed");
+  assert.equal(body.diagnostic.errorName, "TimeoutError");
+  assert.equal(body.diagnostic.errorMessage, "remote proxy timed out");
+  assert.equal(typeof body.diagnostic.probeDurationMs, "number");
 });
 
 test("test worker does not expose an alternate path", async () => {
