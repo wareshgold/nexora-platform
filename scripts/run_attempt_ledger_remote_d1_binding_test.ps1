@@ -1,3 +1,9 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[0-9a-fA-F-]{36}$')]
+    [string]$NewDatabaseId
+)
+
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -48,24 +54,9 @@ try {
         New-Item -ItemType Directory -Path $EvidenceDir -Force | Out-Null
     }
 
-    Write-Host "This test needs a FRESH D1 database because the repository lease-expiry method sweeps all expired SENDING rows." -ForegroundColor Yellow
+    Write-Host "Fresh target database: $DatabaseName" -ForegroundColor Yellow
     Write-Host "The previous staging database and its existing SENDING fixture will not be used or changed."
-    Write-Host "A new isolated database will be created: $DatabaseName"
-    $CreateApproval = Read-Host "Type CREATE to create this new staging D1 database"
-    if ($CreateApproval -cne "CREATE") { throw "STOP: database creation was not approved." }
-
-    Write-Host ([Environment]::NewLine + "=== CREATE FRESH STAGING D1 ===") -ForegroundColor Cyan
-    $CreateOutput = & $Npx --yes wrangler@4.171.0 d1 create $DatabaseName --config $SourceConfig 2>&1
-    $CreateCode = $LASTEXITCODE
-    $CreateText = $CreateOutput -join [Environment]::NewLine
-    $CreateOutput | ForEach-Object { Write-Host "$_" }
-    if ($CreateCode -ne 0) { throw "STOP: D1 create failed. No migrations or Worker tests were run." }
-    $NewIdMatch = [regex]::Match($CreateText, '(?i)database_id\s*=\s*"(?<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"')
-    if (!$NewIdMatch.Success) {
-        throw "STOP: D1 was created but its UUID could not be parsed. Preserve the create output and do not create another database."
-    }
-    $NewDatabaseId = $NewIdMatch.Groups["id"].Value
-    Write-Host "NEW_DATABASE_ID=$NewDatabaseId" -ForegroundColor Green
+    Write-Host "Expected new database UUID: $NewDatabaseId"
 
     $MainPattern = '(?m)^main\s*=\s*"[^"]+"\s*$'
     if ([regex]::Matches($ConfigText, $MainPattern).Count -ne 1) {
