@@ -5,6 +5,8 @@ on:
     branches:
       - develop
       - feature/security-p0-20261203
+      - "test/remote-d1-worker-binding-*"
+      - "diagnostic/remote-d1-binding-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -27,6 +29,7 @@ on:
       - "ci/verify-full-suite-*"
       - "audit/attempt-ledger-*"
       - "test/remote-d1-worker-binding-*"
+      - "diagnostic/remote-d1-binding-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
