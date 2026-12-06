@@ -126,3 +126,39 @@ Exact table names, columns, foreign keys, retention windows, indexes, and migrat
 - No secret creation, reading, rotation, or disclosure.
 - No public admin signup or first-owner creation.
 - Admin routes remain disabled/inaccessible until implementation, tests, and explicit owner approval are complete.
+
+## 12. Read-only implementation audit — 2026-12-06
+
+The existing `feature/security-p0-20261203` branch already contains an isolated implementation slice. This is code/test review only; it is not evidence of a deployed Access application or a production Admin system.
+
+### Present in isolated source
+
+- `src/security/cloudflare-access.mjs` verifies RS256 signatures using the `kid`-selected Cloudflare Access JWKS key and validates exact issuer, configured audience, `exp`, and optional `nbf` with a bounded 30-second clock allowance.
+- `src/security/admin-auth-handler.mjs` implements `POST /admin/auth/login`, `GET /admin/auth/me`, and `POST /admin/auth/logout`.
+- `D1SecurityRepository.findActiveAdminByEmail()` requires an active `admin_access_identities` mapping, active principal, and at least one active human-admin role.
+- Session and CSRF tokens are independently generated from 32 random bytes; only SHA-256 hashes are stored.
+- The session cookie is `__Host-nexora-session`, Secure, HttpOnly, SameSite=Strict, Path=/; the separate CSRF cookie is Secure, SameSite=Strict, Path=/ and intentionally readable by same-origin application code.
+- Login requires exact Origin, verified Access identity, active principal/role, configured session TTL, and a D1-backed per-IP rate limit of five attempts per 15 minutes. Missing client IP and rate-limit storage errors fail closed.
+- Login/logout/denial and generic Admin authorization denials write minimal audit events. Raw IP, email, JWT, cookie, session token, CSRF token, and request body are excluded.
+- `src/security/admin-authorization-middleware.mjs` enforces exact registered method/path, Access identity, matching active session, current role allowlist, and CSRF/Origin for unsafe methods.
+- The Worker factory exposes the three authentication routes. Its Admin API route registry is empty by default; no Admin business route is currently registered.
+
+### Gaps still open — do not mark Admin security complete
+
+1. **Access perimeter configuration:** no isolated Cloudflare Access application/policy has been evidenced as configured; issuer, audience, hostname, allowed identity provider, and MFA policy must be verified in the isolated environment.
+2. **JWKS hardening:** the current verifier fetches the JWKS endpoint on each verification. Add bounded caching and key-rotation/unknown-`kid` tests before a production-facing deployment.
+3. **Session lifecycle:** configured TTL is bounded to 300–28,800 seconds, but the approved production TTL, idle timeout, rotation, concurrent-session policy, and recovery procedure are not frozen. Session revocation on role change/suspension and step-up authentication for sensitive actions remain open.
+4. **Authorization model:** middleware enforces a configured exact-route role allowlist. The permission identifier is currently trace metadata, not a database-backed permission grant. Resource-level ownership/scope checks must be implemented for sensitive business routes.
+5. **Provisioning:** first-owner and Access-identity provisioning/recovery remain controlled out-of-band operations; no public bootstrap route is permitted.
+6. **Rate limiting:** current implementation is per-IP. Per-account or identity-level controls, retention/cleanup of rate-limit rows, and production policy integration remain open.
+7. **D1 integration:** current Admin tests use synthetic repositories/SQLite-backed tests. The Remote D1 staging validation performed for the Attempt Ledger does not validate Admin identity/session/rate-limit behavior on Cloudflare D1.
+8. **Operational controls:** define emergency revocation, audit review, alerting, and failure recovery before any Admin business route is registered.
+
+### Required next validation
+
+- Add JWKS caching and key-rotation tests.
+- Test the Access identity mapping, principal/role revocation, session revocation, rate limiting, and audit-failure behavior against disposable Remote D1.
+- Add negative tests for every future exact-route role/resource policy.
+- Verify Cloudflare Access policy and isolated Worker bindings without touching the deployed `nexora-assistant`.
+- Keep the Admin API route registry empty until the permission matrix and resource-scope model are approved.
+
