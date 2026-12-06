@@ -44,7 +44,7 @@ This snapshot supplements the living control document `docs/operations/NEXORA_MA
 ### Security and delivery engineering
 
 - Isolated P0 security work includes migrations 0001–0003 and read-only diagnostics.
-- Attempt Ledger design, implementation, and evidence audit are under review in PRs #5, #6, and #8; they are not merged.
+- Attempt Ledger design, implementation, and evidence audit are under review in PRs #5, #6, and #8; they are not merged. Latest PR #8 head `e971c69...` passed CI run #125.
 - Disposable Remote D1 staging database exists: `nexora-attempt-ledger-staging-20261205`, UUID `4610ae8b-7ff9-41b4-94f1-0df339cf6a4f`, region WEUR.
 - Migrations 0001–0006 have been applied to that staging database only.
 - Remote evidence-integrity probes passed: accepted evidence persisted; accepted-evidence rewrite and incomplete acceptance were rejected.
@@ -58,6 +58,8 @@ This snapshot supplements the living control document `docs/operations/NEXORA_MA
 | #5 | Attempt Ledger design closure | Open, Draft; docs-only | Reconcile design decisions with implementation and evidence; then review |
 | #6 | Attempt Ledger implementation, migration 0005, local/remote validation | Open, Draft | Review implementation against #5 and #8; close remaining remote transition probes |
 | #8 | Evidence immutability, migration 0006, retry/reconciliation audit | Open, Draft; latest head CI run #125 passed | Additional remote transition probes; final review |
+| #9 | Current NEXORA roadmap and workstream gates | Open, Draft; documentation only | Review task inventory and merge when approved |
+| #10 | Hybrid Admin authentication contract and implementation audit | Open, Draft; documentation only | Review accepted constraints and remaining security gaps |
 
 Do not merge these PRs merely because individual tests pass. Review dependency order, branch bases, migration compatibility, CI on final heads, and the complete diff first.
 
@@ -93,8 +95,10 @@ Acceptance: owner-approved, source-referenced event mapping. No inferred trade s
 ### P0 — Close Attempt Ledger safely
 ### P1 — Finish isolated Worker and upstream template decisions
 
-1. Record the exact upstream template repository URL, commit, and license.
-2. Audit routes, Telegram handlers, authentication, authorization, schema, UI/build setup, dependencies, and install scripts.
+The exact upstream baseline is already recorded in `docs/API_ROUTE_SECURITY_INVENTORY.md`: `fellarrusto/cloudflare-telegram-bot` at commit `43f8936393ec4bbc06a9e7fb3e267eed766a3541`. A source-derived route inventory exists; full adoption audit and decision remain open.
+
+1. Verify the upstream repository license and exact pinned source revision.
+2. Complete audit of routes, Telegram handlers, authentication, authorization, database schema, UI/build setup, dependencies, and install scripts.
 3. Identify phone-number collection and remove it unless separately approved.
 4. Identify and redesign unsafe privilege-escalation paths.
 5. Verify webhook secret validation and request handling.
