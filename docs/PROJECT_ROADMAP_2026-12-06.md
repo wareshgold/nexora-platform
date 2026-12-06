@@ -57,7 +57,7 @@ This snapshot supplements the living control document `docs/operations/NEXORA_MA
 |---|---|---|---|
 | #5 | Attempt Ledger design closure | Open, Draft; docs-only | Reconcile design decisions with implementation and evidence; then review |
 | #6 | Attempt Ledger implementation, migration 0005, local/remote validation | Open, Draft | Review implementation against #5 and #8; close remaining remote transition probes |
-| #8 | Evidence immutability, migration 0006, retry/reconciliation audit | Open, Draft | Fresh CI after audit evidence update; additional remote transition probes; final review |
+| #8 | Evidence immutability, migration 0006, retry/reconciliation audit | Open, Draft; latest head CI run #125 passed | Additional remote transition probes; final review |
 
 Do not merge these PRs merely because individual tests pass. Review dependency order, branch bases, migration compatibility, CI on final heads, and the complete diff first.
 
@@ -145,10 +145,14 @@ After decisions:
 
 1. Keep the four-destination diagnostics read-only until send authorization is separately approved.
 2. Complete Attempt Ledger validation and review the send-response evidence contract.
-3. Define per-destination idempotency, lease ownership, retry classification, UNKNOWN handling, and reconciliation behavior.
-4. Add operational health/heartbeat and structured, secret-safe logs.
-5. Define alerting for webhook failures, stuck deliveries, expired leases, and D1 errors.
-6. Document operator recovery procedures without allowing an ambiguous send to be resent automatically.
+3. Verify the pure response classifier against the official Bot API contract: complete `ok=true`, positive `message_id`, exact configured `chat.id`, expected `chat.type`, positive `date`, and exact attempt-context binding; reject `message_id=0` for ordinary immediate sends.
+4. Preserve chat-scoped Telegram message identity `(chat_id, message_id)` and keep definite rejection, retryability, ambiguity, and quarantine separate.
+5. Define bounded redacted response-evidence retention; a digest alone is not independently inspectable evidence.
+6. Test partial destination success and provider acceptance followed by local persistence failure; document at-least-once duplicate risk.
+7. Complete webhook update deduplication and route integration; add scheduled-delivery/Cron orchestration and verify lease-expiry processing is reliably invoked.
+8. Add operational health/heartbeat and structured, secret-safe logs.
+9. Define alerting for webhook failures, stuck deliveries, expired leases, and D1 errors.
+10. Document operator recovery procedures without allowing an ambiguous send to be resent automatically.
 
 ### P2 — Public channel and service readiness
 
@@ -192,13 +196,17 @@ The XAUUSD Strategy A research/Factory work remains a separate project and must 
 
 ## 6. Immediate execution order
 
-1. Finish and revalidate the PR #8 audit evidence update.
-2. Complete remaining isolated Remote D1 transition probes.
-3. Review and reconcile PR #5, #6, and #8; do not merge yet.
-4. Begin the upstream template audit in a separate branch.
-5. In parallel, prepare the administrator/subscription data-model design (documentation only, no production schema changes).
-6. Continue isolated Worker and operational observability planning.
-7. Return to public-channel polish and onboarding after access, entitlement, and delivery gates are clear.
+1. Finish PR #8 staging evidence: retry after definite rejection, lease expiry to UNKNOWN, no reclaim from UNKNOWN, exact late-success reconciliation, and duplicate reconciliation.
+2. Review PR #5 design closure against PR #6 implementation and PR #8 guards; keep all three Draft until the complete dependency and migration review passes.
+3. Independently verify all four Telegram destinations and bot permissions using read-only inspection; record evidence privately.
+4. Obtain owner source-policy decision and finish source-owned event identity/lifecycle mapping before any signal-publication staging.
+5. Complete upstream template audit once the exact upstream URL/commit/license or local source snapshot is available for review.
+6. Implement and test the agreed Cloudflare Access + internal NEXORA admin-auth contract in isolated code only.
+7. Finalize VIP commercial policy before implementing billing or automated entitlement.
+8. Prepare isolated Worker, webhook idempotency, scheduled delivery, monitoring, and rollback only after the above gates.
+9. Continue bilingual public-channel polish; do not send invitations, payment instructions, or signal messages without separate approval.
+10. Keep XAUUSD Strategy A research and MT5 runner work separate from NEXORA release operations.
+
 
 ## 7. Explicitly not authorized by this roadmap
 
