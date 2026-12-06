@@ -13,15 +13,16 @@ Cloudflare supports this mode by setting `remote = true` on the D1 binding: Work
 ## Safety boundary
 
 - The existing `nexora-attempt-ledger-staging-20261205` database contains a previously claimed synthetic fixture. The repository lease-expiry method is global, so this test must not use that database.
-- The runner creates a fresh isolated database named `nexora-attempt-ledger-worker-binding-20261206` only after the operator types `CREATE`.
+- Create a fresh isolated database named `nexora-attempt-ledger-worker-binding-20261206` separately. The runner does not create or delete Cloudflare resources.
+- The runner requires the new database UUID as an explicit parameter and checks both the exact database name and UUID before applying migrations.
 - It applies repository migrations 0001–0006 only after the operator types `APPLY`.
-- The runner checks the new database name and UUID before starting and creates a temporary local Wrangler config with `remote = true`, a random one-run bearer token, and the test-only Worker entrypoint.
+- The runner creates a temporary local Wrangler config with `remote = true`, a random one-run bearer token, and the test-only Worker entrypoint.
 - The Worker refuses to operate unless `ATTEMPT_LEDGER_TEST_MODE=enabled` and the exact bearer token are present.
 - Wrangler binds the local Worker to `127.0.0.1`; this script does not deploy a Worker.
 - The Worker calls repository methods only. It never calls Telegram or publishes a message.
-- Synthetic rows are append-only evidence and are intentionally retained in staging. No cleanup or delete is attempted.
-- The lease-expiry method sweeps all expired SENDING rows. Before any writes, the Worker refuses to run if a pre-existing SENDING lease is due to expire within the test window. This prevents the test sweep from changing an unrelated fixture.
-- Do not point this harness at production or another D1 database.
+- Synthetic rows are append-only evidence and are intentionally retained in the new staging database. No cleanup or delete is attempted.
+- The lease-expiry method sweeps all expired SENDING rows. Before any writes, the Worker refuses to run if a pre-existing SENDING lease is due to expire within the test window.
+- Do not point this harness at production or the previous staging database.
 
 ## Covered repository behavior
 
@@ -42,14 +43,20 @@ The Telegram identifiers and response hashes in this test are synthetic fixtures
 
 ## Run on Windows PowerShell 5.1
 
-From the repository root, after checking out this branch, execute:
+First create the new D1 database. When Wrangler asks whether to add the binding to a Wrangler config, answer **No**; the runner creates a separate temporary config and must not edit the existing config.
 
 ```powershell
-$ExpectedDatabaseId = "REPLACE_WITH_THE_STAGING_DATABASE_UUID"
-.\scripts\run_attempt_ledger_remote_d1_binding_test.ps1 -ExpectedDatabaseId $ExpectedDatabaseId
+& C:\NodeJS\npx.cmd --yes wrangler@4.171.0 d1 create nexora-attempt-ledger-worker-binding-20261206
 ```
 
-The expected UUID must match the value in the existing local-only file `wrangler.d1-attempt-ledger-remote-test.toml`. The script rejects a different database name or UUID, verifies `wrangler d1 info`, starts a local Worker with a remote D1 binding, calls the authenticated health endpoint, runs the repository checks, stops the local Worker, and removes its temporary config.
+Copy the `database_id` returned by Wrangler, then from the repository root run:
+
+```powershell
+$NewDatabaseId = "PASTE_THE_NEW_DATABASE_UUID"
+.\scripts\run_attempt_ledger_remote_d1_binding_test.ps1 -NewDatabaseId $NewDatabaseId
+```
+
+The runner verifies the new database UUID with `wrangler d1 info`, asks for `APPLY` before applying migrations 0001–0006, starts a local Worker with a remote D1 binding, calls the authenticated health endpoint, runs the repository checks, stops the local Worker, and removes its temporary config. It does not migrate or run repository methods against the previous staging database.
 
 Evidence JSON and Wrangler stdout/stderr logs are written under `artifacts/remote-d1-worker-binding/`. The concise result and SHA256 are copied to the clipboard.
 
