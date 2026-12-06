@@ -160,10 +160,13 @@ export class D1SignalOutboxRepository {
          AND (
            status='RESERVED'
            OR (status='FAILED_RETRYABLE' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-         )`,
-    ).bind(token, expires, attemptId, now, invocationId, now, idempotencyKey, this.maxAttempts, now).run();
+         )
+       RETURNING id`,
+    ).bind(token, expires, attemptId, now, invocationId, now, idempotencyKey, this.maxAttempts, now).first();
 
-    return result.meta?.changes === 1
+    // D1 meta.changes uses sqlite3_total_changes(), which includes trigger writes.
+    // RETURNING distinguishes a matched delivery row from a zero-row claim.
+    return result
       ? Object.freeze({ leaseToken: token, leaseExpiresAt: expires, attemptId, invocationId })
       : null;
   }
@@ -183,9 +186,10 @@ export class D1SignalOutboxRepository {
        SET status='SENT', lease_token=NULL, lease_expires_at=NULL,
            telegram_message_id=?, telegram_chat_id=?, response_http_status=?, response_sha256=?,
            sent_at=?, updated_at=?, last_error_code=NULL
-       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?`,
-    ).bind(messageId, chatId, responseHttpStatus, responseSha256, now, now, idempotencyKey, leaseToken).run();
-    if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
+       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?
+       RETURNING id`,
+    ).bind(messageId, chatId, responseHttpStatus, responseSha256, now, now, idempotencyKey, leaseToken).first();
+    if (!result) throw new Error("signal_delivery_lease_lost");
   }
 
   /**
@@ -220,12 +224,13 @@ export class D1SignalOutboxRepository {
            WHERE a.id=current_attempt_id AND a.delivery_id=signal_publication_deliveries.id
              AND a.id=? AND a.invocation_id=? AND a.outcome='UNKNOWN'
              AND a.idempotency_key=signal_publication_deliveries.idempotency_key
-         )`,
+         )
+       RETURNING id`,
     ).bind(
       messageId, chatId, input.httpStatus, responseSha256, now, now,
       idempotencyKey, attemptId, invocationId, attemptId, invocationId,
-    ).run();
-    return result.meta?.changes === 1;
+    ).first();
+    return Boolean(result);
   }
 
   async markFailed(idempotencyKey, leaseToken, errorCode) {
@@ -246,13 +251,14 @@ export class D1SignalOutboxRepository {
            lease_token=NULL, lease_expires_at=NULL,
            next_retry_at=CASE WHEN ?=1 AND attempts < ? THEN ? ELSE NULL END,
            last_error_code=?, updated_at=?
-       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?`,
+       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?
+       RETURNING id`,
     ).bind(
       retryAllowed ? 1 : 0, this.maxAttempts,
       retryAllowed ? 1 : 0, this.maxAttempts, retryAt,
       errorCode, now, idempotencyKey, leaseToken,
-    ).run();
-    if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
+    ).first();
+    if (!result) throw new Error("signal_delivery_lease_lost");
   }
 
   async markUnknown(idempotencyKey, leaseToken, errorCode = "ambiguous_outcome") {
@@ -263,9 +269,10 @@ export class D1SignalOutboxRepository {
       `UPDATE signal_publication_deliveries
        SET status='UNKNOWN', lease_token=NULL, lease_expires_at=NULL,
            next_retry_at=NULL, last_error_code=?, updated_at=?
-       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?`,
-    ).bind(errorCode, now, idempotencyKey, leaseToken).run();
-    if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
+       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?
+       RETURNING id`,
+    ).bind(errorCode, now, idempotencyKey, leaseToken).first();
+    if (!result) throw new Error("signal_delivery_lease_lost");
   }
 
   async quarantineUnknown(idempotencyKey, reasonCode) {
@@ -274,9 +281,10 @@ export class D1SignalOutboxRepository {
     const result = await this.db.prepare(
       `UPDATE signal_publication_deliveries
        SET status='QUARANTINED', last_error_code=?, updated_at=?
-       WHERE idempotency_key=? AND status='UNKNOWN'`,
-    ).bind(reasonCode, now, idempotencyKey).run();
-    return result.meta?.changes === 1;
+       WHERE idempotency_key=? AND status='UNKNOWN'
+       RETURNING id`,
+    ).bind(reasonCode, now, idempotencyKey).first();
+    return Boolean(result);
   }
 
   async expireSendingLeasesToUnknown() {
@@ -285,8 +293,9 @@ export class D1SignalOutboxRepository {
       `UPDATE signal_publication_deliveries
        SET status='UNKNOWN', lease_token=NULL, lease_expires_at=NULL,
            next_retry_at=NULL, last_error_code='lease_expired_ambiguous', updated_at=?
-       WHERE status='SENDING' AND lease_expires_at <= ?`,
-    ).bind(now, now).run();
-    return result.meta?.changes ?? 0;
+       WHERE status='SENDING' AND lease_expires_at <= ?
+       RETURNING id`,
+    ).bind(now, now).all();
+    return result.results.length;
   }
 }
