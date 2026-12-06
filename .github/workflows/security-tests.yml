@@ -5,6 +5,7 @@ on:
     branches:
       - develop
       - feature/security-p0-20261203
+      - "audit/attempt-ledger-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -15,6 +16,8 @@ on:
       - "tests/security/**"
       - "tests/signals/**"
       - "tests/fixtures/signals/**"
+      - "wrangler.d1-attempt-ledger-ci.toml"
+      - "wrangler.d1-attempt-ledger-ci.toml"
       - ".github/workflows/security-tests.yml"
   push:
     branches:
@@ -23,6 +26,7 @@ on:
       - "fix/ci-security-signals-*"
       - "feat/isolated-telegram-access-diagnostics-*"
       - "ci/verify-full-suite-*"
+      - "audit/attempt-ledger-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -74,3 +78,27 @@ jobs:
           test "${#TEST_FILES[@]}" -gt 0
           printf 'TOTAL_TEST_FILES=%s\n' "${#TEST_FILES[@]}"
           node --test "${TEST_FILES[@]}"
+
+      - name: Validate migrations and attempt ledger against local Cloudflare D1 runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-attempt-ledger"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-attempt-ledger-ci \
+            --local --config wrangler.d1-attempt-ledger-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-attempt-ledger-ci \
+            --local --config wrangler.d1-attempt-ledger-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/signals/d1-attempt-ledger-local-smoke.sql
+          set +e
+          TAMPER_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-attempt-ledger-ci \
+            --local --config wrangler.d1-attempt-ledger-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/signals/d1-attempt-ledger-audit-tamper-reject.sql 2>&1)"
+          TAMPER_STATUS=$?
+          set -e
+          if [ "${TAMPER_STATUS}" -eq 0 ] || ! grep -q "attempt_audit_append_only" <<< "${TAMPER_OUTPUT}"; then
+            printf '%s\\n' "${TAMPER_OUTPUT}"
+            echo "Expected append-only audit trigger rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_ATTEMPT_LEDGER_SMOKE=PASS"
+          echo "D1_LOCAL_AUDIT_IMMUTABILITY=PASS"

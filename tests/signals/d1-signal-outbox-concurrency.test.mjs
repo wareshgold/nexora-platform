@@ -9,11 +9,14 @@ import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-rep
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationPath = resolve(here, "../../db/migrations/0004_signal_publication_outbox.sql");
 const migrationSql = await readFile(migrationPath, "utf8");
+const attemptMigrationPath = resolve(here, "../../db/migrations/0005_signal_publication_attempt_ledger.sql");
+const attemptMigrationSql = await readFile(attemptMigrationPath, "utf8");
 
 function makeSharedD1() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
   sqlite.exec(migrationSql);
+  sqlite.exec(attemptMigrationSql);
   const db = {
     prepare(sql) {
       let values = [];
@@ -111,6 +114,10 @@ test("two workers racing to claim one destination produce exactly one lease winn
     const row = await readDelivery(db, key);
     assert.equal(row.status, "SENDING");
     assert.ok(claims.some((claim) => claim?.leaseToken === row.lease_token));
+    const attempts = await db.prepare(
+      "SELECT COUNT(*) AS count FROM signal_publication_attempts WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(attempts.count, 1);
   } finally {
     db.close();
   }
@@ -129,7 +136,7 @@ test("late success after lease expiry cannot overwrite UNKNOWN through the ordin
     clock.value += 2_001;
     assert.equal(await worker.expireSendingLeasesToUnknown(), 1);
     await assert.rejects(
-      () => worker.markSent(key, lease.leaseToken, 987654),
+      () => worker.markSent(key, lease.leaseToken, 987654, "-1001234567890", 200, "e".repeat(64)),
       /signal_delivery_lease_lost/,
     );
 
@@ -153,7 +160,7 @@ test("success, retryable failure, ambiguity, and untouched reservation remain in
     );
 
     const publicFaLease = await worker.claimDelivery(keys.PUBLIC_FA);
-    await worker.markSent(keys.PUBLIC_FA, publicFaLease.leaseToken, 101);
+    await worker.markSent(keys.PUBLIC_FA, publicFaLease.leaseToken, 101, "-1001234567890", 200, "f".repeat(64));
 
     const vipFaLease = await worker.claimDelivery(keys.VIP_FA);
     await worker.markFailed(keys.VIP_FA, vipFaLease.leaseToken, "telegram_rate_limited", true);

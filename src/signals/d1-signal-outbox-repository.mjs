@@ -148,33 +148,89 @@ export class D1SignalOutboxRepository {
     const now = this.timestamp();
     const nowMs = Date.parse(now);
     const token = this.newId();
+    const attemptId = this.newId();
+    const invocationId = this.newId();
     const expires = new Date(nowMs + this.leaseMs).toISOString();
     const result = await this.db.prepare(
       `UPDATE signal_publication_deliveries
        SET status='SENDING', attempts=attempts+1, lease_token=?, lease_expires_at=?,
+           current_attempt_id=?, current_attempt_started_at=?, current_invocation_id=?,
            next_retry_at=NULL, last_error_code=NULL, updated_at=?
        WHERE idempotency_key=? AND attempts < ?
          AND (
            status='RESERVED'
            OR (status='FAILED_RETRYABLE' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-         )`,
-    ).bind(token, expires, now, idempotencyKey, this.maxAttempts, now).run();
+         )
+       RETURNING id`,
+    ).bind(token, expires, attemptId, now, invocationId, now, idempotencyKey, this.maxAttempts, now).first();
 
-    return result.meta?.changes === 1 ? Object.freeze({ leaseToken: token, leaseExpiresAt: expires }) : null;
+    // D1 meta.changes uses sqlite3_total_changes(), which includes trigger writes.
+    // RETURNING distinguishes a matched delivery row from a zero-row claim.
+    return result
+      ? Object.freeze({ leaseToken: token, leaseExpiresAt: expires, attemptId, invocationId })
+      : null;
   }
 
-  async markSent(idempotencyKey, leaseToken, telegramMessageId) {
+  async markSent(idempotencyKey, leaseToken, telegramMessageId, telegramChatId, responseHttpStatus, responseSha256) {
     requiredString(leaseToken, "lease_token", 200);
     const messageId = String(telegramMessageId);
     if (!/^[1-9][0-9]*$/.test(messageId)) throw new TypeError("invalid_telegram_message_id");
+    const chatId = requiredString(String(telegramChatId ?? ""), "telegram_chat_id", 32);
+    if (!/^-?[1-9][0-9]*$/.test(chatId)) throw new TypeError("invalid_telegram_chat_id");
+    if (responseHttpStatus !== 200) throw new TypeError("invalid_accepted_http_status");
+    requiredString(responseSha256, "response_sha256", 64);
+    if (!/^[a-f0-9]{64}$/.test(responseSha256)) throw new TypeError("invalid_response_sha256");
     const now = this.timestamp();
     const result = await this.db.prepare(
       `UPDATE signal_publication_deliveries
        SET status='SENT', lease_token=NULL, lease_expires_at=NULL,
-           telegram_message_id=?, sent_at=?, updated_at=?, last_error_code=NULL
-       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?`,
-    ).bind(messageId, now, now, idempotencyKey, leaseToken).run();
-    if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
+           telegram_message_id=?, telegram_chat_id=?, response_http_status=?, response_sha256=?,
+           sent_at=?, updated_at=?, last_error_code=NULL
+       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?
+       RETURNING id`,
+    ).bind(messageId, chatId, responseHttpStatus, responseSha256, now, now, idempotencyKey, leaseToken).first();
+    if (!result) throw new Error("signal_delivery_lease_lost");
+  }
+
+  /**
+   * Reconcile a late accepted response only while the original invocation
+   * still holds the exact immutable attempt context. This method never calls
+   * Telegram and stores only normalized response evidence.
+   */
+  async reconcileLateSuccess(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new TypeError("invalid_reconciliation");
+    }
+    const idempotencyKey = requiredString(input.idempotencyKey, "idempotency_key", 100);
+    const attemptId = requiredString(input.attemptId, "attempt_id", 200);
+    const invocationId = requiredString(input.invocationId, "invocation_id", 200);
+    const chatId = requiredString(String(input.telegramChatId ?? ""), "telegram_chat_id", 32);
+    if (!/^-?[1-9][0-9]*$/.test(chatId)) throw new TypeError("invalid_telegram_chat_id");
+    const messageId = String(input.telegramMessageId ?? "");
+    if (!/^[1-9][0-9]*$/.test(messageId)) throw new TypeError("invalid_telegram_message_id");
+    if (input.httpStatus !== 200) throw new TypeError("invalid_accepted_http_status");
+    const responseSha256 = requiredString(input.responseSha256, "response_sha256", 64);
+    if (!/^[a-f0-9]{64}$/.test(responseSha256)) throw new TypeError("invalid_response_sha256");
+    const now = this.timestamp();
+    const result = await this.db.prepare(
+      `UPDATE signal_publication_deliveries
+       SET status='SENT', telegram_message_id=?, telegram_chat_id=?,
+           response_http_status=?, response_sha256=?,
+           sent_at=?, updated_at=?, last_error_code=NULL
+       WHERE idempotency_key=? AND status='UNKNOWN'
+         AND current_attempt_id=? AND current_invocation_id=?
+         AND EXISTS (
+           SELECT 1 FROM signal_publication_attempts a
+           WHERE a.id=current_attempt_id AND a.delivery_id=signal_publication_deliveries.id
+             AND a.id=? AND a.invocation_id=? AND a.outcome='UNKNOWN'
+             AND a.idempotency_key=signal_publication_deliveries.idempotency_key
+         )
+       RETURNING id`,
+    ).bind(
+      messageId, chatId, input.httpStatus, responseSha256, now, now,
+      idempotencyKey, attemptId, invocationId, attemptId, invocationId,
+    ).first();
+    return Boolean(result);
   }
 
   async markFailed(idempotencyKey, leaseToken, errorCode) {
@@ -195,13 +251,14 @@ export class D1SignalOutboxRepository {
            lease_token=NULL, lease_expires_at=NULL,
            next_retry_at=CASE WHEN ?=1 AND attempts < ? THEN ? ELSE NULL END,
            last_error_code=?, updated_at=?
-       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?`,
+       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?
+       RETURNING id`,
     ).bind(
       retryAllowed ? 1 : 0, this.maxAttempts,
       retryAllowed ? 1 : 0, this.maxAttempts, retryAt,
       errorCode, now, idempotencyKey, leaseToken,
-    ).run();
-    if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
+    ).first();
+    if (!result) throw new Error("signal_delivery_lease_lost");
   }
 
   async markUnknown(idempotencyKey, leaseToken, errorCode = "ambiguous_outcome") {
@@ -212,9 +269,10 @@ export class D1SignalOutboxRepository {
       `UPDATE signal_publication_deliveries
        SET status='UNKNOWN', lease_token=NULL, lease_expires_at=NULL,
            next_retry_at=NULL, last_error_code=?, updated_at=?
-       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?`,
-    ).bind(errorCode, now, idempotencyKey, leaseToken).run();
-    if (result.meta?.changes !== 1) throw new Error("signal_delivery_lease_lost");
+       WHERE idempotency_key=? AND status='SENDING' AND lease_token=?
+       RETURNING id`,
+    ).bind(errorCode, now, idempotencyKey, leaseToken).first();
+    if (!result) throw new Error("signal_delivery_lease_lost");
   }
 
   async quarantineUnknown(idempotencyKey, reasonCode) {
@@ -223,9 +281,10 @@ export class D1SignalOutboxRepository {
     const result = await this.db.prepare(
       `UPDATE signal_publication_deliveries
        SET status='QUARANTINED', last_error_code=?, updated_at=?
-       WHERE idempotency_key=? AND status='UNKNOWN'`,
-    ).bind(reasonCode, now, idempotencyKey).run();
-    return result.meta?.changes === 1;
+       WHERE idempotency_key=? AND status='UNKNOWN'
+       RETURNING id`,
+    ).bind(reasonCode, now, idempotencyKey).first();
+    return Boolean(result);
   }
 
   async expireSendingLeasesToUnknown() {
@@ -234,8 +293,9 @@ export class D1SignalOutboxRepository {
       `UPDATE signal_publication_deliveries
        SET status='UNKNOWN', lease_token=NULL, lease_expires_at=NULL,
            next_retry_at=NULL, last_error_code='lease_expired_ambiguous', updated_at=?
-       WHERE status='SENDING' AND lease_expires_at <= ?`,
-    ).bind(now, now).run();
-    return result.meta?.changes ?? 0;
+       WHERE status='SENDING' AND lease_expires_at <= ?
+       RETURNING id`,
+    ).bind(now, now).all();
+    return result.results.length;
   }
 }
