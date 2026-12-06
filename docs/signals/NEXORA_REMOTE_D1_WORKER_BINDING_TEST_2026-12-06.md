@@ -13,7 +13,7 @@ Cloudflare supports this mode by setting `remote = true` on the D1 binding: Work
 ## Safety boundary
 
 - The existing `nexora-attempt-ledger-staging-20261205` database contains a previously claimed synthetic fixture. The repository lease-expiry method is global, so this test must not use that database.
-- Create a fresh isolated database named `nexora-attempt-ledger-worker-binding-20261206` separately. The runner does not create or delete Cloudflare resources.
+- Create a fresh isolated database named `nexora-ledger-wb-20261206` separately. The runner does not create or delete Cloudflare resources.
 - The runner requires the new database UUID as an explicit parameter and checks both the exact database name and UUID before applying migrations.
 - It applies repository migrations 0001–0006 only after the operator types `APPLY`.
 - The runner creates a temporary local Wrangler config with `remote = true`, a random one-run bearer token, and the test-only Worker entrypoint.
@@ -46,7 +46,7 @@ The Telegram identifiers and response hashes in this test are synthetic fixtures
 First create the new D1 database. When Wrangler asks whether to add the binding to a Wrangler config, answer **No**; the runner creates a separate temporary config and must not edit the existing config.
 
 ```powershell
-& C:\NodeJS\npx.cmd --yes wrangler@4.171.0 d1 create nexora-attempt-ledger-worker-binding-20261206
+& C:\NodeJS\npx.cmd --yes wrangler@4.171.0 d1 create nexora-ledger-wb-20261206
 ```
 
 Copy the `database_id` returned by Wrangler, then from the repository root run:
