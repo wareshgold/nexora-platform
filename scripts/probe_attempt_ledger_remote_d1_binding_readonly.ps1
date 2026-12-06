@@ -9,9 +9,9 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 
 $DatabaseName = "nexora-ledger-wb-20261206"
-$SourceDatabaseName = "nexora-attempt-ledger-staging-20261205"
-$SourceDatabaseId = "4610ae8b-7ff9-41b4-94f1-0df339cf6a4f"
-$SourceConfig = Join-Path $Root "wrangler.d1-attempt-ledger-remote-test.toml"
+$SourceDatabaseName = "nexora-attempt-ledger-ci"
+$SourceDatabaseId = "00000000-0000-0000-0000-000000000000"
+$SourceConfig = Join-Path $Root "wrangler.d1-attempt-ledger-ci.toml"
 $LocalConfig = Join-Path $Root "wrangler.d1-attempt-ledger-readonly-probe.local.toml"
 $Npx = "C:\NodeJS\npx.cmd"
 $Port = 8792
@@ -34,10 +34,10 @@ try {
     $NameMatch = [regex]::Match($ConfigText, '(?m)^\s*database_name\s*=\s*"([^"]+)"\s*$')
     $IdMatch = [regex]::Match($ConfigText, '(?m)^\s*database_id\s*=\s*"([^"]+)"\s*$')
     if (!$NameMatch.Success -or $NameMatch.Groups[1].Value -ne $SourceDatabaseName) {
-        throw "STOP: source config is not the known isolated staging config."
+        throw "STOP: source config is not the known CI-only template config."
     }
     if (!$IdMatch.Success -or $IdMatch.Groups[1].Value -ne $SourceDatabaseId) {
-        throw "STOP: source config UUID does not match the known isolated staging database."
+        throw "STOP: source config UUID does not match the CI placeholder UUID."
     }
     if ([regex]::Matches($ConfigText, '(?m)^\s*\[\[d1_databases\]\]\s*$').Count -ne 1) {
         throw "STOP: expected exactly one D1 binding."
