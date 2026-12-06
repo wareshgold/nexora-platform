@@ -25,6 +25,7 @@ on:
       - "fix/ci-security-signals-*"
       - "feat/isolated-telegram-access-diagnostics-*"
       - "ci/verify-full-suite-*"
+      - "audit/attempt-ledger-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
