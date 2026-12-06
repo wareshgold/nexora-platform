@@ -12,7 +12,7 @@ const migrationSql = await readFile(migrationPath, "utf8");
 const attemptMigrationPath = resolve(here, "../../db/migrations/0005_signal_publication_attempt_ledger.sql");
 const attemptMigrationSql = await readFile(attemptMigrationPath, "utf8");
 
-function makeD1() {
+function makeD1({ includeTriggerChangesInMeta = false } = {}) {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
   sqlite.exec(migrationSql);
@@ -24,7 +24,7 @@ function makeD1() {
         bind(...args) { values = args; return statement; },
         run() {
           const result = sqlite.prepare(sql).run(...values);
-          return { meta: { changes: Number(result.changes) } };
+          return { meta: { changes: Number(result.changes) + (includeTriggerChangesInMeta ? 2 : 0) } };
         },
         first() { return sqlite.prepare(sql).get(...values) ?? null; },
         all() { return { results: sqlite.prepare(sql).all(...values) }; },
@@ -63,7 +63,8 @@ const signal = (sourceEventId = "SYNTH-XAU-EVENT-000001", payload = null) => ({
 const destinations = ["PUBLIC_FA", "VIP_FA", "PUBLIC_EN", "VIP_EN"];
 
 function setup(options = {}) {
-  const db = makeD1();
+  const { includeTriggerChangesInMeta = false, ...repositoryOptions } = options;
+  const db = makeD1({ includeTriggerChangesInMeta });
   let tick = Date.parse("2026-12-05T10:00:00.000Z");
   let id = 0;
   const repository = new D1SignalOutboxRepository(db, {
@@ -72,7 +73,7 @@ function setup(options = {}) {
     leaseMs: 2_000,
     retryDelayMs: 3_000,
     maxAttempts: 3,
-    ...options,
+    ...repositoryOptions,
   });
   return { db, repository, advance(ms) { tick += ms; } };
 }
@@ -112,6 +113,49 @@ test("rejects a changed payload for an already-known immutable source event", as
       }), destinations),
       /signal_payload_immutable_conflict/,
     );
+  } finally { db.close(); }
+});
+
+test("uses RETURNING row evidence when D1 total_changes includes trigger writes", async () => {
+  const ctx = setup({ includeTriggerChangesInMeta: true });
+  const { db, repository } = ctx;
+  try {
+    const reserved = await repository.reserveSignal(signal("D1-TOTAL-CHANGES-TRIGGERS"), [
+      "VIP_FA", "VIP_EN", "PUBLIC_FA",
+    ]);
+    const keys = Object.fromEntries(reserved.deliveries.map((row) => [row.destination_key, row.idempotency_key]));
+
+    const retryFirst = await repository.claimDelivery(keys.VIP_FA);
+    assert.ok(retryFirst);
+    await repository.markFailed(keys.VIP_FA, retryFirst.leaseToken, "telegram_rate_limited");
+    ctx.advance(3_001);
+    const retrySecond = await repository.claimDelivery(keys.VIP_FA);
+    assert.ok(retrySecond);
+    await repository.markSent(keys.VIP_FA, retrySecond.leaseToken, "456789", "-1001234567890", 200, "a".repeat(64));
+
+    const unknownLease = await repository.claimDelivery(keys.PUBLIC_FA);
+    assert.ok(unknownLease);
+    await repository.markUnknown(keys.PUBLIC_FA, unknownLease.leaseToken, "transport_ambiguous");
+    assert.equal(await repository.quarantineUnknown(keys.PUBLIC_FA, "manual_review"), true);
+
+    const expiryLease = await repository.claimDelivery(keys.VIP_EN);
+    assert.ok(expiryLease);
+    ctx.advance(2_001);
+    assert.equal(await repository.expireSendingLeasesToUnknown(), 1);
+    assert.equal(await repository.reconcileLateSuccess({
+      idempotencyKey: keys.VIP_EN,
+      attemptId: expiryLease.attemptId,
+      invocationId: expiryLease.invocationId,
+      telegramChatId: "-1001234567890",
+      telegramMessageId: "987654",
+      httpStatus: 200,
+      responseSha256: "b".repeat(64),
+    }), true);
+
+    const attempts = await db.prepare(
+      "SELECT COUNT(*) AS count FROM signal_publication_attempts WHERE delivery_id IN (SELECT id FROM signal_publication_deliveries WHERE idempotency_key IN (?,?,?))",
+    ).bind(keys.VIP_FA, keys.PUBLIC_FA, keys.VIP_EN).first();
+    assert.equal(attempts.count, 4);
   } finally { db.close(); }
 });
 
