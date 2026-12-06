@@ -12,9 +12,10 @@ Cloudflare supports this mode by setting `remote = true` on the D1 binding: Work
 
 ## Safety boundary
 
-- Exact target: `nexora-attempt-ledger-staging-20261205`.
-- The runner requires the expected staging database UUID as an explicit parameter and checks both name and UUID before starting.
-- The runner creates a temporary local Wrangler config with `remote = true`, a random one-run bearer token, and the test-only Worker entrypoint.
+- The existing `nexora-attempt-ledger-staging-20261205` database contains a previously claimed synthetic fixture. The repository lease-expiry method is global, so this test must not use that database.
+- The runner creates a fresh isolated database named `nexora-attempt-ledger-worker-binding-20261206` only after the operator types `CREATE`.
+- It applies repository migrations 0001–0006 only after the operator types `APPLY`.
+- The runner checks the new database name and UUID before starting and creates a temporary local Wrangler config with `remote = true`, a random one-run bearer token, and the test-only Worker entrypoint.
 - The Worker refuses to operate unless `ATTEMPT_LEDGER_TEST_MODE=enabled` and the exact bearer token are present.
 - Wrangler binds the local Worker to `127.0.0.1`; this script does not deploy a Worker.
 - The Worker calls repository methods only. It never calls Telegram or publishes a message.
