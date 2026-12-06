@@ -5,6 +5,7 @@ on:
     branches:
       - develop
       - feature/security-p0-20261203
+      - "audit/attempt-ledger-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
