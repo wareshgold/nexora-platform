@@ -60,6 +60,7 @@ This snapshot supplements the living control document `docs/operations/NEXORA_MA
 | #8 | Evidence immutability, migration 0006, retry/reconciliation audit | Open, Draft; latest head CI run #125 passed | Additional remote transition probes; final review |
 | #9 | Current NEXORA roadmap and workstream gates | Open, Draft; documentation only | Review task inventory and merge when approved |
 | #10 | Hybrid Admin authentication contract and implementation audit | Open, Draft; documentation only | Review accepted constraints and remaining security gaps |
+| #11 | Upstream Telegram template security/adoption audit | Open, Draft; read-only source audit, MIT license identified | Owner decision on no-as-is adoption recommendation; dependency audit remains open |
 
 Do not merge these PRs merely because individual tests pass. Review dependency order, branch bases, migration compatibility, CI on final heads, and the complete diff first.
 
@@ -95,7 +96,7 @@ Acceptance: owner-approved, source-referenced event mapping. No inferred trade s
 ### P0 — Close Attempt Ledger safely
 ### P1 — Finish isolated Worker and upstream template decisions
 
-The exact upstream baseline is already recorded in `docs/API_ROUTE_SECURITY_INVENTORY.md`: `fellarrusto/cloudflare-telegram-bot` at commit `43f8936393ec4bbc06a9e7fb3e267eed766a3541`. A source-derived route inventory exists; full adoption audit and decision remain open.
+The exact upstream baseline is `fellarrusto/cloudflare-telegram-bot` at commit `43f8936393ec4bbc06a9e7fb3e267eed766a3541`; its license is MIT. The route inventory and read-only security/adoption audit are now documented in PR #11. The current engineering recommendation is not to adopt/deploy it as-is; final owner decision, dependency scan, and remaining UI/media review are open.
 
 1. Verify the upstream repository license and exact pinned source revision.
 2. Complete audit of routes, Telegram handlers, authentication, authorization, database schema, UI/build setup, dependencies, and install scripts.
@@ -204,7 +205,7 @@ The XAUUSD Strategy A research/Factory work remains a separate project and must 
 2. Review PR #5 design closure against PR #6 implementation and PR #8 guards; keep all three Draft until the complete dependency and migration review passes.
 3. Independently verify all four Telegram destinations and bot permissions using read-only inspection; record evidence privately.
 4. Obtain owner source-policy decision and finish source-owned event identity/lifecycle mapping before any signal-publication staging.
-5. Complete upstream template audit once the exact upstream URL/commit/license or local source snapshot is available for review.
+5. Review PR #11's upstream audit and decide whether to reject as-is or authorize narrowly scoped selective reuse; run a separate dependency audit only if reuse remains under consideration.
 6. Implement and test the agreed Cloudflare Access + internal NEXORA admin-auth contract in isolated code only.
 7. Finalize VIP commercial policy before implementing billing or automated entitlement.
 8. Prepare isolated Worker, webhook idempotency, scheduled delivery, monitoring, and rollback only after the above gates.
