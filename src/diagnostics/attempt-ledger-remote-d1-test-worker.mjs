@@ -267,7 +267,7 @@ async function runRepositoryChecks(db) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith(PATH)) return response({ error: "not_found" }, 404);
+    if (url.pathname !== PATH + "/health" && url.pathname !== PATH + "/run") return response({ error: "not_found" }, 404);
     if (env.ATTEMPT_LEDGER_TEST_MODE !== "enabled" || !env.ATTEMPT_LEDGER_TEST_TOKEN) {
       return response({ error: "test_worker_disabled" }, 404);
     }
