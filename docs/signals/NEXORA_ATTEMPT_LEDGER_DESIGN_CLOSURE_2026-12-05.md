@@ -59,6 +59,11 @@ Consequences for the design:
 - Reconciliation must similarly couple the exact guarded delivery transition, attempt outcome, and immutable audit insertion so that any violated invariant raises a database error and rolls back all effects.
 - A batch may group these statements, but the design must prove how a failed guard causes rollback; checking `meta.changes` only after a batch is too late to undo earlier committed statements.
 - Do not use SQL `BEGIN`, `COMMIT`, or savepoints through the D1 Worker binding.
+- Do not use `D1Result.meta.changes === 1` as proof that one delivery row changed when triggers are attached. Cloudflare defines `meta.changes` using SQLite `sqlite3_total_changes()`, which includes trigger writes. Use a guarded `UPDATE ... RETURNING id` and inspect the returned row with `.first()` for a single-row transition; for a bulk transition use `.all()` and count returned delivery IDs. A zero-row RETURNING result is the no-claim/no-transition signal.
+
+Additional official reference reviewed 2026-12-06:
+- https://developers.cloudflare.com/api/resources/d1/ — `meta.changes` is based on `sqlite3_total_changes()`.
+- https://developers.cloudflare.com/d1/best-practices/query-d1/ — conditional atomic update using `UPDATE ... RETURNING ...` and `.first()`.
 
 Official references reviewed 2026-12-05:
 - https://developers.cloudflare.com/d1/worker-api/d1-database/ — batch transaction and rollback semantics; zero-row UPDATE caveat.
