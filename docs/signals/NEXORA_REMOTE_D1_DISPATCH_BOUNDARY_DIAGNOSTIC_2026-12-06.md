@@ -40,11 +40,17 @@ The new PowerShell probe uses .NET `HttpClient` rather than PowerShell 5.1 `Invo
 
 ## Run
 
-From the diagnostic worktree, invoke the script in a child PowerShell process to avoid changing machine-wide execution policy:
+Create a separate worktree so the existing diagnostic worktree and its untracked evidence/config files remain untouched. Then invoke the script in a child PowerShell process; this avoids changing machine-wide execution policy:
 
 ```powershell
-$Root = 'F:\NEXORA\nexora-platform-d1-probe-20261206'
-$Script = Join-Path $Root 'scripts\probe_attempt_ledger_remote_d1_dispatch_boundary_readonly.ps1'
+$Repo = 'F:\NEXORA\nexora-platform'
+$Branch = 'diagnostic/remote-d1-worker-dispatch-boundary-20261206'
+$Worktree = 'F:\NEXORA\nexora-platform-d1-dispatch-probe-20261206'
+git -C $Repo fetch origin $Branch
+if ($LASTEXITCODE -ne 0) { throw 'Git fetch failed.' }
+git -C $Repo worktree add $Worktree "origin/$Branch"
+if ($LASTEXITCODE -ne 0) { throw 'Git worktree add failed.' }
+$Script = Join-Path $Worktree 'scripts\probe_attempt_ledger_remote_d1_dispatch_boundary_readonly.ps1'
 $DatabaseId = '71767c9a-5433-4b17-8f6d-23fe7b585547'
 & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $Script -NewDatabaseId $DatabaseId
 ```
