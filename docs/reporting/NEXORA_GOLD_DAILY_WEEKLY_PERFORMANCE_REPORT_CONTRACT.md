@@ -389,3 +389,11 @@ A read-only audit of the existing lifecycle event evidence is maintained in [NEX
 That audit currently finds that TP1 reached, risk-free activation, final trailing exit, and customer-facing SL-hit classification are not yet proven by the inspected source evidence. Raw deal and trailing observations must not be promoted to those customer-facing outcomes without source and owner resolution.
 
 This reference does not change the unresolved decisions in this contract and does not authorize a collector connection, Runner change, Worker/D1 integration, Telegram send, publication, or deployment.
+
+## 18. Read-only MT5 history adapter boundary
+
+The proposed raw-data acquisition boundary is specified in [NEXORA_GOLD_READ_ONLY_MT5_HISTORY_ADAPTER_SPEC.md](NEXORA_GOLD_READ_ONLY_MT5_HISTORY_ADAPTER_SPEC.md).
+
+The adapter is limited to preserving broker-returned history-deal and account/symbol metadata. It must distinguish a valid empty history response from an API error, preserve raw timestamps and enum values, and must not classify TP1/TP4, risk-free, trailing, SL, win, or loss.
+
+The adapter specification is design-only. Runtime attestation is still required before local collection. It does not authorize connecting to MT5, changing the runner, or publishing reports.
