@@ -64,8 +64,8 @@ export function adaptMt5HistoryDeals(input) {
       !/^sha256:[a-f0-9]{64}$/.test(account.accountFingerprint) || !/^[A-Z]{3}$/.test(account.currency ?? "")) {
     return sourceError("ACCOUNT_NAMESPACE_OR_CURRENCY_MISSING", input);
   }
-  if (!isRecord(symbol) || !requiredText(symbol.name) || symbol.name.length > 64) {
-    return sourceError("EXACT_SYMBOL_NAME_MISSING", input);
+  if (!isRecord(symbol) || !isExactGoldSymbol(symbol.name) || symbol.name.length > 64) {
+    return sourceError("EXACT_XAUUSD_SYMBOL_REQUIRED", input);
   }
 
   let safeAccount, safeSymbol, safeQuery, safeTerminal, safeCapturedAt;
