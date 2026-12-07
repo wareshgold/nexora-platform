@@ -5,7 +5,7 @@
 - Repository: `wareshgold/nexora-platform`
 - Branch: `feature/daily-weekly-gold-performance-20261207`
 - Snapshot baseline commit: `bbf5eb91bddd9fba84b1ce38eca9eb55b170b8316a397ccd4eb5aa71b58ddb58`
-- Current development commit: `e7557431a072dbb056e674644246dd3e53ff957cf3d5c5e2e234f6cdcd8c3394`
+- Current development commit: `9a9e93217bb8eda34cb02167f92d33d9a420818e54cc4182550408b0442dc21e`
 - Scope: research/development-only gold performance reporting ingestion.
 - This snapshot records implementation state; it does not authorize deployment, remote migration, MT5 collection, Telegram delivery, signal publication, or production activation.
 
@@ -49,16 +49,22 @@
    - Premium-trader style; 🪙 XAUUSD; 🔻 SELL; RR1–RR4 price levels from the source-aligned view-model projection; no account type; mandatory capital-management warning.
    - Telegram HTML escaping and 4096-character bound.
    - Renderer only: no RR/pip/P&L/win-rate calculations, lifecycle inference, Outbox, or Telegram send.
-8. Tests and CI:
+8. Local source attestation:
+   - `scripts/reporting/attest_gold_rr_source_snapshot.py`
+   - Reads only the three audited source files; computes Git blob SHA-1 and SHA-256; verifies `TP_R=4.0` and `XAU_PIP_SIZE_PRICE=0.1`.
+   - Does not import or execute runner code, connect to MT5, inspect state files, or modify files.
+   - `tests/reporting/test_attest_gold_rr_source_snapshot.py` covers exact match, changed/missing files, and config mismatch.
+   - Active local runner bytes have not yet been attested; historical GitHub source evidence must not be assumed to match the installed runner.
+9. Tests and CI:
    - Existing adapter, repository, admin-route, collector, uploader, and ingestion integration tests remain.
-   - New renderer test suite: `tests/reporting/persian-gold-message-renderer.test.mjs`.
-   - RR projection and signal view-model suites: `tests/reporting/gold-rr-price-projection.test.mjs`, `tests/reporting/gold-signal-view-model.test.mjs`.
-   - RR source audit: `docs/reporting/NEXORA_GOLD_RR_PRICE_PROJECTION_SOURCE_AUDIT.md`.
-   - Workflow run #210, ID `47821298112`, success; includes the new renderer tests, reporting/security suites, Python collector tests and isolated local D1 checks.
-   - Workflow run #209, ID `47821287492`, success for renderer implementation before the test-file commit.
+   - New renderer, RR projection, signal view-model and local source-attestation tests.
+   - Workflow run #210, ID `47821298112`, success for Persian renderer.
+   - Workflow run #224, ID `47822448897`, success for RR projection and source-aligned signal view-model.
+   - Workflow run #227, ID `47822756320`, success including read-only source-attestation tests and isolated local D1 checks.
+   - Workflow run #226, ID `47822750062`, success for the attestation implementation commit before its test commit.
    - No remote D1 or production deployment.
 
-## Current Persian presentation milestone
+## Current RR/source-attestation milestone\n\nOwner-reviewed RR price-level semantics are implemented as a display-only projection. The upstream source snapshot contains one broker TP at 4R, not four separate TP orders. RR1–RR3 are derived display levels; they do not prove a touch, fill, or partial close. The active local runner source still requires read-only byte attestation.\n\n## Current Persian presentation milestone
 
 Owner-reviewed design decisions and first implementation are recorded in:
 - `docs/reporting/NEXORA_PERSIAN_GOLD_MESSAGE_PRESENTATION_CONTRACT.md`
@@ -74,7 +80,7 @@ The current renderer is presentation-only. It must not be connected to the custo
 - Partial close, reversal, close-by and multi-deal position reconciliation.
 - Account-currency requirements and any USD display eligibility.
 - Hypothetical 0.01-lot calculation methodology.
-- Runtime attestation of audited source/config blobs.
+- Local runtime attestation of audited source/config blobs (diagnostic implemented; local result pending).
 - RR1 touch-vs-fill and partial-close semantics; risk-free evidence, final trailing-exit evidence and SL outcome classification.
 - Weekly publication time and late-data correction policy.
 - VIP private-channel permissions and Telegram send success evidence.
@@ -90,4 +96,4 @@ The current renderer is presentation-only. It must not be connected to the custo
 
 ## Next engineering stage
 
-Next: obtain a fresh CI execution for the newly added integration suite; then audit actual Worker factory registration and prove the route remains opt-in/disabled by default. Do not infer that a helper route is live merely because route-level tests pass. Keep calculations and lifecycle classification out of scope until source semantics are approved.
+Next: run the local read-only source attestation against the already-installed runner root. If hashes differ, audit the actual local source rather than changing it to match the historical snapshot. After source identity is established, resolve RR1 price-touch versus broker-fill semantics and freeze the reporting pip/position aggregation contract. Do not publish or classify customer outcomes yet.
