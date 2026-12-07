@@ -93,3 +93,7 @@ The append-only persistence layer is implemented in:
 Each accepted raw event is serialized deterministically and SHA-256 hashed. Exact replay is idempotent within the server/account namespace; changed event snapshots are retained as separate evidence because their raw payload hash differs. A detected same-hash/different-payload condition is recorded in an append-only conflict table. The repository indexes explicit signal/order/position/deal identifiers and can retrieve the complete connected event group for a signal using the same strict identifier correlation rules. Ambiguous multi-signal groups return `AMBIGUOUS` and no event list is attributed to either signal.
 
 Migration and immutability checks run only against isolated local D1 in CI. No remote migration has been applied. The repository/service are not registered in a Worker route and no upload endpoint is enabled.
+
+## Opt-in Admin ingestion boundary
+
+An Admin route is implemented at `POST /admin/api/reporting/runner-events/ingest` in `src/reporting/runner-lifecycle-event-admin-route.mjs`. It accepts an exported event array or JSONL string plus server/account namespace, enforces body and event-count bounds, persists through the append-only repository, and writes an Admin audit event. The Worker registers this route only when the existing `enableGoldReportingIngest: true` option is explicitly enabled. It remains disabled in the deployed Worker and no deployment or remote D1 operation has occurred.
