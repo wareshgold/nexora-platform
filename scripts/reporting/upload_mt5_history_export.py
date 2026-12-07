@@ -14,6 +14,7 @@ from http.client import HTTPResponse
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -25,6 +26,7 @@ from urllib.request import (
 )
 
 ENDPOINT_PATH = "/admin/api/reporting/mt5-history/ingest"
+GOLD_SYMBOL_RE = re.compile(r"^XAUUSD(?:$|[._-][A-Za-z0-9][A-Za-z0-9._-]*)$", re.IGNORECASE)
 MAX_DEALS_PER_REQUEST = 250
 MAX_BATCH_BODY_BYTES = 1_500_000
 MAX_EXPORT_BYTES = 64 * 1024 * 1024
@@ -70,6 +72,9 @@ def _load_export(path: Path) -> dict[str, Any]:
         raise ValueError("collector_quarantined_rows_require_manual_review")
     if not isinstance(envelope.get("account"), dict) or not isinstance(envelope.get("symbol"), dict):
         raise ValueError("export_identity_metadata_missing")
+    symbol_name = envelope["symbol"].get("name")
+    if not isinstance(symbol_name, str) or not GOLD_SYMBOL_RE.fullmatch(symbol_name):
+        raise ValueError("export_must_contain_exact_xauusd_symbol")
     if not isinstance(envelope.get("query"), dict):
         raise ValueError("export_query_metadata_missing")
     if not isinstance(envelope.get("capturedAt"), str):
