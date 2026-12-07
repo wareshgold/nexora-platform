@@ -41,14 +41,14 @@ Use a temporary process-scoped environment variable through the existing approve
 From the repository root:
 
 ```powershell
-node .\\scripts\\telegram-local-readonly-diagnostic.mjs --help
-node --test .\\tests\\diagnostics\\telegram-local-readonly-diagnostic.test.mjs
+node .\scripts\telegram-local-readonly-diagnostic.mjs --help
+node --test .\tests\diagnostics\\telegram-local-readonly-diagnostic.test.mjs
 ```
 
 Set TELEGRAM_BOT_TOKEN in the current PowerShell process through your existing approved secret-handling method, then run:
 
 ```powershell
-node .\\scripts\\telegram-local-readonly-diagnostic.mjs
+node .\scripts\telegram-local-readonly-diagnostic.mjs
 ```
 
 To test channel access, set all four channel ID environment variables in the same process before running. The tool does not send any Telegram message.
