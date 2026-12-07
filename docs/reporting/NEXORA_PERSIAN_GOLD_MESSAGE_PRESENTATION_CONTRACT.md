@@ -10,7 +10,7 @@
 - Visual direction: premium-trader — restrained, premium structure with prominent trade values.
 - Put 🪙 immediately before `XAUUSD · طلا`.
 - SELL uses 🔻 (red downward marker), not a red circle. BUY uses 🔺.
-- Show RR1, RR2, RR3, RR4 as **price levels** supplied by the source view model. They are not risk/reward ratio labels and are never calculated by this renderer.
+- Show RR1, RR2, RR3, RR4 as **price levels**, not ratio strings. The source stores Entry, SL, Risk and one TP at 4R; the separate source-aligned view-model builder projects RR1–RR3 from Entry/Risk using the owner's clarified R-level convention and preserves the source TP as RR4. These intermediate display levels are not broker partial TP orders or fill evidence.
 - Remove account type/environment labels from customer-facing message templates.
 - Include: **«رعایت مدیریت سرمایه الزامی است.»**
 - Lifecycle copy is Persian. Do not show technical badges such as `TP1 REACHED` or `TRAILING EXIT`.
@@ -33,7 +33,7 @@
 ## Data and safety boundary
 
 The renderer is presentation-only:
-- Does not derive RR1–RR4 from Entry/SL.
+- The message renderer itself does not derive RR levels. The separate `gold-rr-price-projection.mjs` validates source Risk against Entry/SL and source TP against 4R before producing the view model.
 - Does not infer BUY/SELL or lifecycle state.
 - Does not calculate pips, win rate, gross profit, or hypothetical USD.
 - Does not perform FX conversion or volume scaling.
@@ -41,11 +41,12 @@ The renderer is presentation-only:
 - Does not publish or enqueue messages.
 - Escapes dynamic values for Telegram HTML and rejects messages exceeding 4096 characters.
 
-All numeric strings are rendered exactly as supplied. Required RR price strings must be present; absent levels fail closed. Optional pips, gross P/L, currency, and hypothetical USD values are omitted when unavailable.
+All numeric strings are rendered exactly as supplied. Required RR price strings must be present; absent levels fail closed. `gold-signal-view-model.mjs` maps only XAUUSD-family source candidates and rejects inconsistent Entry/SL/Risk/TP data. Optional pips, gross P/L, currency, and hypothetical USD values are omitted when unavailable.
 
 ## Required upstream contracts still unresolved
 
-- Source proof and stable mapping for RR1–RR4 in the active runtime.
+- Attestation that the exact audited source/config blobs match the active local runtime; the audit is currently a repository snapshot, not a live-runtime attestation.
+- Whether RR1 reached means a price touch or broker-confirmed fill; the source has one 4R TP and no separate RR1–RR3 broker TP fields.
 - XAUUSD pip unit, rounding, and aggregation convention.
 - Position reconstruction, partial-close policy, and final-close proof.
 - Risk Free event evidence and the final-exit lifecycle mapping.
