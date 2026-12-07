@@ -37,6 +37,7 @@ The example writes a local JSON export only. It does not upload or persist anyth
 - `OK_WITH_ROWS`: one or more exact-symbol deal rows returned.
 - `SOURCE_ERROR`: initialization, identity, metadata, or history API failure. In particular, `history_deals_get() is None` is never converted to an empty result.
 - Raw `time`, `time_msc`, deal enums, prices, volumes and money fields are preserved. Returned timestamp basis remains explicitly unverified.
+- Query completeness remains `UNVERIFIED_SOURCE_QUERY_LIMITS`; a valid API response is not automatically proof that the broker returned every matching deal.
 - The account login is excluded. Only server namespace, HMAC/precomputed account fingerprint, and account currency are exported.
 - The collector does not infer TP1, TP4, risk-free, trailing, SL, win/loss, position completion, or P/L aggregates.
 
