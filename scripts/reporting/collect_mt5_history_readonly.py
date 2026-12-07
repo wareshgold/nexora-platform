@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
+import hmac
 import json
+import os
 import re
 import sys
 from typing import Any
@@ -50,7 +53,7 @@ def _error(reason: str, last_error: Any = None, detail: str | None = None) -> di
 def validate_args(args: argparse.Namespace) -> None:
     if not args.expected_server or args.expected_server.strip() != args.expected_server:
         raise ValueError("invalid_expected_server")
-    if not FINGERPRINT_RE.fullmatch(args.account_fingerprint or ""):
+    if args.account_fingerprint and not FINGERPRINT_RE.fullmatch(args.account_fingerprint):
         raise ValueError("invalid_account_fingerprint")
     if not args.symbol or args.symbol.strip() != args.symbol:
         raise ValueError("invalid_exact_symbol")
@@ -60,6 +63,22 @@ def validate_args(args: argparse.Namespace) -> None:
         raise ValueError("invalid_epoch_bounds")
     if args.to_epoch_utc - args.from_epoch_utc > 8 * 24 * 60 * 60:
         raise ValueError("query_interval_exceeds_eight_days")
+
+
+def _resolve_account_fingerprint(account: Any, args: argparse.Namespace) -> str:
+    explicit = getattr(args, "account_fingerprint", None)
+    if explicit:
+        if not FINGERPRINT_RE.fullmatch(explicit):
+            raise ValueError("invalid_account_fingerprint")
+        return explicit
+    env_name = getattr(args, "fingerprint_key_env", "NEXORA_ACCOUNT_FINGERPRINT_KEY")
+    key = os.environ.get(env_name, "")
+    login = _value(account, "login")
+    if len(key.encode("utf-8")) < 32 or login is None:
+        raise ValueError("account_fingerprint_key_unavailable")
+    message = (str(_value(account, "server")) + "\\0" + str(login)).encode("utf-8")
+    digest = hmac.new(key.encode("utf-8"), message, hashlib.sha256).hexdigest()
+    return "sha256:" + digest
 
 
 def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
@@ -85,6 +104,10 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
             return _error("TERMINAL_NOT_CONNECTED")
         if _value(account, "server") != args.expected_server:
             return _error("EXPECTED_SERVER_MISMATCH")
+        try:
+            account_fingerprint = _resolve_account_fingerprint(account, args)
+        except ValueError as exc:
+            return _error(str(exc).upper())
 
         symbol = mt5.symbol_info(args.symbol)
         if symbol is None:
@@ -134,7 +157,7 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
             },
             "account": {
                 "serverNamespace": args.expected_server,
-                "accountFingerprint": args.account_fingerprint,
+                "accountFingerprint": account_fingerprint,
                 "currency": _plain(_value(account, "currency")),
             },
             "symbol": symbol_metadata,
@@ -156,7 +179,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Read-only MT5 gold deal history export")
     parser.add_argument("--terminal-path", default=None)
     parser.add_argument("--expected-server", required=True)
-    parser.add_argument("--account-fingerprint", required=True)
+    parser.add_argument("--account-fingerprint", default=None, help="Optional precomputed sha256:<64 lowercase hex> fingerprint")
+    parser.add_argument("--fingerprint-key-env", default="NEXORA_ACCOUNT_FINGERPRINT_KEY", help="Environment variable holding the local HMAC key when no fingerprint is supplied")
     parser.add_argument("--symbol", required=True, help="Exact broker symbol, including suffix")
     parser.add_argument("--from-epoch-utc", required=True, type=int)
     parser.add_argument("--to-epoch-utc", required=True, type=int)
