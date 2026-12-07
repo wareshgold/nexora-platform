@@ -66,3 +66,37 @@ test("ingestion service requires a repository and propagates repository failures
     result: [], account: fixture.account, symbol: fixture.symbol,
   }), /storage_unavailable/);
 });
+
+test("ingestion service accepts the exact JSON envelope emitted by the local Python collector", async () => {
+  const { sqlite, repository } = makeRepository();
+  const result = await ingestMt5HistoryResult(repository, {
+    status: "OK_WITH_ROWS",
+    complete: true,
+    reason: null,
+    query: fixture.query,
+    capturedAt: "2026-12-07T12:00:00.000Z",
+    terminal: { build: 5500, connected: true },
+    account: fixture.account,
+    symbol: fixture.symbol,
+    sourceRowCount: fixture.deals.length,
+    rows: fixture.deals,
+    quarantinedRows: [],
+  });
+  assert.equal(result.sourceStatus, "OK_WITH_ROWS");
+  assert.equal(result.persistence.inserted, 2);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM mt5_history_deal_evidence").get().n, 2);
+});
+
+test("ingestion service preserves a Python collector source error instead of converting it to empty history", async () => {
+  const { sqlite, repository } = makeRepository();
+  const result = await ingestMt5HistoryResult(repository, {
+    status: "SOURCE_ERROR",
+    reason: "HISTORY_API_RETURNED_NONE",
+    lastError: [-2, "history unavailable"],
+    rows: [],
+  });
+  assert.equal(result.sourceStatus, "SOURCE_ERROR");
+  assert.equal(result.persistence.accepted, false);
+  assert.equal(result.persistence.reason, "HISTORY_API_RETURNED_NONE");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM mt5_history_deal_evidence").get().n, 0);
+});
