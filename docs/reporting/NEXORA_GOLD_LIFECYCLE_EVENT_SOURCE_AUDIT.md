@@ -197,3 +197,59 @@ A valid empty history response must remain distinct from an API error/None. Raw 
 The safe next engineering deliverable is a read-only source adapter specification and synthetic source fixtures after the exact source/runtime snapshot and unresolved event semantics are verified. Until then, the report collector may be designed around raw MT5 deal/account/symbol metadata, but must not emit definitive TP1, risk-free, trailing, or SL categories.
 
 This audit is research-only. It does not authorize MT5 connection or collection, Runner changes, Worker/D1 integration, Telegram sends, signal publication, deployment, or production cutover.
+
+## 10. Direct upstream source inspection addendum
+
+After the repository-document review, the exact upstream files referenced by the existing audit were fetched from branch fix/v31-deal-outbox-audit-recovery-20261205 and inspected directly:
+
+| File | Blob SHA |
+|---|---|
+| scripts/run_sp2l_v3_1_xauusd_forward_test.py | 5fe748639aa1ec45acb253dde887c677062a0217 |
+| scripts/sp2l_v3_1_rr4_act40_config.py | f547df5e83c36a17373e331d1cd55002806a3ce6 |
+| scripts/sp2l_trailing_rules.py | ed04e19fdcb5b1d9e1c737ce3dc75840c75212b3 |
+| scripts/sp2l_trailing_state.py | ee45c12ed1bac6831fa6e5be8bcfb4064d7c5623 |
+| scripts/sp2l_tracked_deal_history.py | ea2d1da30f85085ab01a61bccfe2bb7625d0f36f |
+
+This is direct source inspection of those immutable blobs, not verification of the current local runtime.
+
+### 10.1 Trailing state is not a risk-free state
+
+The wrapper's trailing path:
+- evaluates the latest completed M1 bar;
+- persists a favorable price extreme associated with symbol, magic, direction, entry, position time, and last completed bar time;
+- checks the source's trailing activation predicate against that favorable extreme;
+- calculates a proposed new SL and validates broker placement constraints;
+- submits an SL/TP modification request;
+- records TRAIL_UPDATE with old_sl, new_sl, attempt number, success and retcode.
+
+The separate trailing-state schema persists the favorable extreme and its identity fields. It does not persist a risk-free-activated boolean or a named risk-free lifecycle event. The inspected wrapper and trailing modules contain no risk_free or break_even identifier.
+
+Therefore, the existence of a favorable excursion, activation threshold, or successful TRAIL_UPDATE does not prove that the position entered an owner-defined risk-free state. This conclusion is limited to the inspected source blobs; it is not a statement about every possible external or later runtime component.
+
+The TRAIL_UPDATE success field is computed from the SLTP request result (retcode equals TRADE_RETCODE_DONE). The event does not itself contain a subsequent broker read-back proving the final stored SL. Treat it as a recorded successful modification response, not as a final position outcome.
+
+### 10.2 TP1 is absent from the inspected signal/config schema
+
+The inspected config Candidate dataclass contains direction, trigger_time, theoretical_entry, sl, risk, tp, secondary_entry_2x, and symbol. The inspected config exposes TP_R and one tp field; it does not declare a TP1 field. The wrapper's inspected source contains no TP1/tp1 identifier.
+
+This proves only that TP1 is not represented in these inspected files. It does not authorize deriving TP1 from TP_R, risk, or any other field. TP1 remains unresolved until an authoritative source field/event and owner-approved meaning are found.
+
+The config also contains a research-specific XAU pip display constant. It is not automatically the NEXORA reporting pip unit and must not be imported into the reporting contract without separate approval.
+
+### 10.3 Deal observations are not complete-position outcomes
+
+For each collected deal, the wrapper records the broker deal ticket, order, position, entry code, reason code, an entry-price value, deal price as exit_price, profit, commission, swap, and a computed net field. The wrapper identifies an entry using the broker's DEAL_ENTRY_IN constant; non-entry deals require an established position entry price before the event is emitted.
+
+The source event is still emitted per deal. This path does not, by itself, prove that a non-entry deal is the final close of the full position. The source code also selects the first linked order metadata record found when attaching a signal ID; multiple metadata candidates therefore remain ambiguous and must be quarantined.
+
+The history helper is scoped to tracked order/position identifiers and can query by linked position. This is useful evidence for lifecycle recovery, but it is not a substitute for the reporting collector's full-interval history completeness and independently reconciled position accounting.
+
+### 10.4 Updated source-resolution conclusion
+
+Direct source inspection strengthens the earlier findings:
+- TP1: no TP1 field/event in the inspected wrapper/config files; **NOT PROVEN**.
+- Risk-free: no named risk-free state/event in the inspected trailing modules; **NOT PROVEN**.
+- Final trailing exit: TRAIL_UPDATE is a modification response, not a closing deal; **NOT PROVEN**.
+- SL hit: raw deal reason and price exist, but the broker-specific reason-to-SL mapping and final-close reconciliation are not approved; **NOT PROVEN AS A CUSTOMER STATUS**.
+
+Do not implement or publish these outcome categories based on the inspected source alone.
