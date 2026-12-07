@@ -253,3 +253,15 @@ Direct source inspection strengthens the earlier findings:
 - SL hit: raw deal reason and price exist, but the broker-specific reason-to-SL mapping and final-close reconciliation are not approved; **NOT PROVEN AS A CUSTOMER STATUS**.
 
 Do not implement or publish these outcome categories based on the inspected source alone.
+
+### 10.5 Initial target label is not source-confirmed as TP4
+
+The inspected candidate schema exposes a single field named tp and the config exposes TP_R=4.0. That is not sufficient, by itself, to approve a customer-facing TP4 label.
+
+The existing source audit records a formatter inconsistency: the generic signal formatter labels the target line “TP (1R)” while the inspected V3.1 config declares TP_R=4.0. Therefore:
+- do not reuse the existing rendered Telegram signal text;
+- do not infer a customer TP4 label from the field name tp alone;
+- require an explicit structured-field-to-customer-label mapping and a fixture that rejects the formatter mismatch;
+- preserve the raw source tp value and its source/config version until the mapping is owner-approved.
+
+This is an additional block on initial VIP message rendering, separate from the unresolved TP1 outcome.
