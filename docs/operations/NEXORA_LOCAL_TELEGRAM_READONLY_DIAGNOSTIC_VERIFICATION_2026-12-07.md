@@ -10,15 +10,18 @@ Base: 57f7ab6e5c0b073eeec40b8235e03305cbc5a3d63987677881e98c47b6abe99a
 - Allowed API methods are getMe, getChat, and getChatMember.
 - No sendMessage, webhook changes, Runner/MT5 integration, Cloudflare, D1, or production Worker access.
 - No npm installation, paid service, new account, server, domain, or Wrangler dependency.
-- No live Telegram API request was made while implementing or validating this branch.
+- No message-send or Cloudflare request was made.
+- The user subsequently ran the initial read-only client locally: getMe returned HTTP-successful Telegram JSON with ok=true and bot username NEXORA_officialVIPBot. The report contained no token.
 
 ## Verification
 
-- Node.js syntax check: PASS on Node v22.16.0.
-- Offline synthetic tests: PASS, 7 tests, 0 failures, using a mocked fetch implementation.
+- Initial Node.js syntax check: PASS on Node v26.13.1.
+- Initial offline synthetic tests: PASS, 7 tests, 0 failures, using a mocked fetch implementation.
 - CLI help: PASS.
 - Missing-token fail-closed behavior: PASS, exit code 2; no network request.
-- Live Telegram connectivity: NOT RUN; requires the operator to provide the bot token locally through a secure process-scoped prompt.
+- Live Telegram getMe: PASS from the user's local Windows Node.js process; bot identity NEXORA_officialVIPBot confirmed.
+- No message was sent; no channel access was tested in that run.
+- Follow-up change adds support for public @usernames and private numeric channel IDs. The updated 8-test suite has not yet been run; this is the next local verification gate.
 
 ## Files
 
@@ -28,4 +31,4 @@ Base: 57f7ab6e5c0b073eeec40b8235e03305cbc5a3d63987677881e98c47b6abe99a
 
 ## Next gate
 
-Run the committed test file in the user's Windows worktree, then perform one getMe request from the local Node process. Do not send a message. If getMe passes, proceed separately to read-only channel identity and membership checks only when the four channel IDs are already available through approved local configuration.
+Run the updated committed test file in a fresh Windows worktree. Then perform read-only checks for the two public channels using their established @usernames. Private VIP channels remain blocked until their numeric IDs are obtained from the existing authorized configuration. Do not send a message.
