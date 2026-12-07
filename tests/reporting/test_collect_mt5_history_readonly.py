@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "reporting" / "collect_mt5_history_readonly.py"
@@ -128,6 +129,25 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "query_interval_exceeds_eight_days"):
             MODULE.validate_args(args(to_epoch_utc=1796070000 + 9 * 86400))
 
+    def test_hmac_fingerprint_is_stable_and_login_is_not_emitted(self):
+        mt5 = FakeMT5(history_result=[])
+        key = "local-test-key-that-is-at-least-32-bytes"
+        with patch.dict("os.environ", {"NEXORA_ACCOUNT_FINGERPRINT_KEY": key}):
+            result = MODULE.collect_history(mt5, args(account_fingerprint=None))
+            expected = MODULE._resolve_account_fingerprint(
+                SimpleNamespace(server="OtetGroup-MT5", login=123456789),
+                args(account_fingerprint=None),
+            )
+        self.assertRegex(result["account"]["accountFingerprint"], r"^sha256:[a-f0-9]{64}$")
+        self.assertEqual(result["account"]["accountFingerprint"], expected)
+        self.assertNotIn("login", result["account"])
+
+    def test_missing_hmac_key_fails_before_history_query(self):
+        mt5 = FakeMT5(history_result=[])
+        with patch.dict("os.environ", {}, clear=True):
+            result = MODULE.collect_history(mt5, args(account_fingerprint=None))
+        self.assertEqual(result["reason"], "ACCOUNT_FINGERPRINT_KEY_UNAVAILABLE")
+        self.assertFalse(mt5.history_called)
     def test_collector_does_not_expose_trading_or_lifecycle_actions(self):
         source = SCRIPT.read_text(encoding="utf-8")
         for forbidden in ("order_send", "order_check", "order_modify", "positions_get", "TRADE_ACTION"):
