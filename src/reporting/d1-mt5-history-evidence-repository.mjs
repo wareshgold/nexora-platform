@@ -53,7 +53,7 @@ export class D1Mt5HistoryEvidenceRepository {
     const accountFingerprint = requiredString(batch.account.accountFingerprint, "account_fingerprint", 128);
     if (!/^sha256:[a-f0-9]{64}$/.test(accountFingerprint)) throw new TypeError("invalid_account_fingerprint");
     const accountCurrency = requiredString(batch.account.currency, "account_currency", 3);
-    if (accountCurrency.length !== 3) throw new TypeError("invalid_account_currency");
+    if (!/^[A-Z]{3}$/.test(accountCurrency)) throw new TypeError("invalid_account_currency");
     const symbolName = requiredString(batch.symbol.name, "symbol_name", 64);
     const queryJson = optionalJson(batch.query);
     const terminalJson = optionalJson(batch.terminal);
@@ -67,7 +67,8 @@ export class D1Mt5HistoryEvidenceRepository {
     for (const item of batch.rows) {
       if (!item || typeof item !== "object" || Array.isArray(item) ||
           !item.rawDeal || typeof item.rawDeal !== "object" || Array.isArray(item.rawDeal) ||
-          !Number.isSafeInteger(item.rawDeal.ticket) || item.rawDeal.ticket <= 0) {
+          !Number.isSafeInteger(item.rawDeal.ticket) || item.rawDeal.ticket <= 0 ||
+          item.rawDeal.symbol !== symbolName) {
         throw new TypeError("invalid_adapted_deal_row");
       }
       const dealTicket = item.rawDeal.ticket;
