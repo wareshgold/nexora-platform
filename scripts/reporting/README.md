@@ -51,3 +51,24 @@ The protected route accepts at most 250 deals per request; larger exports must b
 ## Safety
 
 Do not use an unverified time basis to convert raw deal timestamps into Tehran report days. Do not use the raw history rows as customer outcome classifications. Do not run this collector against another account/server without explicitly changing the expected server and fingerprint namespace.
+
+## Upload an existing JSON export (explicit, separate action)
+
+The uploader does not connect to MT5. It reads an export file already produced by the collector and posts it to the exact protected Admin route over HTTPS. It does not publish Telegram messages.
+
+The Cloudflare Access application must separately be configured to accept the intended service token, and the Admin session must be valid. The operator supplies secrets only through the current process environment:
+
+```powershell
+$env:NEXORA_REPORTING_ACCESS_CLIENT_ID = '<Cloudflare Access service-token client ID>'
+$env:NEXORA_REPORTING_ACCESS_CLIENT_SECRET = '<Cloudflare Access service-token secret>'
+$env:NEXORA_REPORTING_SESSION_COOKIE = '<value of __Host-nexora-session cookie>'
+$env:NEXORA_REPORTING_CSRF_TOKEN = '<matching Admin CSRF token>'
+
+python .\scripts\reporting\upload_mt5_history_export.py `
+  --input .\mt5-history-export.json `
+  --worker-url 'https://<your-worker-origin>'
+```
+
+Do not place these values in command-line arguments, source files, GitHub Actions logs, or committed configuration. The uploader uses the Cloudflare Access service-token headers, Admin session cookie and CSRF token; it refuses non-HTTPS URLs and redirects. It makes no automatic retries. If the process stops mid-upload, rerunning the same export is safe at the raw-deal evidence layer because identical deal payloads are deduplicated.
+
+Each request contains at most 250 deals. A valid server response of HTTP 207 is reported as `PARTIAL`, not as a complete reporting dataset. The collector currently marks query completeness unverified, so successful ingestion still does not establish that every matching broker deal was collected. Exit codes: 0 accepted, 3 partial/incomplete, 2 failed.
