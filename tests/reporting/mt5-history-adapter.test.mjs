@@ -57,7 +57,7 @@ test("overlapping history queries are idempotent for exact duplicate deals", () 
 });
 test("same deal ticket in another account namespace is distinct", () => {
   const store = new Map(); ingestMt5HistoryBatch(store, adapt([fixture.deals[0]]));
-  ingestMt5HistoryBatch(store, adapt([fixture.deals[0]], { account: { ...fixture.account, accountFingerprint: "sha256:synthetic-account-B" } }));
+  ingestMt5HistoryBatch(store, adapt([fixture.deals[0]], { account: { ...fixture.account, accountFingerprint: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" } }));
   assert.equal(store.size, 2);
 });
 test("conflicting duplicate payload is quarantined and never overwrites first evidence", () => {
