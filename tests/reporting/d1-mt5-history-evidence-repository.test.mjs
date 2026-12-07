@@ -59,6 +59,17 @@ test("D1 repository inserts raw deals and preserves source fields", async () => 
   assert.equal(row.symbol_name, "XAUUSD.ecn");
 });
 
+test("D1 repository rejects non-gold batches even when called directly", async () => {
+  const { d1, sqlite } = database();
+  const repo = new D1Mt5HistoryEvidenceRepository(d1);
+  const valid = batch([fixture.deals[0]]);
+  await assert.rejects(
+    () => repo.ingestBatch({ ...valid, symbol: { ...valid.symbol, name: "EURUSD" } }),
+    /exact_xauusd_symbol_required/,
+  );
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM mt5_history_deal_evidence").get().n, 0);
+});
+
 test("D1 ingestion is idempotent for overlapping queries", async () => {
   const { d1, sqlite } = database();
   const repo = new D1Mt5HistoryEvidenceRepository(d1, { now: () => "2026-12-07T12:00:00.000Z" });
