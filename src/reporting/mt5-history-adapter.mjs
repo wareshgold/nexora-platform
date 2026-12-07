@@ -89,9 +89,12 @@ export function adaptMt5HistoryDeals(input) {
     const dealKey = [safeAccount.serverNamespace, safeAccount.accountFingerprint, String(rawDeal.ticket)].join(":");
     rows.push({ dealKey, rawDeal });
   }
+  const sourceCompletenessVerified = input.complete !== false;
+  const complete = quarantinedRows.length === 0 && sourceCompletenessVerified;
   return freezeDeep({ status: result.length === 0 ? "OK_EMPTY" : "OK_WITH_ROWS",
-    complete: quarantinedRows.length === 0,
-    reason: quarantinedRows.length === 0 ? null : "ONE_OR_MORE_ROWS_QUARANTINED",
+    complete,
+    reason: quarantinedRows.length > 0 ? "ONE_OR_MORE_ROWS_QUARANTINED"
+      : (sourceCompletenessVerified ? null : "SOURCE_COMPLETENESS_UNVERIFIED"),
     query: safeQuery, capturedAt: safeCapturedAt, terminal: safeTerminal, account: safeAccount,
     symbol: safeSymbol, sourceRowCount: result.length, rows, quarantinedRows });
 }
