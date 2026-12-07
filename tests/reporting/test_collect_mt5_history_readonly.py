@@ -110,6 +110,13 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         self.assertFalse(mt5.history_called)
         self.assertTrue(mt5.shutdown_called)
 
+    def test_non_gold_symbol_is_rejected_before_terminal_initialization(self):
+        mt5 = FakeMT5(history_result=[])
+        with self.assertRaisesRegex(ValueError, "exact_xauusd_symbol_required"):
+            MODULE.collect_history(mt5, args(symbol="EURUSD"))
+        self.assertFalse(mt5.history_called)
+        self.assertFalse(mt5.shutdown_called)
+
     def test_disconnected_terminal_stops_before_history_query(self):
         mt5 = FakeMT5(connected=False, history_result=[])
         result = MODULE.collect_history(mt5, args())
