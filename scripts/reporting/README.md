@@ -46,6 +46,7 @@ The example writes a local JSON export only. It does not upload or persist anyth
 The Worker route helper is in `src/reporting/mt5-history-admin-route.mjs`. Register `createGoldReportingAdminRoutes()` in `createNexoraWorker({ adminRoutes })` or set `enableGoldReportingIngest: true`. It is disabled by default and requires the existing Cloudflare Access + NEXORA Admin session + CSRF checks. Only owner and operations_admin roles are allowed. The route records a constrained security audit event.
 
 The Python collector currently emits the compatible JSON envelope; it does not perform HTTP upload. No route is active on a deployed Worker by this code change alone.
+The protected route accepts at most 250 deals per request; larger exports must be split into bounded, non-overlapping or deliberately overlapping chunks (the D1 store deduplicates exact repeats).
 
 ## Safety
 
