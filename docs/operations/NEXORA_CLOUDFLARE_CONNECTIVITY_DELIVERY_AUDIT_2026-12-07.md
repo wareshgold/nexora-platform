@@ -192,3 +192,32 @@ Other upstream reports document ProxyWorker failures in environments with HTTP p
 4. Design one isolated, reversible, process-scoped A/B only after the proxy inventory is understood. No machine-wide proxy changes. One GET / SELECT 1 maximum per approved attempt.
 
 The PowerShell stderr-handling patch from commit `701aafc` remains a separate compatibility fix. It does not address the observed ProxyWorker HTTP 500 and has not been runtime-verified.
+
+
+## 10. Process proxy inventory and corrected NO_PROXY interpretation
+
+The operator supplied a read-only process/Windows proxy inventory at 2026-12-07 11:23:41 +03:30:
+
+- `HTTP_PROXY` and `HTTPS_PROXY` point to the local proxy endpoint `127.0.0.1:10808`; lowercase variants are also set.
+- `NODE_USE_ENV_PROXY=1`.
+- `no_proxy` is set and takes precedence over uppercase `NO_PROXY` in Node.js.
+- WinINET proxy is enabled; WinHTTP is configured for direct access.
+- Local proxy port 10808 is listening.
+- No network request or D1 request was made during this inventory.
+
+A follow-up read-only check reported that the effective lowercase `no_proxy` list contains exact host entries matching both `localhost` and `127.0.0.1`. It also reported that literal entries `localhost:8793` and `127.0.0.1:8793` are absent.
+
+**Correction to the diagnostic interpretation:** absence of host:port literal entries does not mean port 8793 is proxied. Node.js documents a bare hostname/IP entry as an exact host match, with a port suffix supported only when a port-specific exception is desired. Therefore the bare `localhost` and `127.0.0.1` entries should bypass the proxy for all ports, including 8793. The earlier helper's `*_PORT_8793_BYPASSED=False` fields were naive exact-string checks, not Node's effective matching algorithm, and must not be used as evidence that the loopback GET traversed the proxy.
+
+Source: Node.js HTTP documentation, Built-in Proxy Support / NO_PROXY Format: https://nodejs.org/api/http.html
+
+### Updated interpretation and next gate
+
+- The local client request to `http://127.0.0.1:8793/...` is expected to bypass the configured proxy based on the observed `no_proxy` host entries.
+- This reduces the likelihood that the **local loopback HTTP request itself** was sent through the proxy.
+- It does not rule out proxy influence on Wrangler's separate outbound Cloudflare control-plane / remote-preview connections, because those destinations are external and may still use the configured proxy.
+- WinINET and WinHTTP differences are recorded as environment context only; no causal conclusion follows from them.
+- Do not change global proxy settings, v2rayN/Xray/TUN, certificates, or disable `NODE_USE_ENV_PROXY` yet.
+- Next investigation should distinguish Wrangler's outbound Cloudflare connection path from the local ProxyWorker-to-handler dispatch path using existing debug logs/reference IDs first. Only if those logs are insufficient should a process-scoped, reversible A/B be designed; it must preserve the machine environment and verify whether direct outbound access is possible before any Preview request is sent.
+
+**Gate status:** proxy inventory PASS; loopback-proxy hypothesis weakened; root cause remains BLOCKED / unconfirmed; no new Cloudflare or D1 requests performed.
