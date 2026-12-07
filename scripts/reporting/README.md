@@ -86,3 +86,12 @@ node --test tests/reporting/persian-gold-message-renderer.test.mjs
 ```
 
 This renderer is not wired to MT5 collection, lifecycle classification, D1, Worker routes, publication Outbox, Attempt Ledger, or Telegram delivery. English localization and four-destination routing remain later work.
+
+
+## RR1–RR4 source mapping
+
+The audited V3.1 candidate stores one TP field configured at 4R, alongside theoretical Entry, SL and Risk. The generic source formatter has a stale literal `TP (1R)` label; the V3.1 candidate calculation and config establish that its numeric TP is 4R. Do not use that label as calculation evidence.
+
+`src/reporting/gold-rr-price-projection.mjs` validates the source Risk against Entry/SL and the source TP against 4R. It derives RR1–RR3 from the owner's clarified display convention and preserves the source TP as RR4. `src/reporting/gold-signal-view-model.mjs` then maps only an XAUUSD-family source candidate into the Persian initial-signal renderer's view model.
+
+These RR1–RR3 values are display price levels only. The source does not create separate broker TP orders for them, and their calculation does not prove a price touch, fill, partial close, or TP1 outcome. Do not connect this projection to lifecycle notifications without a separate approved touch/fill contract.
