@@ -3,7 +3,7 @@ import { ingestMt5HistoryResult } from "./mt5-history-ingestion-service.mjs";
 import { D1SecurityRepository } from "../repositories/d1-security-repository.mjs";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-const MAX_DEALS_PER_REQUEST = 5_000;
+const MAX_DEALS_PER_REQUEST = 250;
 const PERMISSION = "reporting:mt5_history:ingest";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
