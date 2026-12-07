@@ -1,16 +1,29 @@
 import { adaptMt5HistoryDeals } from "./mt5-history-adapter.mjs";
 
 /**
- * Connects an already-returned MT5 history result to the raw D1 evidence
- * repository. The caller owns terminal acquisition and must explicitly
- * provide verified account/server identity. No trading or publication API
- * is reachable from this service.
+ * Connects either a direct history_deals_get result or the JSON envelope
+ * emitted by scripts/reporting/collect_mt5_history_readonly.py to D1.
  */
 export async function ingestMt5HistoryResult(repository, sourceInput) {
   if (!repository || typeof repository.ingestBatch !== "function") {
     throw new TypeError("history_evidence_repository_required");
   }
-  const batch = adaptMt5HistoryDeals(sourceInput);
+  if (!sourceInput || typeof sourceInput !== "object" || Array.isArray(sourceInput)) {
+    throw new TypeError("invalid_history_source_input");
+  }
+
+  const isCollectorEnvelope =
+    ["OK_EMPTY", "OK_WITH_ROWS", "SOURCE_ERROR"].includes(sourceInput.status) &&
+    Array.isArray(sourceInput.rows);
+  const adapterInput = isCollectorEnvelope
+    ? {
+        ...sourceInput,
+        result: sourceInput.status === "SOURCE_ERROR" ? null : sourceInput.rows,
+        sourceErrorReason: sourceInput.status === "SOURCE_ERROR" ? sourceInput.reason : undefined,
+      }
+    : sourceInput;
+
+  const batch = adaptMt5HistoryDeals(adapterInput);
   const persistence = await repository.ingestBatch(batch);
   return Object.freeze({
     sourceStatus: batch.status,
