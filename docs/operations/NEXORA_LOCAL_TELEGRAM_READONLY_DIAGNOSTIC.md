@@ -26,13 +26,13 @@ The script contains no message-sending code path. It prints sanitized JSON: no t
 
 Required: TELEGRAM_BOT_TOKEN.
 
-Optional (configure all four channel IDs or none):
-- NEXORA_PUBLIC_FA_CHAT_ID
-- NEXORA_VIP_FA_CHAT_ID
-- NEXORA_PUBLIC_EN_CHAT_ID
-- NEXORA_VIP_EN_CHAT_ID
+Optional (configure any subset of channel references):
+- NEXORA_PUBLIC_FA_CHAT
+- NEXORA_VIP_FA_CHAT
+- NEXORA_PUBLIC_EN_CHAT
+- NEXORA_VIP_EN_CHAT
 
-If no channel IDs are set, the diagnostic calls only getMe. If all four are set, it calls getChat and getChatMember for each exact configured channel ID. It verifies the returned chat ID and requires the chat type to be channel before checking membership.
+If no channel references are set, the diagnostic calls only getMe. Any subset may be configured. Public channels can use their @username; private channels require their numeric -100... chat ID. For every configured destination it calls getChat, verifies the returned identity and channel type, then calls getChatMember using the numeric ID returned by Telegram. The four known NEXORA channels are Persian public @nexora_fa_official, English public @nexora_en_official, Persian VIP @nexora_fa_VIP (private), and English VIP @nexora_en_VIP (private). The two private channel numeric IDs are not yet established in the available evidence.
 
 Use a temporary process-scoped environment variable through the existing approved secret-handling method. Do not put the bot token in source control, command history, a plaintext file, or diagnostic output. Do not copy a production token into a new service. The script does not rotate or alter any token.
 
@@ -58,6 +58,7 @@ To test channel access, set all four channel ID environment variables in the sam
 - bot_auth.ok=true: Telegram accepted the token for getMe from this local Node process.
 - chat.ok=true: Telegram resolved the exact numeric ID and confirmed it is a channel.
 - membership.is_admin=true: Telegram reports the bot as an administrator. This is not proof of send permission; no message is sent in this diagnostic.
+- Public usernames are matched against Telegram's returned username, and membership is checked using the returned numeric channel ID.
 - timeout / transport_error: local Node-to-Telegram transport is not proven. Investigate process-level network/proxy behavior without changing machine-wide settings.
 - telegram_api_error: Telegram returned an application/HTTP error; only status and numeric error code are retained.
 - Exit code 0: all requested read-only checks passed.
