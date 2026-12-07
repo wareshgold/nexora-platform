@@ -72,3 +72,17 @@ python .\scripts\reporting\upload_mt5_history_export.py `
 Do not place these values in command-line arguments, source files, GitHub Actions logs, or committed configuration. The uploader uses the Cloudflare Access service-token headers, Admin session cookie and CSRF token; it refuses non-HTTPS URLs and redirects. It makes no automatic retries. If the process stops mid-upload, rerunning the same export is safe at the raw-deal evidence layer because identical deal payloads are deduplicated.
 
 Each request contains at most 250 deals and is byte-bounded below the Worker 2 MiB body limit. A valid server response of HTTP 207 is reported as `PARTIAL`, not as a complete reporting dataset. The collector currently marks query completeness unverified, so successful ingestion still does not establish that every matching broker deal was collected. Exit codes: 0 accepted, 3 partial/incomplete, 2 failed.
+
+## Persian Telegram presentation renderer
+
+`src/reporting/persian-gold-message-renderer.mjs` provides pure HTML renderers for the Persian XAUUSD signal, lifecycle updates, and public/VIP daily and weekly report templates. The functions return `{ text, parseMode: "HTML" }`; they do not send Telegram messages or enqueue Outbox items.
+
+The renderer accepts already validated presentation view models. It preserves supplied numeric strings, including RR1–RR4 target **prices**, and does not calculate prices, pips, gross P/L, win rates, or hypothetical 0.01-lot USD. Missing required signal target prices fail closed. Optional report values are omitted when unavailable. Dynamic values are HTML-escaped and output is limited to Telegram's 4096-character message bound.
+
+Run the focused tests with:
+
+```bash
+node --test tests/reporting/persian-gold-message-renderer.test.mjs
+```
+
+This renderer is not wired to MT5 collection, lifecycle classification, D1, Worker routes, publication Outbox, Attempt Ledger, or Telegram delivery. English localization and four-destination routing remain later work.
