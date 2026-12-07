@@ -173,9 +173,15 @@ def upload_export(args: argparse.Namespace) -> dict[str, Any]:
     }
 
     for index, batch in enumerate(_batches(envelope), start=1):
-        status, response = _post(
-            opener, endpoint, origin, batch, access_client_id, access_client_secret, session, csrf, args.timeout,
-        )
+        try:
+            status, response = _post(
+                opener, endpoint, origin, batch, access_client_id, access_client_secret, session, csrf, args.timeout,
+            )
+        except RuntimeError:
+            summary["status"] = "FAILED"
+            summary["failedBatch"] = index
+            summary["serverError"] = "transport_failed_no_automatic_retry"
+            return summary
         summary["batches"] += 1
         summary["httpStatuses"].append(status)
 
