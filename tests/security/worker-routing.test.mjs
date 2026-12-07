@@ -193,3 +193,81 @@ test("Worker routes explicitly registered Admin APIs through the authorization m
   assert.deepEqual(await response.json(), { ok: true });
   assert.deepEqual(calls.map((entry) => entry[0]), ["admin", "session", "handler"]);
 });
+
+test("Worker exposes gold history ingestion only when explicitly enabled and keeps Admin session/CSRF protection", async () => {
+  const { sha256Hex } = await import("../../src/security/session-security.mjs");
+  const sessionToken = "gold-reporting-session";
+  const csrfToken = "gold-reporting-csrf";
+  const calls = [];
+  const authRepository = {
+    async findActiveAdminByEmail(email) {
+      calls.push(["admin", email]);
+      return { principalId: "owner-reporting", roles: ["owner"] };
+    },
+    async findActiveSession(hash) {
+      calls.push(["session", hash]);
+      return {
+        principal_id: "owner-reporting",
+        csrf_token_hash: await sha256Hex(csrfToken),
+      };
+    },
+    async writeAuditEvent(event) { calls.push(["denied_audit", event.action]); },
+  };
+  const worker = createNexoraWorker({
+    repositoryFactory: () => authRepository,
+    async dispatchTelegramUpdate() {},
+    async verifyAccessToken() { return { email: "owner@nexora.example" }; },
+    enableGoldReportingIngest: true,
+    goldReportingOptions: {
+      evidenceRepositoryFactory: () => ({
+        async ingestBatch(batch) {
+          calls.push(["ingest", batch.status, batch.rows.length]);
+          return { accepted: true, complete: true, inserted: 0, duplicates: 0, conflicts: 0, quarantined: 0 };
+        },
+      }),
+      securityRepositoryFactory: () => ({
+        async writeAuditEvent(event) { calls.push(["reporting_audit", event.action, event.outcome]); },
+      }),
+    },
+  });
+  const env = {
+    DB: { isolated: true },
+    ACCESS_TEAM_DOMAIN: "nexora.cloudflareaccess.com",
+    ACCESS_AUD: "audience-identifier",
+    ADMIN_TRUSTED_ORIGIN: "https://admin.nexora.example",
+  };
+  const body = {
+    status: "OK_EMPTY",
+    complete: true,
+    rows: [],
+    quarantinedRows: [],
+    account: {
+      serverNamespace: "OtetGroup-MT5",
+      accountFingerprint: "sha256:" + "a".repeat(64),
+      currency: "USD",
+    },
+    symbol: { name: "XAUUSD.ecn" },
+  };
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/mt5-history/ingest", {
+    method: "POST",
+    headers: {
+      Origin: "https://admin.nexora.example",
+      Cookie: "__Host-nexora-session=" + sessionToken,
+      "X-CSRF-Token": csrfToken,
+      "Cf-Access-Jwt-Assertion": "valid-access-assertion",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).ok, true);
+  assert.deepEqual(calls.map((item) => item[0]), ["admin", "session", "ingest", "reporting_audit"]);
+});
+
+test("Worker keeps gold history ingestion unavailable by default", async () => {
+  const { worker, env } = setup();
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/mt5-history/ingest", {
+    method: "POST",
+  }), env);
+  assert.equal(response.status, 404);
+});
