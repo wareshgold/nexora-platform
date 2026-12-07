@@ -19,13 +19,13 @@ The following decisions were explicitly provided by the product owner on 2026-12
    - If the stop loss is reached, publish that the stop loss was hit.
    - The final classification must be based on auditable source events, not inferred from a chart or current market price.
 4. **P/L basis:** Report gross profit before commission. Commission must not be deducted from the reported gross figure.
-5. **Signal price display:** Display RR1, RR2, RR3, and RR4 as the four actual target price levels supplied by the authoritative source. They are not ratio strings such as 1:1 or 1:4. The renderer must not calculate or reconstruct these levels from Entry/SL.
+5. **Signal price display:** Display RR1, RR2, RR3, and RR4 as price levels, not ratio strings. The owner clarified the R-level convention with Entry 3000 / SL 2990 / Risk 10 => BUY RR1 3010, RR2 3020, etc. The audited V3.1 source stores Entry, SL, Risk and one TP at 4R; it does not store four separate broker TP fields. NEXORA's display-only projection may derive RR1–RR3 from source Entry/Risk and must preserve the source TP as RR4, after consistency checks. These derived levels are not evidence of partial broker orders or fills.
 6. **Persian signal style:** Premium-trader; 🪙 immediately before `XAUUSD · طلا`; SELL uses 🔻; omit account type; include «رعایت مدیریت سرمایه الزامی است.»; display all four RR price levels.
 7. **Risk Free update:** Current presentation choice is to show the Risk Free status together with the final trade result. This is revisable and does not define the source event semantics.
 8. **Public daily detail:** Hybrid headline summary; no individual position rows. VIP daily/weekly may include detailed supplied breakdowns.
 9. **Closing tone:** A short Persian closing line may combine professional observation and light local character, using reviewed text only.
 
-These are product requirements. They do not define missing strategy geometry, the pip unit, exact risk-free/trailing rules, or broker-specific execution semantics.
+These are product requirements. They do not define missing strategy geometry, the pip unit, exact risk-free/trailing rules, or broker-specific execution semantics.\n\n### 1.1 RR target source mapping (research implementation)\n\nThe inspected upstream V3.1 snapshot declares `TP_R=4.0`, computes candidate risk as Entry-to-SL distance, and stores one `tp` field. The V3.1 candidate calculation sets BUY TP to Entry + 4 × Risk and SELL TP to Entry − 4 × Risk. The generic formatter's literal `TP (1R)` label conflicts with that V3.1 configuration; the numeric candidate TP calculation is 4R. NEXORA does not use that stale label as source truth.\n\nThe presentation projection validates source Risk against Entry/SL and source TP against 4R, derives RR1–RR3 according to the owner's explicit display convention, and uses the source TP for RR4. It does not create intermediate orders or prove that RR1–RR3 were reached. Runtime byte attestation and RR1 touch-vs-fill semantics remain unresolved.
 
 ## 2. Product objective and separation of report types
 
