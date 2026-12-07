@@ -64,13 +64,27 @@
    - Workflow run #226, ID `47822750062`, success for the attestation implementation commit before its test commit.
    - No remote D1 or production deployment.
 
-## Current RR/source-attestation milestone\n\nOwner-reviewed RR price-level semantics are implemented as a display-only projection. The upstream source snapshot contains one broker TP at 4R, not four separate TP orders. RR1–RR3 are derived display levels; they do not prove a touch, fill, or partial close. The active local runner source still requires read-only byte attestation.\n\n## Current Persian presentation milestone
+## Current RR/source-attestation milestone
+
+Owner-reviewed RR price-level semantics are implemented as a display-only projection. The upstream source snapshot contains one broker TP at 4R, not four separate TP orders. RR1–RR3 are derived display levels; they do not prove a touch, fill, or partial close. The active local runner source still requires read-only byte attestation.
+
+## Current Persian presentation milestone
 
 Owner-reviewed design decisions and first implementation are recorded in:
 - `docs/reporting/NEXORA_PERSIAN_GOLD_MESSAGE_PRESENTATION_CONTRACT.md`
 - `docs/reporting/NEXORA_GOLD_DAILY_WEEKLY_PERFORMANCE_REPORT_CONTRACT.md`
 
 The current renderer is presentation-only. It must not be connected to the customer publication Outbox until the unresolved source and calculation gates below are completed. English parity is not yet implemented.
+
+
+## Runner lifecycle event ingestion milestone
+
+- Added `src/reporting/runner-lifecycle-event-adapter.mjs` to consume the Runner's structured JSON event stream or JSONL records.
+- Preserves the complete raw event and explicit `signal_id`, order, position, and deal identifiers; malformed, unsupported, and non-XAUUSD records are quarantined.
+- For `TELEGRAM_DEAL_LIFECYCLE`, projects display RR1–RR4 only when explicit BUY/SELL direction and theoretical Entry/SL/TP are present and the existing RR4 consistency check passes.
+- Preserves event types and numeric MT5 enums without assigning business meanings to `entry`, `reason`, `type`, `state_code`, or trail retcodes.
+- Added synthetic tests based on the supplied Runner event shapes, including BUY/SELL target projection, same-signal deal linking, trailing evidence preservation, malformed JSONL, and XAUUSD scope enforcement.
+- This adapter is pure and read-only; it is not connected to Worker routing, D1, MT5, Telegram, or publication.
 
 ## Explicitly unresolved — do not infer
 
@@ -96,4 +110,4 @@ The current renderer is presentation-only. It must not be connected to the custo
 
 ## Next engineering stage
 
-Next: run the local read-only source attestation against the already-installed runner root. If hashes differ, audit the actual local source rather than changing it to match the historical snapshot. After source identity is established, resolve RR1 price-touch versus broker-fill semantics and freeze the reporting pip/position aggregation contract. Do not publish or classify customer outcomes yet.
+Next: validate the Runner event adapter in CI, then design a durable append-only event-evidence store that can ingest these event envelopes without interpreting lifecycle enums. In parallel, complete read-only local source attestation. Only after source identity and event semantics are verified should the position lifecycle/reconciliation and target-touch rules be frozen. Do not publish or classify customer outcomes yet.
