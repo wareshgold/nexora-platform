@@ -61,6 +61,13 @@ class UploaderTests(unittest.TestCase):
         self.assertEqual(batches[0]["rows"], [])
         self.assertEqual(batches[0]["sourceRowCount"], 0)
 
+    def test_batches_split_by_body_bytes_and_reject_single_oversized_deal(self):
+        source = export([{"ticket": 1, "payload": "a" * 800_000}, {"ticket": 2, "payload": "b" * 800_000}])
+        batches = list(MODULE._batches(source))
+        self.assertEqual([len(batch["rows"]) for batch in batches], [1, 1])
+        with self.assertRaisesRegex(ValueError, "single_deal_exceeds_request_body_limit"):
+            list(MODULE._batches(export([{"ticket": 3, "payload": "x" * 1_600_000}])))
+
     def test_collector_source_errors_and_quarantined_rows_are_not_uploaded(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "export.json"
