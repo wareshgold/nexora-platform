@@ -153,3 +153,67 @@ export function adaptRunnerLifecycleEvents(input) {
     events,
   });
 }
+
+
+/**
+ * Link accepted events only through explicit same-namespace identifiers.
+ * Numeric order and position IDs are intentionally different key namespaces;
+ * an event carrying both identifiers is the only bridge between them.
+ */
+export function correlateRunnerLifecycleEvents(adapted) {
+  if (!adapted || !Array.isArray(adapted.events)) throw new TypeError("invalid_adapted_runner_events");
+  const events = adapted.events;
+  const parent = events.map((_, index) => index);
+  const find = (value) => {
+    let root = value;
+    while (parent[root] !== root) root = parent[root];
+    while (parent[value] !== value) {
+      const next = parent[value];
+      parent[value] = root;
+      value = next;
+    }
+    return root;
+  };
+  const union = (left, right) => {
+    const a = find(left), b = find(right);
+    if (a !== b) parent[b] = a;
+  };
+  const seen = new Map();
+  for (let index = 0; index < events.length; index += 1) {
+    const event = events[index];
+    const keys = [];
+    if (event.signalId) keys.push("signal:" + event.signalId);
+    if (event.orderId !== null) keys.push("order:" + event.orderId);
+    if (event.positionId !== null) keys.push("position:" + event.positionId);
+    if (event.dealId !== null) keys.push("deal:" + event.dealId);
+    for (const key of keys) {
+      if (seen.has(key)) union(index, seen.get(key));
+      else seen.set(key, index);
+    }
+  }
+
+  const components = new Map();
+  for (let index = 0; index < events.length; index += 1) {
+    const root = find(index);
+    if (!components.has(root)) components.set(root, []);
+    components.get(root).push(index);
+  }
+  const groups = [...components.values()].map((eventIndexes) => {
+    const members = eventIndexes.map((index) => events[index]);
+    const unique = (values) => [...new Set(values.filter((value) => value !== null))].sort();
+    const signalIds = unique(members.map((event) => event.signalId));
+    return freezeDeep({
+      status: signalIds.length === 1 ? "LINKED" : (signalIds.length > 1 ? "AMBIGUOUS_SIGNAL_LINK" : "UNLINKED"),
+      signalId: signalIds.length === 1 ? signalIds[0] : null,
+      conflictingSignalIds: signalIds.length > 1 ? signalIds : [],
+      eventIndexes,
+      orderIds: unique(members.map((event) => event.orderId)),
+      positionIds: unique(members.map((event) => event.positionId)),
+      dealIds: unique(members.map((event) => event.dealId)),
+      eventTypes: unique(members.map((event) => event.eventType)),
+    });
+  });
+  return freezeDeep({ groups, linked: groups.filter((group) => group.status === "LINKED").length,
+    unlinked: groups.filter((group) => group.status === "UNLINKED").length,
+    ambiguous: groups.filter((group) => group.status === "AMBIGUOUS_SIGNAL_LINK").length });
+}
