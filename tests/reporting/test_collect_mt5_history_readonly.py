@@ -1,0 +1,140 @@
+import importlib.util
+from pathlib import Path
+import unittest
+from types import SimpleNamespace
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "reporting" / "collect_mt5_history_readonly.py"
+SPEC = importlib.util.spec_from_file_location("nexora_mt5_readonly_collector", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+FINGERPRINT = "sha256:" + ("a" * 64)
+
+
+class FakeDeal:
+    def __init__(self, **values):
+        self.values = values
+
+    def _asdict(self):
+        return dict(self.values)
+
+
+class FakeMT5:
+    def __init__(self, deals=(), history_result=None, server="OtetGroup-MT5", connected=True):
+        self.deals = deals
+        self.history_result = history_result
+        self.server = server
+        self.connected = connected
+        self.history_called = False
+        self.shutdown_called = False
+        self.initialized = True
+
+    def initialize(self, **kwargs):
+        self.init_kwargs = kwargs
+        return self.initialized
+
+    def terminal_info(self):
+        return SimpleNamespace(connected=self.connected, build=5500)
+
+    def account_info(self):
+        return SimpleNamespace(server=self.server, currency="USD", login=123456789)
+
+    def symbol_info(self, name):
+        return SimpleNamespace(name=name, digits=2, point=0.01, trade_tick_size=0.01)
+
+    def history_deals_get(self, date_from, date_to):
+        self.history_called = True
+        self.date_from = date_from
+        self.date_to = date_to
+        return self.history_result
+
+    def last_error(self):
+        return (-2, "synthetic error")
+
+    def shutdown(self):
+        self.shutdown_called = True
+
+
+def args(**overrides):
+    values = dict(
+        terminal_path=None,
+        expected_server="OtetGroup-MT5",
+        account_fingerprint=FINGERPRINT,
+        symbol="XAUUSD.ecn",
+        from_epoch_utc=1796070000,
+        to_epoch_utc=1796156400,
+        timeout_ms=10000,
+    )
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+class ReadOnlyCollectorTests(unittest.TestCase):
+    def test_preserves_exact_symbol_deal_fields_and_utc_query_bounds(self):
+        deal = FakeDeal(ticket=101, position_id=7, time=1796070600, time_msc=1796070600123,
+                        entry=0, reason=0, symbol="XAUUSD.ecn", profit=0.0, commission=0.0)
+        other = FakeDeal(ticket=102, symbol="EURUSD", profit=5.0)
+        mt5 = FakeMT5(deals=[deal, other], history_result=[deal, other])
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["status"], "OK_WITH_ROWS")
+        self.assertEqual(result["sourceRowCount"], 1)
+        self.assertEqual(result["rows"][0]["ticket"], 101)
+        self.assertEqual(result["rows"][0]["time_msc"], 1796070600123)
+        self.assertEqual(result["rows"][0]["commission"], 0.0)
+        self.assertEqual(result["query"]["request_timezone"], "UTC")
+        self.assertEqual(result["query"]["returned_timestamp_basis"], "UNVERIFIED_PRESERVE_RAW")
+        self.assertNotIn("login", result["account"])
+        self.assertTrue(mt5.shutdown_called)
+
+    def test_valid_empty_history_is_not_an_api_error(self):
+        mt5 = FakeMT5(history_result=[])
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["status"], "OK_EMPTY")
+        self.assertEqual(result["sourceRowCount"], 0)
+        self.assertTrue(mt5.history_called)
+
+    def test_none_history_result_preserves_last_error(self):
+        mt5 = FakeMT5(history_result=None)
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["status"], "SOURCE_ERROR")
+        self.assertEqual(result["reason"], "HISTORY_API_RETURNED_NONE")
+        self.assertEqual(result["lastError"], [-2, "synthetic error"])
+
+    def test_server_mismatch_stops_before_history_query(self):
+        mt5 = FakeMT5(server="Other-Server", history_result=[])
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["reason"], "EXPECTED_SERVER_MISMATCH")
+        self.assertFalse(mt5.history_called)
+        self.assertTrue(mt5.shutdown_called)
+
+    def test_disconnected_terminal_stops_before_history_query(self):
+        mt5 = FakeMT5(connected=False, history_result=[])
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["reason"], "TERMINAL_NOT_CONNECTED")
+        self.assertFalse(mt5.history_called)
+
+    def test_initialization_failure_does_not_shutdown_uninitialized_session(self):
+        mt5 = FakeMT5(history_result=[])
+        mt5.initialized = False
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["reason"], "MT5_INITIALIZE_FAILED")
+        self.assertFalse(mt5.shutdown_called)
+
+    def test_fingerprint_and_interval_validation_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "invalid_account_fingerprint"):
+            MODULE.validate_args(args(account_fingerprint="123456789"))
+        with self.assertRaisesRegex(ValueError, "invalid_epoch_bounds"):
+            MODULE.validate_args(args(to_epoch_utc=1796070000))
+        with self.assertRaisesRegex(ValueError, "query_interval_exceeds_eight_days"):
+            MODULE.validate_args(args(to_epoch_utc=1796070000 + 9 * 86400))
+
+    def test_collector_does_not_expose_trading_or_lifecycle_actions(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        for forbidden in ("order_send", "order_check", "order_modify", "positions_get", "TRADE_ACTION"):
+            self.assertNotIn(forbidden, source)
+        for forbidden in ("tp1_reached", "risk_free_activated", "trailing_exit", "sl_hit", "gross_profit"):
+            self.assertNotIn(forbidden, source)
+
+
+if __name__ == "__main__":
+    unittest.main()
