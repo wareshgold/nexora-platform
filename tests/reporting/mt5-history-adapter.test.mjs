@@ -71,3 +71,9 @@ test("adapter emits no lifecycle classification or financial aggregation", () =>
   for (const key of ["tp1_reached","risk_free_activated","trailing_exit","sl_hit","gross_profit","win"]) assert.equal(key in batch, false);
 });
 test("adapted evidence is immutable", () => { const batch = adapt([fixture.deals[0]]); assert.equal(Object.isFrozen(batch), true); assert.equal(Object.isFrozen(batch.rows), true); assert.equal(Object.isFrozen(batch.rows[0].rawDeal), true); });
+
+test("unverified upstream query completeness is never promoted to complete", () => {
+  const batch = adapt([fixture.deals[0]], { complete: false });
+  assert.equal(batch.complete, false);
+  assert.equal(batch.reason, "SOURCE_COMPLETENESS_UNVERIFIED");
+});
