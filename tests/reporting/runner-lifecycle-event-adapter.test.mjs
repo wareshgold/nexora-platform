@@ -111,5 +111,5 @@ test("valid JSONL empty input is distinct from malformed input", () => {
 test("non-gold events are preserved as quarantined evidence", () => {
   const result = adaptRunnerLifecycleEvents([{ ...signalEntry, symbol: "EURUSD" }]);
   assert.equal(result.status, "QUARANTINED");
-  assert.equal(result.quarantined[0].reason, "UNSUPPORTED_EVENT_TYPE");
+  assert.equal(result.quarantined[0].reason, "EXACT_XAUUSD_SYMBOL_REQUIRED");
 });
