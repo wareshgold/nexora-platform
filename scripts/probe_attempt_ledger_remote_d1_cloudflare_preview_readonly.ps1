@@ -97,9 +97,21 @@ ATTEMPT_LEDGER_TEST_TOKEN = "$Token"
     $Report.Add("PRODUCTION_DEPLOYMENT=false")
     $Report.Add("TEMPORARY_PREVIEW_UPLOAD=true")
 
-    $Info = & $Npx --yes wrangler@4.171.0 d1 info $DatabaseName --config $RemoteConfig 2>&1
-    $InfoCode = $LASTEXITCODE
-    $InfoText = $Info -join [Environment]::NewLine
+    # Windows PowerShell 5.1 can promote native-process stderr records to
+    # terminating errors when ErrorActionPreference is Stop. Wrangler emits
+    # a non-fatal proxy-environment warning on stderr, so capture it without
+    # changing the script-wide fail-fast policy. The native exit code and
+    # exact database UUID remain the authoritative success checks.
+    $PreviousErrorActionPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $Info = & $Npx --yes wrangler@4.171.0 d1 info $DatabaseName --config $RemoteConfig 2>&1
+        $InfoCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $PreviousErrorActionPreference
+    }
+    $InfoText = ($Info | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
     if ($InfoCode -ne 0 -or $InfoText -notmatch [regex]::Escape($NewDatabaseId)) { throw "STOP: Wrangler did not confirm the exact isolated D1 UUID." }
 
     $Arguments = @("--yes", "wrangler@4.171.0", "dev", "--remote", "--config", $RemoteConfig, "--ip", "127.0.0.1", "--port", "$Port", "--show-interactive-dev-session=false")
