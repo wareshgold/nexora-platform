@@ -9,7 +9,7 @@ const DESTINATION_ENV = [
 ];
 
 function isChannelId(value) {
-  return typeof value === "string" && /^-100\\d{6,}$/.test(value) && Number.isSafeInteger(Number(value));
+  return typeof value === "string" && /^-100\d{6,}$/.test(value) && Number.isSafeInteger(Number(value));
 }
 
 function readDestinations(env) {
@@ -86,17 +86,17 @@ function printHelp() {
 async function main() {
   const args = process.argv.slice(2);
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) { printHelp(); return; }
-  if (args.length !== 0) { process.stderr.write("ERROR=unsupported_argument\\n"); process.exitCode = 2; return; }
+  if (args.length !== 0) { process.stderr.write("ERROR=unsupported_argument\n"); process.exitCode = 2; return; }
   let destinations;
   try { destinations = readDestinations(process.env); }
-  catch (error) { process.stderr.write("ERROR=" + error.message + "\\n"); process.exitCode = 2; return; }
+  catch (error) { process.stderr.write("ERROR=" + error.message + "\n"); process.exitCode = 2; return; }
   let result;
   try { result = await runTelegramReadOnlyDiagnostic({ token: process.env.TELEGRAM_BOT_TOKEN, destinations }); }
-  catch (error) { process.stderr.write("ERROR=" + error.message + "\\n"); process.exitCode = 2; return; }
-  process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+  catch (error) { process.stderr.write("ERROR=" + error.message + "\n"); process.exitCode = 2; return; }
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
   if (!result.ok) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => { process.stderr.write("ERROR=unexpected_diagnostic_failure\\n"); process.exitCode = 2; });
+  main().catch(() => { process.stderr.write("ERROR=unexpected_diagnostic_failure\n"); process.exitCode = 2; });
 }
