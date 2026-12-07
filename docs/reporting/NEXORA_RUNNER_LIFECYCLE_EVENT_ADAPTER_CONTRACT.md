@@ -81,3 +81,15 @@ This is a pure read-only adapter. No Worker route is registered, no remote D1 op
 Identifier namespaces remain distinct. An order ticket numerically equal to a position identifier does not link by itself. A source event that explicitly carries both order and position identifiers can bridge those namespaces. A single connected group containing multiple distinct signal IDs is returned as `AMBIGUOUS_SIGNAL_LINK`; no signal is selected. Groups without an explicit signal ID remain `UNLINKED`.
 
 This is evidence correlation, not a claim that the grouped records describe a fully closed position. The algorithm does not infer relationships from timestamps, prices, magic numbers, numeric enum values, or coincidentally equal IDs.
+
+## Durable raw event evidence
+
+The append-only persistence layer is implemented in:
+- `db/migrations/0008_runner_lifecycle_event_evidence.sql`
+- `src/reporting/d1-runner-lifecycle-event-evidence-repository.mjs`
+- `src/reporting/runner-lifecycle-event-ingestion-service.mjs`
+- `tests/reporting/d1-runner-lifecycle-event-evidence-repository.test.mjs`
+
+Each accepted raw event is serialized deterministically and SHA-256 hashed. Exact replay is idempotent within the server/account namespace; changed event snapshots are retained as separate evidence because their raw payload hash differs. A detected same-hash/different-payload condition is recorded in an append-only conflict table. The repository indexes explicit signal/order/position/deal identifiers and can retrieve the complete connected event group for a signal using the same strict identifier correlation rules. Ambiguous multi-signal groups return `AMBIGUOUS` and no event list is attributed to either signal.
+
+Migration and immutability checks run only against isolated local D1 in CI. No remote migration has been applied. The repository/service are not registered in a Worker route and no upload endpoint is enabled.
