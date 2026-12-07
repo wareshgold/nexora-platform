@@ -1,0 +1,71 @@
+# Runner lifecycle event adapter — source contract
+
+## Purpose
+
+The Runner already emits structured JSON lifecycle events. NEXORA consumes those events as source evidence; it must not recreate trading strategy logic or modify the Runner.
+
+Implemented adapter:
+- `src/reporting/runner-lifecycle-event-adapter.mjs`
+- `tests/reporting/runner-lifecycle-event-adapter.test.mjs`
+
+The adapter accepts either parsed event objects or newline-delimited JSON. It preserves every accepted raw event and quarantines malformed, unsupported, and non-XAUUSD records. A quarantined row makes the batch incomplete.
+
+## Explicit source fields
+
+The adapter exposes stable identifiers when present:
+- `signal_id`
+- `order`
+- `position` or `position_id`
+- `deal`
+
+It retains the complete raw event, including `canonical:false`, timestamps, broker values, trailing response fields, and Telegram response evidence. Missing identifiers remain null; the adapter does not manufacture them.
+
+Supported event families currently include:
+- `PENDING_ORDER_LIFECYCLE`
+- `PENDING_ORDER_EXPIRED`
+- `TELEGRAM_DEAL_LIFECYCLE`
+- `POSITION_LIFECYCLE`
+- `TRAIL_UPDATE`
+- `TRAIL_DEFERRED`
+- `MT5_DEAL_HISTORY_QUERY_FAILED`
+
+## RR display levels
+
+When a `TELEGRAM_DEAL_LIFECYCLE` event supplies:
+- a `signal_id` ending in explicit `BUY` or `SELL`;
+- numeric `theoretical_entry`, `theoretical_sl`, and `theoretical_tp`;
+
+the adapter calls the existing display-only RR projection. RR1–RR3 are derived from the Entry/SL risk distance and RR4 preserves the supplied theoretical TP after the existing 4R consistency check. The projected values are display metadata only.
+
+This does not:
+- create broker orders or partial closes;
+- claim that a target was touched or filled;
+- infer a TP1 event from a price snapshot;
+- classify Risk Free activation, trailing exit, SL hit, or final position closure;
+- calculate pips, gross profit, net profit, or report totals;
+- send Telegram messages or write D1.
+
+If the source TP does not satisfy the projection contract, the raw event is still preserved and the projection is marked unavailable.
+
+## Lifecycle interpretation boundary
+
+The adapter deliberately does not interpret MT5 numeric `entry`, `reason`, `type`, or `state_code` enums as business outcomes. Those raw values are preserved until the exact active Runner source mapping and lifecycle semantics are attested.
+
+`TRAIL_UPDATE.success=true` and its retcode are preserved as request-response evidence; they are not by themselves a read-back proof of the stored broker SL or a named Risk Free event.
+
+A `POSITION_LIFECYCLE` floating profit snapshot is not a realized close result. A `TELEGRAM_DEAL_LIFECYCLE` row is one deal event, not necessarily a completed position. Events sharing a `signal_id` or position identifier are linkable evidence, but this adapter does not yet resolve partial closes, reversals, close-by, or final closure.
+
+## Sample mapping
+
+For the supplied BUY event:
+- signal: `XAUUSD.ecn:1796649540:BUY`
+- theoretical Entry: `3770.97`
+- theoretical SL: `3767.55`
+- theoretical TP: `3784.6499999999983`
+- derived display RR1–RR4: `3774.39 / 3777.81 / 3781.23 / 3784.65`
+
+The RR prices are display levels only. The sample does not contain evidence that RR1, RR2, or RR3 was reached.
+
+## Operational boundary
+
+This is a pure read-only adapter. No Worker route is registered, no remote D1 operation is performed, no MT5 connection is opened, no Telegram message is sent, and no Runner source or configuration is changed. Production publication remains disabled pending lifecycle semantics, durable event ingestion, and report validation.
