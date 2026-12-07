@@ -114,3 +114,5 @@ node --test tests/reporting/runner-lifecycle-event-adapter.test.mjs
 ## Durable Runner event evidence
 
 The Runner event adapter now has an append-only D1 evidence layer: migration `0008_runner_lifecycle_event_evidence.sql`, `D1RunnerLifecycleEventEvidenceRepository`, and `ingestRunnerLifecycleEventExport()`. Exact replay is deduplicated by deterministic raw-event SHA-256 within the broker/server and account namespace; new snapshots remain separate rows. Explicit identifier graph lookup returns all linked raw events for a signal, or an ambiguous/no-link status without guessing. Local D1 immutability is validated in CI only. This repository is not yet exposed through a Worker route or connected to an uploader.
+
+An Admin route for exported Runner events is implemented at `POST /admin/api/reporting/runner-events/ingest`. It is included only when `enableGoldReportingIngest: true` is explicitly supplied to the Worker factory and remains unavailable by default. The route requires the existing Admin authorization/session/CSRF middleware, bounded JSON input, D1 persistence, and an audit write. No deployment or remote D1 action has been performed.
