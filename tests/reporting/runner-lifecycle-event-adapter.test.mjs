@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adaptRunnerLifecycleEvents } from "../../src/reporting/runner-lifecycle-event-adapter.mjs";
+import { adaptRunnerLifecycleEvents, correlateRunnerLifecycleEvents } from "../../src/reporting/runner-lifecycle-event-adapter.mjs";
 
 const signalEntry = {
   ts_utc: "2026-12-07T11:19:32.938193+00:00",
@@ -112,4 +112,43 @@ test("non-gold events are preserved as quarantined evidence", () => {
   const result = adaptRunnerLifecycleEvents([{ ...signalEntry, symbol: "EURUSD" }]);
   assert.equal(result.status, "QUARANTINED");
   assert.equal(result.quarantined[0].reason, "EXACT_XAUUSD_SYMBOL_REQUIRED");
+});
+
+
+test("explicit order/position bridges link pending, entry, position, and trailing events", () => {
+  const events = [
+    { event: "PENDING_ORDER_LIFECYCLE", symbol: "XAUUSD.ecn", order: 67511907 },
+    { ...signalEntry },
+    { event: "POSITION_LIFECYCLE", symbol: "XAUUSD.ecn", position: 67511907 },
+    { event: "TRAIL_UPDATE", symbol: "XAUUSD.ecn", position: 67511907 },
+    { ...signalEntry, deal: 66415891, order: 67512349, entry: 1 },
+  ];
+  const adapted = adaptRunnerLifecycleEvents(events);
+  const linked = correlateRunnerLifecycleEvents(adapted);
+  assert.equal(linked.groups.length, 1);
+  assert.equal(linked.groups[0].status, "LINKED");
+  assert.equal(linked.groups[0].signalId, signalEntry.signal_id);
+  assert.deepEqual(linked.groups[0].orderIds, [67511907, 67512349]);
+  assert.deepEqual(linked.groups[0].positionIds, [67511907]);
+  assert.deepEqual(linked.groups[0].dealIds, [66415507, 66415891]);
+});
+
+test("two signal IDs connected through one broker order are quarantined as ambiguous", () => {
+  const first = { ...signalEntry };
+  const second = { ...signalEntry, signal_id: "XAUUSD.ecn:1796649600:SELL", theoretical_entry: 3788.58,
+    theoretical_sl: 3793.14, theoretical_tp: 3770.34 };
+  const bridge = { event: "PENDING_ORDER_LIFECYCLE", symbol: "XAUUSD.ecn", order: 67511907 };
+  const linked = correlateRunnerLifecycleEvents(adaptRunnerLifecycleEvents([first, bridge, second]));
+  assert.equal(linked.groups.length, 1);
+  assert.equal(linked.groups[0].status, "AMBIGUOUS_SIGNAL_LINK");
+  assert.equal(linked.groups[0].signalId, null);
+  assert.equal(linked.ambiguous, 1);
+});
+
+test("matching numeric order and position IDs do not link without an explicit bridge event", () => {
+  const order = { event: "PENDING_ORDER_LIFECYCLE", symbol: "XAUUSD.ecn", order: 12345 };
+  const position = { event: "POSITION_LIFECYCLE", symbol: "XAUUSD.ecn", position: 12345 };
+  const linked = correlateRunnerLifecycleEvents(adaptRunnerLifecycleEvents([order, position]));
+  assert.equal(linked.groups.length, 2);
+  assert.equal(linked.unlinked, 2);
 });
