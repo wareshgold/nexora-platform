@@ -37,7 +37,13 @@ async function telegramCall({ token, method, params, fetchImpl, timeoutMs }) {
   try { payload = await response.json(); }
   catch { return { ok: false, kind: "invalid_telegram_response", http_status: response.status }; }
   if (!response.ok || !payload || payload.ok !== true) {
-    return { ok: false, kind: "telegram_api_error", http_status: response.status, error_code: Number.isInteger(payload && payload.error_code) ? payload.error_code : null };
+    const description = typeof payload?.description === "string" ? payload.description.toLowerCase() : "";
+    let safe_reason = "unclassified";
+    if (/member list is inaccessible/.test(description)) safe_reason = "bot_not_admin_or_member_list_inaccessible";
+    else if (/user not found|participant_id_invalid/.test(description)) safe_reason = "bot_membership_not_found_or_not_visible";
+    else if (/chat not found/.test(description)) safe_reason = "chat_not_found_or_not_accessible";
+    else if (/not enough rights|have no rights/.test(description)) safe_reason = "insufficient_bot_rights";
+    return { ok: false, kind: "telegram_api_error", safe_reason, http_status: response.status, error_code: Number.isInteger(payload && payload.error_code) ? payload.error_code : null };
   }
   if (!payload.result || typeof payload.result !== "object" || Array.isArray(payload.result)) {
     return { ok: false, kind: "invalid_telegram_response", http_status: response.status };
