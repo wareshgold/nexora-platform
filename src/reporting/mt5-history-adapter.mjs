@@ -57,7 +57,7 @@ export function adaptMt5HistoryDeals(input) {
   if (!isRecord(input)) throw new TypeError("invalid_adapter_input");
   const { result, account, symbol } = input;
   if (!isRecord(account) || !requiredText(account.serverNamespace) ||
-      !requiredText(account.accountFingerprint) || !requiredText(account.currency)) {
+      !/^sha256:[a-f0-9]{64}$/.test(account.accountFingerprint) || !requiredText(account.currency)) {
     return sourceError("ACCOUNT_NAMESPACE_OR_CURRENCY_MISSING", input);
   }
   if (!isRecord(symbol) || !requiredText(symbol.name)) return sourceError("EXACT_SYMBOL_NAME_MISSING", input);
