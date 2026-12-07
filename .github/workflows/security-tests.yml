@@ -14,7 +14,9 @@ on:
       - "db/migrations/**"
       - "tests/security/**"
       - "tests/signals/**"
+      - "tests/reporting/**"
       - "tests/fixtures/signals/**"
+      - "tests/fixtures/reporting/**"
       - "wrangler.d1-attempt-ledger-ci.toml"
       - "wrangler.d1-attempt-ledger-ci.toml"
       - ".github/workflows/security-tests.yml"
@@ -27,6 +29,7 @@ on:
       - "ci/verify-full-suite-*"
       - "audit/attempt-ledger-*"
       - "test/remote-d1-worker-binding-*"
+      - "feature/daily-weekly-gold-performance-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -74,7 +77,7 @@ jobs:
           fi
           printf 'SECURITY_TEST_FILES=%s\n' "${SECURITY_COUNT}"
           printf 'SIGNAL_TEST_FILES=%s\n' "${SIGNAL_COUNT}"
-          mapfile -t TEST_FILES < <(find tests -type f \( -path 'tests/security/*.test.mjs' -o -path 'tests/signals/*.test.mjs' \) -print | sort)
+          mapfile -t TEST_FILES < <(find tests -type f \( -path 'tests/security/*.test.mjs' -o -path 'tests/signals/*.test.mjs' -o -path 'tests/reporting/*.test.mjs' \) -print | sort)
           test "${#TEST_FILES[@]}" -gt 0
           printf 'TOTAL_TEST_FILES=%s\n' "${#TEST_FILES[@]}"
           node --test "${TEST_FILES[@]}"
