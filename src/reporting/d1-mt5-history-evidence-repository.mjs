@@ -1,5 +1,7 @@
 import { stableSerializeMt5RawDeal } from "./mt5-history-adapter.mjs";
 
+function isExactGoldSymbol(value) { return typeof value === "string" && /^XAUUSD(?:$|[._-][A-Za-z0-9][A-Za-z0-9._-]*)$/i.test(value); }
+
 function requiredString(value, field, max) {
   if (typeof value !== "string" || value.length === 0 || value.trim() !== value || value.length > max) {
     throw new TypeError("invalid_" + field);
@@ -55,6 +57,7 @@ export class D1Mt5HistoryEvidenceRepository {
     const accountCurrency = requiredString(batch.account.currency, "account_currency", 3);
     if (!/^[A-Z]{3}$/.test(accountCurrency)) throw new TypeError("invalid_account_currency");
     const symbolName = requiredString(batch.symbol.name, "symbol_name", 64);
+    if (!isExactGoldSymbol(symbolName)) throw new TypeError("exact_xauusd_symbol_required");
     const queryJson = optionalJson(batch.query);
     const terminalJson = optionalJson(batch.terminal);
     const now = this.now();
