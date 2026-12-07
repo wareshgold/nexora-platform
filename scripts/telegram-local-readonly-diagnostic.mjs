@@ -82,10 +82,29 @@ export async function runTelegramReadOnlyDiagnostic({ token, destinations = [], 
     if (!member.ok) { results.push({ destination: destination.key, chat: { ok: true, type: "channel" }, membership: member }); continue; }
     if (typeof member.result.status !== "string") { results.push({ destination: destination.key, chat: { ok: true, type: "channel" }, membership: { ok: false, kind: "invalid_telegram_response", http_status: member.http_status } }); continue; }
     const status = member.result.status;
-    results.push({ destination: destination.key, chat: { ok: true, type: "channel" }, membership: { ok: true, status, is_admin: status === "administrator" || status === "creator" } });
+    const isAdmin = status === "administrator" || status === "creator";
+    // Telegram's ChatMemberAdministrator exposes can_post_messages.
+    // ChatMemberOwner (creator) has full rights and does not expose that field.
+    // Missing administrator permission data is unknown, never treated as granted.
+    const canPostMessages = status === "creator"
+      ? true
+      : status === "administrator"
+        ? (typeof member.result.can_post_messages === "boolean" ? member.result.can_post_messages : null)
+        : false;
+    results.push({
+      destination: destination.key,
+      chat: { ok: true, type: "channel" },
+      membership: { ok: true, status, is_admin: isAdmin, can_post_messages: canPostMessages },
+    });
   }
   const botAuth = { ok: true, username: typeof identity.result.username === "string" ? identity.result.username : null };
-  return { ok: results.every((item) => item.chat.ok && item.membership.ok && item.membership.is_admin), mode: "read_only", methods_called: methods, bot_auth: botAuth, destinations: results };
+  return {
+    ok: results.every((item) => item.chat.ok && item.membership.ok && item.membership.is_admin && item.membership.can_post_messages === true),
+    mode: "read_only",
+    methods_called: methods,
+    bot_auth: botAuth,
+    destinations: results,
+  };
 }
 
 function printHelp() {
