@@ -1,0 +1,51 @@
+# Local MT5 gold history collector
+
+This tool is read-only. It connects to the already-installed MetaTrader 5 terminal only when explicitly run and calls only terminal/account/symbol metadata and `history_deals_get`. It never places, modifies, cancels, or closes trades.
+
+## Requirements
+
+- Windows host with the MetaTrader5 Python package already installed in the Python environment used to run the collector.
+- An already logged-in terminal. The collector does not accept or store broker passwords.
+- Exact expected broker server and exact broker symbol, including suffix.
+- A privacy-safe account fingerprint. Either pass a precomputed `sha256:<64 lowercase hex>` value or set `NEXORA_ACCOUNT_FINGERPRINT_KEY` to a user-managed secret of at least 32 UTF-8 bytes. With the HMAC key set, the collector derives a stable fingerprint from server + account login in memory; the login is never written to the JSON output or logs. Never commit the HMAC key.
+- UTC epoch bounds. Maximum query span is eight days.
+
+## PowerShell example
+
+Set the HMAC key from your approved local secret store in the current PowerShell session; do not paste the real value into a shared terminal transcript or commit it:
+
+```powershell
+$env:NEXORA_ACCOUNT_FINGERPRINT_KEY = '<your-local-secret-at-least-32-bytes>'
+
+$from = [DateTimeOffset]::Parse('2026-12-01T00:00:00Z').ToUnixTimeSeconds()
+$to   = [DateTimeOffset]::Parse('2026-12-02T00:00:00Z').ToUnixTimeSeconds()
+
+python .\scripts\reporting\collect_mt5_history_readonly.py `
+  --terminal-path 'C:\Program Files\Otet Group MT5 Terminal\terminal64.exe' `
+  --expected-server 'OtetGroup-MT5' `
+  --symbol 'XAUUSD.ecn' `
+  --from-epoch-utc $from `
+  --to-epoch-utc $to |
+  Set-Content -Encoding utf8 .\mt5-history-export.json
+```
+
+The example writes a local JSON export only. It does not upload or persist anything to Cloudflare D1.
+
+## Output contract
+
+- `OK_EMPTY`: valid empty history response.
+- `OK_WITH_ROWS`: one or more exact-symbol deal rows returned.
+- `SOURCE_ERROR`: initialization, identity, metadata, or history API failure. In particular, `history_deals_get() is None` is never converted to an empty result.
+- Raw `time`, `time_msc`, deal enums, prices, volumes and money fields are preserved. Returned timestamp basis remains explicitly unverified.
+- The account login is excluded. Only server namespace, HMAC/precomputed account fingerprint, and account currency are exported.
+- The collector does not infer TP1, TP4, risk-free, trailing, SL, win/loss, position completion, or P/L aggregates.
+
+## Protected ingestion route
+
+The Worker route helper is in `src/reporting/mt5-history-admin-route.mjs`. Register `createGoldReportingAdminRoutes()` in `createNexoraWorker({ adminRoutes })` or set `enableGoldReportingIngest: true`. It is disabled by default and requires the existing Cloudflare Access + NEXORA Admin session + CSRF checks. Only owner and operations_admin roles are allowed. The route records a constrained security audit event.
+
+The Python collector currently emits the compatible JSON envelope; it does not perform HTTP upload. No route is active on a deployed Worker by this code change alone.
+
+## Safety
+
+Do not use an unverified time basis to convert raw deal timestamps into Tehran report days. Do not use the raw history rows as customer outcome classifications. Do not run this collector against another account/server without explicitly changing the expected server and fingerprint namespace.
