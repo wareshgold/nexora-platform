@@ -57,7 +57,7 @@ export async function runTelegramReadOnlyDiagnostic({ token, destinations = [], 
   const identity = await telegramCall({ token, method: "getMe", params: {}, fetchImpl, timeoutMs });
   methods.push("getMe");
   if (!identity.ok) return { ok: false, mode: "read_only", methods_called: methods, bot_auth: identity, destinations: [] };
-  if (!Number.isSafeInteger(identity.result.id) || identity.result.id <= 0) {
+  if (!Number.isSafeInteger(identity.result.id) || identity.result.id <= 0 || identity.result.is_bot !== true) {
     return { ok: false, mode: "read_only", methods_called: methods, bot_auth: { ok: false, kind: "invalid_telegram_response", http_status: identity.http_status }, destinations: [] };
   }
   const results = [];
@@ -75,7 +75,7 @@ export async function runTelegramReadOnlyDiagnostic({ token, destinations = [], 
     results.push({ destination: destination.key, chat: { ok: true, type: "channel" }, membership: { ok: true, status, is_admin: status === "administrator" || status === "creator" } });
   }
   const botAuth = { ok: true, username: typeof identity.result.username === "string" ? identity.result.username : null };
-  return { ok: results.every((item) => item.chat.ok && item.membership.ok), mode: "read_only", methods_called: methods, bot_auth: botAuth, destinations: results };
+  return { ok: results.every((item) => item.chat.ok && item.membership.ok && item.membership.is_admin), mode: "read_only", methods_called: methods, bot_auth: botAuth, destinations: results };
 }
 
 function printHelp() {
