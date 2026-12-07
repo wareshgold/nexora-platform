@@ -19,6 +19,11 @@ The following decisions were explicitly provided by the product owner on 2026-12
    - If the stop loss is reached, publish that the stop loss was hit.
    - The final classification must be based on auditable source events, not inferred from a chart or current market price.
 4. **P/L basis:** Report gross profit before commission. Commission must not be deducted from the reported gross figure.
+5. **Signal price display:** Display RR1, RR2, RR3, and RR4 as the four actual target price levels supplied by the authoritative source. They are not ratio strings such as 1:1 or 1:4. The renderer must not calculate or reconstruct these levels from Entry/SL.
+6. **Persian signal style:** Premium-trader; 🪙 immediately before `XAUUSD · طلا`; SELL uses 🔻; omit account type; include «رعایت مدیریت سرمایه الزامی است.»; display all four RR price levels.
+7. **Risk Free update:** Current presentation choice is to show the Risk Free status together with the final trade result. This is revisable and does not define the source event semantics.
+8. **Public daily detail:** Hybrid headline summary; no individual position rows. VIP daily/weekly may include detailed supplied breakdowns.
+9. **Closing tone:** A short Persian closing line may combine professional observation and light local character, using reviewed text only.
 
 These are product requirements. They do not define missing strategy geometry, the pip unit, exact risk-free/trailing rules, or broker-specific execution semantics.
 
