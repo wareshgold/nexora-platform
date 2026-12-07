@@ -2,10 +2,10 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 const DESTINATION_ENV = [
-  ["PUBLIC_FA", "NEXORA_PUBLIC_FA_CHAT_ID"],
-  ["VIP_FA", "NEXORA_VIP_FA_CHAT_ID"],
-  ["PUBLIC_EN", "NEXORA_PUBLIC_EN_CHAT_ID"],
-  ["VIP_EN", "NEXORA_VIP_EN_CHAT_ID"],
+  ["PUBLIC_FA", "NEXORA_PUBLIC_FA_CHAT"],
+  ["VIP_FA", "NEXORA_VIP_FA_CHAT"],
+  ["PUBLIC_EN", "NEXORA_PUBLIC_EN_CHAT"],
+  ["VIP_EN", "NEXORA_VIP_EN_CHAT"],
 ];
 
 function isChannelId(value) {
@@ -15,10 +15,8 @@ function isChannelId(value) {
 function readDestinations(env) {
   const values = DESTINATION_ENV.map(([key, variable]) => ({ key, chatId: env[variable] }));
   const present = values.filter((item) => typeof item.chatId === "string" && item.chatId.length > 0);
-  if (present.length === 0) return [];
-  if (present.length !== DESTINATION_ENV.length) throw new Error("configure_all_four_channel_ids_or_none");
-  if (values.some((item) => !isChannelId(item.chatId))) throw new Error("invalid_channel_id_configuration");
-  return values;
+  if (present.some((item) => !isChannelReference(item.chatId))) throw new Error("invalid_channel_reference_configuration");
+  return present;
 }
 
 async function telegramCall({ token, method, params, fetchImpl, timeoutMs }) {
@@ -51,7 +49,7 @@ export async function runTelegramReadOnlyDiagnostic({ token, destinations = [], 
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) throw new Error("timeout_ms_out_of_range");
   if (!Array.isArray(destinations)) throw new Error("destinations_must_be_an_array");
   for (const item of destinations) {
-    if (!item || typeof item.key !== "string" || !/^[A-Z0-9_]{1,32}$/.test(item.key) || !isChannelId(item.chatId)) throw new Error("invalid_destination_configuration");
+    if (!item || typeof item.key !== "string" || !/^[A-Z0-9_]{1,32}$/.test(item.key) || !isChannelReference(item.chatId)) throw new Error("invalid_destination_configuration");
   }
   const methods = [];
   const identity = await telegramCall({ token, method: "getMe", params: {}, fetchImpl, timeoutMs });
@@ -65,9 +63,13 @@ export async function runTelegramReadOnlyDiagnostic({ token, destinations = [], 
     const chat = await telegramCall({ token, method: "getChat", params: { chat_id: destination.chatId }, fetchImpl, timeoutMs });
     methods.push("getChat");
     if (!chat.ok) { results.push({ destination: destination.key, chat, membership: { ok: false, kind: "not_checked" } }); continue; }
-    if (chat.result.id !== Number(destination.chatId)) { results.push({ destination: destination.key, chat: { ok: false, kind: "chat_identity_mismatch" }, membership: { ok: false, kind: "not_checked" } }); continue; }
+    const returnedIdIsValid = Number.isSafeInteger(chat.result.id) && chat.result.id < 0;
+    const referenceMatches = destination.chatId.startsWith("@")
+      ? typeof chat.result.username === "string" && chat.result.username.toLowerCase() === destination.chatId.slice(1).toLowerCase()
+      : chat.result.id === Number(destination.chatId);
+    if (!returnedIdIsValid || !referenceMatches) { results.push({ destination: destination.key, chat: { ok: false, kind: "chat_identity_mismatch" }, membership: { ok: false, kind: "not_checked" } }); continue; }
     if (chat.result.type !== "channel") { results.push({ destination: destination.key, chat: { ok: false, kind: "unexpected_chat_type" }, membership: { ok: false, kind: "not_checked" } }); continue; }
-    const member = await telegramCall({ token, method: "getChatMember", params: { chat_id: destination.chatId, user_id: identity.result.id }, fetchImpl, timeoutMs });
+    const member = await telegramCall({ token, method: "getChatMember", params: { chat_id: chat.result.id, user_id: identity.result.id }, fetchImpl, timeoutMs });
     methods.push("getChatMember");
     if (!member.ok) { results.push({ destination: destination.key, chat: { ok: true, type: "channel" }, membership: member }); continue; }
     if (typeof member.result.status !== "string") { results.push({ destination: destination.key, chat: { ok: true, type: "channel" }, membership: { ok: false, kind: "invalid_telegram_response", http_status: member.http_status } }); continue; }
@@ -79,7 +81,7 @@ export async function runTelegramReadOnlyDiagnostic({ token, destinations = [], 
 }
 
 function printHelp() {
-  const lines = ["NEXORA Local Telegram Read-only Diagnostic", "", "Required: TELEGRAM_BOT_TOKEN", "Optional (configure all four or none):", ...DESTINATION_ENV.map((item) => "  " + item[1]), "", "Read-only methods: getMe, getChat, getChatMember.", "Never sends messages or changes Telegram configuration.", "No Wrangler, Cloudflare account, paid service, or npm package required.", ""];
+  const lines = ["NEXORA Local Telegram Read-only Diagnostic", "", "Required: TELEGRAM_BOT_TOKEN", "Optional channel references (any subset; numeric private IDs or @public usernames):", ...DESTINATION_ENV.map((item) => "  " + item[1]), "", "Read-only methods: getMe, getChat, getChatMember.", "Never sends messages or changes Telegram configuration.", "No Wrangler, Cloudflare account, paid service, or npm package required.", ""];
   process.stdout.write(lines.join("\n"));
 }
 
