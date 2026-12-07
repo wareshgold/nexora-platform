@@ -41,6 +41,11 @@ test("deal identity is namespaced by server and privacy-safe account fingerprint
   assert.notEqual(first.rows[0].dealKey, otherAccount.rows[0].dealKey); assert.notEqual(first.rows[0].dealKey, otherServer.rows[0].dealKey);
 });
 test("exact broker symbol including suffix is retained", () => { const batch = adapt([fixture.deals[0]]); assert.equal(batch.symbol.name, "XAUUSD.ecn"); assert.equal(batch.rows[0].rawDeal.symbol, "XAUUSD.ecn"); });
+test("non-gold source symbols are rejected at the adapter boundary", () => {
+  const batch = adapt([fixture.deals[0]], { symbol: { ...fixture.symbol, name: "EURUSD" } });
+  assert.equal(batch.status, "SOURCE_ERROR");
+  assert.equal(batch.reason, "EXACT_XAUUSD_SYMBOL_REQUIRED");
+});
 test("missing account identity or exact symbol fails closed", () => {
   assert.equal(adapt([fixture.deals[0]], { account: { currency: "USD" } }).status, "SOURCE_ERROR");
   assert.equal(adapt([fixture.deals[0]], { symbol: { digits: 2 } }).status, "SOURCE_ERROR");
