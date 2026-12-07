@@ -23,6 +23,9 @@ function fakeFetch({ wrongChatId = null, failMethod = null } = {}) {
     if (failMethod === method) return new Response(JSON.stringify({ ok: false, error_code: 403, description: "sensitive provider detail" }), { status: 403 });
     if (method === "getMe") return ok({ id: 12345, is_bot: true, username: "NexoraTestBot" });
     if (method === "getChat") {
+      if (typeof params.chat_id === "string" && params.chat_id.startsWith("@")) {
+        return ok({ id: -1001234567890, type: "channel", username: params.chat_id.slice(1), title: "Test public channel" });
+      }
       const id = params.chat_id === wrongChatId ? "-1001999999999" : params.chat_id;
       return ok({ id: Number(id), type: "channel", title: "Test channel" });
     }
@@ -50,6 +53,24 @@ test("checks all four configured channels with exact identity and membership", a
   assert.deepEqual(result.methods_called, ["getMe", "getChat", "getChatMember", "getChat", "getChatMember", "getChat", "getChatMember", "getChat", "getChatMember"]);
   assert.ok(calls.every((item) => !item.method.toLowerCase().includes("send")));
   assert.ok(calls.every((item) => !JSON.stringify(item.params).includes(token)));
+});
+
+
+test("resolves a public channel username and checks membership using returned numeric ID", async () => {
+  const { calls, fetchImpl } = fakeFetch();
+  const result = await runTelegramReadOnlyDiagnostic({
+    token,
+    destinations: [{ key: "PUBLIC_FA", chatId: "@nexora_fa_official" }],
+    fetchImpl,
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.destinations[0], {
+    destination: "PUBLIC_FA",
+    chat: { ok: true, type: "channel" },
+    membership: { ok: true, status: "administrator", is_admin: true },
+  });
+  const memberCall = calls.find((item) => item.method === "getChatMember");
+  assert.equal(memberCall.params.chat_id, -1001234567890);
 });
 
 test("does not check membership if getChat identity differs", async () => {
