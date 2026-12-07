@@ -59,6 +59,7 @@ To test channel access, set all four channel ID environment variables in the sam
 - chat.ok=true: Telegram resolved the exact numeric ID and confirmed it is a channel.
 - membership.is_admin=true: Telegram reports the bot as an administrator. This is not proof of send permission; no message is sent in this diagnostic.
 - Public usernames are matched against Telegram's returned username, and membership is checked using the returned numeric channel ID.
+- `getChatMember` error descriptions are reduced to safe categories; raw descriptions, token, API URL, and numeric channel IDs are not output.
 - timeout / transport_error: local Node-to-Telegram transport is not proven. Investigate process-level network/proxy behavior without changing machine-wide settings.
 - telegram_api_error: Telegram returned an application/HTTP error; only status and numeric error code are retained.
 - Exit code 0: all requested read-only checks passed.
