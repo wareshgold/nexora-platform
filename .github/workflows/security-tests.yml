@@ -12,6 +12,7 @@ on:
       - "src/diagnostics/**"
       - "src/signals/**"
       - "src/reporting/**"
+      - "scripts/reporting/**"
       - "db/migrations/**"
       - "tests/security/**"
       - "tests/signals/**"
@@ -38,6 +39,7 @@ on:
       - "src/diagnostics/**"
       - "src/signals/**"
       - "src/reporting/**"
+      - "scripts/reporting/**"
       - "db/migrations/**"
       - "tests/security/**"
       - "tests/signals/**"
@@ -85,6 +87,16 @@ jobs:
           test "${#TEST_FILES[@]}" -gt 0
           printf 'TOTAL_TEST_FILES=%s\n' "${#TEST_FILES[@]}"
           node --test "${TEST_FILES[@]}"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run read-only MT5 collector tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests/reporting -p "test_*.py" -v
 
       - name: Validate migrations and attempt ledger against local Cloudflare D1 runtime
         shell: bash
