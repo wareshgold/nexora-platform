@@ -8,6 +8,7 @@ function isRecord(value) {
     (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 }
 function requiredText(value) { return typeof value === "string" && value.trim().length > 0; }
+function isExactGoldSymbol(value) { return typeof value === "string" && /^XAUUSD(?:$|[._-][A-Za-z0-9][A-Za-z0-9._-]*)$/i.test(value); }
 function cloneJsonValue(value, path = "value") {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") { if (!Number.isFinite(value)) throw new TypeError("non_finite_number:" + path); return value; }
