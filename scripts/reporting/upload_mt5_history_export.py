@@ -26,6 +26,7 @@ from urllib.request import (
 
 ENDPOINT_PATH = "/admin/api/reporting/mt5-history/ingest"
 MAX_DEALS_PER_REQUEST = 250
+MAX_BATCH_BODY_BYTES = 1_500_000
 MAX_EXPORT_BYTES = 64 * 1024 * 1024
 MAX_RESPONSE_BYTES = 64 * 1024
 
@@ -84,18 +85,40 @@ def _load_export(path: Path) -> dict[str, Any]:
 
 def _batches(envelope: dict[str, Any]):
     rows = envelope["rows"]
-    if not rows:
-        yield {**envelope, "sourceRowCount": 0, "rows": []}
-        return
-    for offset in range(0, len(rows), MAX_DEALS_PER_REQUEST):
-        chunk = rows[offset:offset + MAX_DEALS_PER_REQUEST]
-        yield {
+
+    def make_batch(chunk: list[Any]) -> dict[str, Any]:
+        return {
             **envelope,
             "sourceRowCount": len(chunk),
             "rows": chunk,
             "quarantinedRows": [],
         }
 
+    if not rows:
+        batch = make_batch([])
+        size = len(json.dumps(batch, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+        if size > MAX_BATCH_BODY_BYTES:
+            raise ValueError("single_empty_batch_exceeds_request_limit")
+        yield batch
+        return
+
+    chunk: list[Any] = []
+    for row in rows:
+        candidate = chunk + [row]
+        candidate_batch = make_batch(candidate)
+        candidate_size = len(json.dumps(candidate_batch, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+        if len(candidate) > MAX_DEALS_PER_REQUEST or candidate_size > MAX_BATCH_BODY_BYTES:
+            if not chunk:
+                raise ValueError("single_deal_exceeds_request_body_limit")
+            yield make_batch(chunk)
+            chunk = [row]
+            single_size = len(json.dumps(make_batch(chunk), ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+            if single_size > MAX_BATCH_BODY_BYTES:
+                raise ValueError("single_deal_exceeds_request_body_limit")
+        else:
+            chunk = candidate
+    if chunk:
+        yield make_batch(chunk)
 
 def _decode_response(raw: bytes) -> dict[str, Any]:
     if len(raw) > MAX_RESPONSE_BYTES:
