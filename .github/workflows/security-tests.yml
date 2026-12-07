@@ -166,3 +166,48 @@ jobs:
           fi
           echo "D1_LOCAL_MT5_HISTORY_EVIDENCE_SMOKE=PASS"
           echo "D1_LOCAL_MT5_HISTORY_IMMUTABILITY=PASS"
+
+
+      - name: Validate immutable Runner lifecycle event evidence in isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-runner-events"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-lifecycle-event-local-smoke.sql
+
+          set +e
+          UPDATE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-lifecycle-event-update-reject.sql 2>&1)"
+          UPDATE_STATUS=$?
+          DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-lifecycle-event-delete-reject.sql 2>&1)"
+          DELETE_STATUS=$?
+          CONFLICT_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-lifecycle-event-conflict-delete-reject.sql 2>&1)"
+          CONFLICT_DELETE_STATUS=$?
+          set -e
+
+          if [ "${UPDATE_STATUS}" -eq 0 ] || ! grep -q "runner_lifecycle_event_evidence_immutable" <<< "${UPDATE_OUTPUT}"; then
+            printf '%s\\n' "${UPDATE_OUTPUT}"
+            echo "Expected Runner event evidence update rejection was not observed."
+            exit 1
+          fi
+          if [ "${DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_lifecycle_event_evidence_immutable" <<< "${DELETE_OUTPUT}"; then
+            printf '%s\\n' "${DELETE_OUTPUT}"
+            echo "Expected Runner event evidence delete rejection was not observed."
+            exit 1
+          fi
+          if [ "${CONFLICT_DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_lifecycle_event_conflicts_append_only" <<< "${CONFLICT_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${CONFLICT_DELETE_OUTPUT}"
+            echo "Expected Runner event conflict delete rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_RUNNER_EVENT_EVIDENCE_SMOKE=PASS"
+          echo "D1_LOCAL_RUNNER_EVENT_IMMUTABILITY=PASS"
