@@ -2,6 +2,7 @@ import { D1SecurityRepository } from "../repositories/d1-security-repository.mjs
 import { createTelegramWebhookHandler } from "../security/webhook-handler.mjs";
 import { createAdminAuthHandler } from "../security/admin-auth-handler.mjs";
 import { createAdminAuthorizationMiddleware } from "../security/admin-authorization-middleware.mjs";
+import { createGoldReportingAdminRoutes } from "../reporting/mt5-history-admin-route.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -23,6 +24,9 @@ export function createNexoraWorker(options) {
     throw new TypeError("dispatchTelegramUpdate function required");
   }
   const repositoryFactory = options.repositoryFactory ?? ((db) => new D1SecurityRepository(db));
+  const adminRoutes = options.enableGoldReportingIngest === true
+    ? { ...createGoldReportingAdminRoutes(options.goldReportingOptions), ...(options.adminRoutes ?? {}) }
+    : (options.adminRoutes ?? {});
 
   return {
     async fetch(request, env) {
@@ -45,7 +49,7 @@ export function createNexoraWorker(options) {
         const authorize = createAdminAuthorizationMiddleware({
           repository: repositoryFactory(env.DB),
           verifyAccess: options.verifyAccessToken,
-          routes: options.adminRoutes ?? {},
+          routes: adminRoutes,
         });
         return authorize(request, env);
       }
