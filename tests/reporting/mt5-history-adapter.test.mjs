@@ -77,3 +77,11 @@ test("unverified upstream query completeness is never promoted to complete", () 
   assert.equal(batch.complete, false);
   assert.equal(batch.reason, "SOURCE_COMPLETENESS_UNVERIFIED");
 });
+
+test("deal rows for a different symbol are quarantined, never normalized into gold", () => {
+  const batch = adapt([{ ...fixture.deals[0], symbol: "XAUUSD" }]);
+  assert.equal(batch.rows.length, 0);
+  assert.equal(batch.quarantinedRows.length, 1);
+  assert.equal(batch.quarantinedRows[0].reason, "DEAL_SYMBOL_MISMATCH");
+  assert.equal(batch.complete, false);
+});
