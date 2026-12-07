@@ -95,7 +95,9 @@ test("non-gold and mismatched projected events cannot be written directly", asyn
   const { d1, sqlite } = database();
   const repository = new D1RunnerLifecycleEventEvidenceRepository(d1);
   const nonGold = adapted([{ ...sourceEvents[0], symbol: "EURUSD" }]);
-  await assert.rejects(() => repository.ingestBatch({ ...nonGold, account }), /invalid_runner_event_batch/);
+  const rejected = await repository.ingestBatch({ ...nonGold, account });
+  assert.equal(rejected.accepted, false);
+  assert.equal(rejected.complete, false);
   const mismatched = adapted([sourceEvents[0]]);
   await assert.rejects(() => repository.ingestBatch({
     ...mismatched, account, events: [{ ...mismatched.events[0], symbol: "EURUSD" }],
@@ -124,9 +126,11 @@ test("all events for a signal can be retrieved without interpreting lifecycle ou
     accountFingerprint: account.accountFingerprint,
     signalId: "XAUUSD.ecn:1796649540:BUY",
   });
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].event_type, "TELEGRAM_DEAL_LIFECYCLE");
-  assert.equal(rows[0].rawEvent.entry, 0);
+  assert.equal(rows.status, "LINKED");
+  assert.equal(rows.events.length, 3);
+  assert.deepEqual(rows.events.map((row) => row.event_type).sort(),
+    ["PENDING_ORDER_LIFECYCLE", "POSITION_LIFECYCLE", "TRAIL_UPDATE"].sort().concat(["TELEGRAM_DEAL_LIFECYCLE"]).sort());
+  assert.ok(rows.events.some((row) => row.event_type === "TELEGRAM_DEAL_LIFECYCLE" && row.rawEvent.entry === 0));
 });
 
 test("event evidence and conflict evidence are append-only", async () => {
@@ -151,4 +155,21 @@ test("quarantined-only batch cannot claim acceptance or completeness", async () 
   assert.equal(result.accepted, false);
   assert.equal(result.complete, false);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_lifecycle_event_evidence").get().n, 0);
+});
+
+
+test("persisted correlation refuses to select one signal when broker IDs connect two signals", async () => {
+  const { d1 } = database();
+  const repository = new D1RunnerLifecycleEventEvidenceRepository(d1);
+  const second = { ...sourceEvents[1], deal: 66416666,
+    signal_id: "XAUUSD.ecn:1796649600:SELL", theoretical_entry: 3788.58,
+    theoretical_sl: 3793.14, theoretical_tp: 3770.34 };
+  await repository.ingestBatch({ ...adapted([sourceEvents[1], second]), account });
+  const result = await repository.listBySignal({
+    serverNamespace: account.serverNamespace,
+    accountFingerprint: account.accountFingerprint,
+    signalId: sourceEvents[1].signal_id,
+  });
+  assert.equal(result.status, "AMBIGUOUS");
+  assert.equal(result.events.length, 0);
 });
