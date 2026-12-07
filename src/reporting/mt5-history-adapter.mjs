@@ -61,7 +61,7 @@ export function adaptMt5HistoryDeals(input) {
     return sourceError("ACCOUNT_NAMESPACE_OR_CURRENCY_MISSING", input);
   }
   if (!isRecord(symbol) || !requiredText(symbol.name)) return sourceError("EXACT_SYMBOL_NAME_MISSING", input);
-  if (result === null || result === undefined) return sourceError("HISTORY_API_RETURNED_NONE", input);
+  if (result === null || result === undefined) return sourceError(input.sourceErrorReason ?? "HISTORY_API_RETURNED_NONE", input);
   if (!Array.isArray(result)) return sourceError("HISTORY_API_RESULT_NOT_ARRAY", input);
 
   let safeAccount, safeSymbol, safeQuery, safeTerminal, safeCapturedAt;
