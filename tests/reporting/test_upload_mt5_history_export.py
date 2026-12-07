@@ -82,6 +82,15 @@ class UploaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "quarantined_rows_require_manual_review"):
                 MODULE._load_export(path)
 
+    def test_non_gold_export_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "export.json"
+            source = export([{"ticket": 1}])
+            source["symbol"]["name"] = "EURUSD"
+            path.write_text(json.dumps(source), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exact_xauusd_symbol"):
+                MODULE._load_export(path)
+
     def test_upload_sends_cloudflare_service_token_and_csrf_then_reports_partial(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "export.json"
