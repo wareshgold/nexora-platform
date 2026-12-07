@@ -99,7 +99,7 @@ These RR1–RR3 values are display price levels only. The source does not create
 
 ## Runner lifecycle event stream
 
-`src/reporting/runner-lifecycle-event-adapter.mjs` is a pure adapter for structured Runner JSON events or newline-delimited JSON. It retains each accepted raw event, extracts explicit signal/order/position/deal identifiers, and quarantines malformed, unsupported, or non-XAUUSD events.
+`src/reporting/runner-lifecycle-event-adapter.mjs` is a pure adapter for structured Runner JSON events or newline-delimited JSON. It retains each accepted raw event, extracts explicit signal/order/position/deal identifiers, and quarantines malformed, unsupported, or non-XAUUSD events. `correlateRunnerLifecycleEvents()` groups records only through matching explicit identifiers; order and position namespaces are not joined merely because their numeric values match, and conflicting signal IDs produce an ambiguous group.
 
 For a `TELEGRAM_DEAL_LIFECYCLE` record with an explicit BUY/SELL suffix in `signal_id` and numeric theoretical Entry/SL/TP, it exposes display-only RR1–RR4 prices through the existing projection. RR1–RR3 are not separate broker orders and this projection does not assert target touch/fill.
 
