@@ -381,3 +381,11 @@ Out of scope and not authorized:
 - Telegram publication, D1 migration, Worker integration/deployment, or production cutover.
 
 **Canonical rule warning:** This is a reporting contract draft. Unresolved geometry, fill semantics, execution behavior, and calculation conventions remain explicitly unresolved until confirmed from authoritative source evidence and approved.
+
+## 17. Repository lifecycle source audit
+
+A read-only audit of the existing lifecycle event evidence is maintained in [NEXORA_GOLD_LIFECYCLE_EVENT_SOURCE_AUDIT.md](NEXORA_GOLD_LIFECYCLE_EVENT_SOURCE_AUDIT.md).
+
+That audit currently finds that TP1 reached, risk-free activation, final trailing exit, and customer-facing SL-hit classification are not yet proven by the inspected source evidence. Raw deal and trailing observations must not be promoted to those customer-facing outcomes without source and owner resolution.
+
+This reference does not change the unresolved decisions in this contract and does not authorize a collector connection, Runner change, Worker/D1 integration, Telegram send, publication, or deployment.
