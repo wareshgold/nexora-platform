@@ -8,8 +8,10 @@ const DESTINATION_ENV = [
   ["VIP_EN", "NEXORA_VIP_EN_CHAT"],
 ];
 
-function isChannelId(value) {
-  return typeof value === "string" && /^-100\d{6,}$/.test(value) && Number.isSafeInteger(Number(value));
+function isChannelReference(value) {
+  if (typeof value !== "string") return false;
+  if (/^-100\d{6,}$/.test(value)) return Number.isSafeInteger(Number(value));
+  return /^@[A-Za-z0-9_]{5,32}$/.test(value);
 }
 
 function readDestinations(env) {
