@@ -1,3 +1,5 @@
+import { adaptRunnerLifecycleEvents, correlateRunnerLifecycleEvents } from "./runner-lifecycle-event-adapter.mjs";
+
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) &&
     (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
@@ -110,11 +112,24 @@ export class D1RunnerLifecycleEventEvidenceRepository {
     const signalId = requiredString(input.signalId, "signal_id", 256);
     const result = await this.db.prepare(
       `SELECT * FROM runner_lifecycle_event_evidence
-       WHERE server_namespace=? AND account_fingerprint=? AND signal_id=?
+       WHERE server_namespace=? AND account_fingerprint=?
        ORDER BY source_ts_utc,id`,
-    ).bind(serverNamespace, accountFingerprint, signalId).all();
-    return Object.freeze((result.results ?? []).map((row) => Object.freeze({
-      ...row, rawEvent: JSON.parse(row.raw_event_json),
-    })));
+    ).bind(serverNamespace, accountFingerprint).all();
+    const rows = result.results ?? [];
+    const adapted = adaptRunnerLifecycleEvents(rows.map((row) => JSON.parse(row.raw_event_json)));
+    const correlation = correlateRunnerLifecycleEvents(adapted);
+    const group = correlation.groups.find((item) => item.signalId === signalId);
+    if (group) {
+      return Object.freeze({
+        status: "LINKED",
+        events: Object.freeze(group.eventIndexes.map((index) => Object.freeze({
+          ...rows[index], rawEvent: JSON.parse(rows[index].raw_event_json),
+        }))),
+      });
+    }
+    const ambiguous = correlation.groups.find((item) =>
+      item.status === "AMBIGUOUS_SIGNAL_LINK" && item.conflictingSignalIds.includes(signalId));
+    if (ambiguous) return Object.freeze({ status: "AMBIGUOUS", events: Object.freeze([]) });
+    return Object.freeze({ status: "NO_LINK", events: Object.freeze([]) });
   }
 }
