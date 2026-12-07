@@ -142,7 +142,8 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
 
         return {
             "status": "OK_EMPTY" if len(rows) == 0 else "OK_WITH_ROWS",
-            "complete": True,
+            "complete": False,
+            "completeness": "UNVERIFIED_SOURCE_QUERY_LIMITS",
             "reason": None,
             "query": {
                 "from_epoch_utc": args.from_epoch_utc,
