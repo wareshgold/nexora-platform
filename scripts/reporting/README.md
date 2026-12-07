@@ -95,3 +95,18 @@ The audited V3.1 candidate stores one TP field configured at 4R, alongside theor
 `src/reporting/gold-rr-price-projection.mjs` validates the source Risk against Entry/SL and the source TP against 4R. It derives RR1–RR3 from the owner's clarified display convention and preserves the source TP as RR4. `src/reporting/gold-signal-view-model.mjs` then maps only an XAUUSD-family source candidate into the Persian initial-signal renderer's view model.
 
 These RR1–RR3 values are display price levels only. The source does not create separate broker TP orders for them, and their calculation does not prove a price touch, fill, partial close, or TP1 outcome. Do not connect this projection to lifecycle notifications without a separate approved touch/fill contract.
+
+
+## Runner lifecycle event stream
+
+`src/reporting/runner-lifecycle-event-adapter.mjs` is a pure adapter for structured Runner JSON events or newline-delimited JSON. It retains each accepted raw event, extracts explicit signal/order/position/deal identifiers, and quarantines malformed, unsupported, or non-XAUUSD events.
+
+For a `TELEGRAM_DEAL_LIFECYCLE` record with an explicit BUY/SELL suffix in `signal_id` and numeric theoretical Entry/SL/TP, it exposes display-only RR1–RR4 prices through the existing projection. RR1–RR3 are not separate broker orders and this projection does not assert target touch/fill.
+
+The adapter intentionally preserves MT5 enum fields (`entry`, `reason`, `type`, `state_code`) without assigning lifecycle meanings. It also preserves trail request evidence without treating it as proof of a broker read-back or Risk Free event. No D1, Worker, MT5, Telegram, Outbox, or publication integration is enabled.
+
+Focused tests:
+
+```bash
+node --test tests/reporting/runner-lifecycle-event-adapter.test.mjs
+```
