@@ -78,6 +78,8 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         mt5 = FakeMT5(deals=[deal, other], history_result=[deal, other])
         result = MODULE.collect_history(mt5, args())
         self.assertEqual(result["status"], "OK_WITH_ROWS")
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["completeness"], "UNVERIFIED_SOURCE_QUERY_LIMITS")
         self.assertEqual(result["sourceRowCount"], 1)
         self.assertEqual(result["rows"][0]["ticket"], 101)
         self.assertEqual(result["rows"][0]["time_msc"], 1796070600123)
