@@ -123,3 +123,29 @@ Official Cloudflare documentation reviewed 2026-12-07:
 | Telegram controlled staging | NOT AUTHORIZED / NOT STARTED | Requires prior gates and explicit approval |
 
 **Conclusion:** the strongest next step is not TUN/Xray work, Queues or Durable Objects. It is one clean, read-only `wrangler dev --remote` health probe against the isolated database. If it passes, the simplest defensible design is Runner HTTPS → Cloudflare-hosted Worker → D1 outbox/attempt ledger → controlled Telegram sender. Keep the existing Outbox as the source of truth; introduce Queuing or Durable Objects only when a measured requirement proves they are needed.
+
+
+## 8. Operator output received after the initial audit
+
+The operator supplied the beginning of a Preview run report. It confirms the intended isolated database UUID, temporary remote-preview mode, one GET, SELECT 1 only, and the absence of migrations, repository methods, writes, Telegram calls and production deployment. The report then ends at:
+
+```text
+PROBE_ERROR=Proxy environment variables detected. We'll use your proxy for fetch requests.
+```
+
+No HTTP_STATUS, RESPONSE_BODY, dispatch marker, or Worker stdout/stderr evidence was included. Therefore the run is **BLOCKED before a provable health response**; it is not evidence that Cloudflare D1 failed.
+
+### Hypothesis: Windows PowerShell 5.1 native stderr handling
+
+The script sets `$ErrorActionPreference = "Stop"` and invokes Wrangler's native `npx.cmd ... d1 info ... 2>&1`. A non-fatal Wrangler warning emitted on stderr may be surfaced by Windows PowerShell 5.1 as a NativeCommandError and promoted to a terminating error before the remote preview starts. The warning text and missing HTTP fields are consistent with this hypothesis, but do not prove it.
+
+### Safe corrective change
+
+On this audit branch only, the D1 preflight invocation now temporarily sets `$ErrorActionPreference = "Continue"` while collecting merged native output, restores the prior preference in `finally`, and continues to use the native exit code plus exact database UUID match as the success gate. This is a narrow PowerShell compatibility fix; it does not suppress a nonzero Wrangler exit or relax the database identity check.
+
+- Updated script: `scripts/probe_attempt_ledger_remote_d1_cloudflare_preview_readonly.ps1`
+- Fix commit: `701aafc29f5eb695f81f3a996b8905ef65006a1d8db214a16d06aff27a248330`
+- New script blob: `0ecca800dda38d3530033ee3de415af879ae77b430670ff4d31c20bfca6fb4e1`
+- Runtime verification: **NOT YET RUN**. Do not mark the original probe PASS or FAIL.
+
+Next action is to inspect the existing local evidence/log files from the interrupted run, then run the corrected script exactly once only if those files confirm no HTTP request was issued and no completed Preview result exists. Preserve the interrupted run's evidence; do not overwrite it.
