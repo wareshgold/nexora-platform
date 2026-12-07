@@ -32,3 +32,13 @@ Base: 57f7ab6e5c0b073eeec40b8235e03305cbc5a3d63987677881e98c47b6abe99a
 ## Next gate
 
 Run the updated committed test file in a fresh Windows worktree. Then perform read-only checks for the two public channels using their established @usernames. Private VIP channels remain blocked until their numeric IDs are obtained from the existing authorized configuration. Do not send a message.
+
+## Public-channel audit evidence — 2026-12-07 11:44 +03:30
+
+- Updated client test suite: PASS, 8/8 before the latest safe-error-classification patch.
+- Live local Telegram calls: getMe PASS; getChat PASS for both @nexora_fa_official and @nexora_en_official; getChatMember returned HTTP 400 for both.
+- No message was sent; no Cloudflare request was made.
+- The previous client intentionally discarded Telegram's error description, so the exact cause of the two HTTP 400 responses is unknown.
+- The client was updated to map a small allowlist of Telegram error-description patterns into coarse safe_reason values, without returning the raw provider description. Added two synthetic tests for membership-not-found and inaccessible-member-list cases.
+- Latest synthetic test count is expected to be 10; NOT YET EXECUTED after this patch.
+- Next gate: run syntax + 10 offline tests, then repeat only the same read-only checks for the two public channels. No Telegram message-send method is included.
