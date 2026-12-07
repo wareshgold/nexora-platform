@@ -149,3 +149,46 @@ On this audit branch only, the D1 preflight invocation now temporarily sets `$Er
 - Runtime verification: **NOT YET RUN**. Do not mark the original probe PASS or FAIL.
 
 Next action is to inspect the existing local evidence/log files from the interrupted run, then run the corrected script exactly once only if those files confirm no HTTP request was issued and no completed Preview result exists. Preserve the interrupted run's evidence; do not overwrite it.
+
+
+## 9. Two completed Preview attempts: request reached ProxyWorker, Worker dispatch unproven
+
+The operator supplied six local artifacts from two attempts (timestamps 2026-12-06T11:13:53Z and 2026-12-06T12:26:51Z). Each attempt contains a report, stdout log and stderr log.
+
+Both attempts show:
+
+- Wrangler reported the local preview listener ready on `127.0.0.1:8793`.
+- Exactly one authenticated GET was sent to `/__test/attempt-ledger/health`.
+- HTTP 500 response body: `Error: internal error; reference = <opaque-reference>`.
+- stderr: `Error inside ProxyWorker ... GET ... (failed after 3 attempts): internal error`.
+- No `[NEXORA_REMOTE_D1_DISPATCH_PROBE]` marker was captured.
+
+Classification: **BLOCKED at the Wrangler/Miniflare ProxyWorker request path; Worker fetch entry and D1 query are not proven to have run.** This is not a D1 SQL failure result and not a successful health check. The two opaque reference IDs must be preserved in the original evidence files; do not treat them as credentials.
+
+Artifact SHA256 values supplied by the operator:
+
+| Artifact | SHA256 |
+|---|---|
+| 20261206T111353Z.stderr.log | `06F8D46DEAC47538FF4DAAD0867DE7577E2A96F36A053A5DF886B46FC6EACE4C` |
+| 20261206T111353Z.stdout.log | `F88A010E6A1CD8E02942B6CC94652003EC464B81AF266C904AB73B670B595E68` |
+| 20261206T111353Z.txt | `BDE7A631AAF4AABC3946E4B28617759146612317733A487851749B148FC85636` |
+| 20261206T122651Z.stderr.log | `9B2D92D996011C83D1F770B5DEE7A0F323B65540A74E0393BD9E7B8141EE36BD` |
+| 20261206T122651Z.stdout.log | `47543C4D971A0555633D3014539C1F935DA478C8ADF58BA208E1B5F64D77ECE7` |
+| 20261206T122651Z.txt | `C8243D37E32BC6A04F71AF2858222F43BB7DA35397D742D2D691DA99F180BB4F` |
+
+### Related upstream investigation
+
+Cloudflare Workers SDK issue [#15421](https://github.com/cloudflare/workers-sdk/issues/15421) reports internal errors in long-lived remote-binding sessions and a later ProxyWorker failure. Its maintainer discussion links the fetch-only remote-binding RPC-session defect to [PR #15432](https://github.com/cloudflare/workers-sdk/pull/15432), merged 2026-09-08. That PR lazily creates the unused RPC/WebSocket session and explicitly explains that fetch-only D1/R2 requests used HTTP while an unrelated eager RPC session generated delayed internal errors. The fix was included in Wrangler 4.131.0; this probe pins 4.171.0, so simply upgrading Wrangler to a version containing that fix is not a justified next action.
+
+Important distinction: PR #15432 addresses delayed background errors from an unused RPC session; it does **not** establish the cause of these immediate GET failures that return HTTP 500 after three ProxyWorker retries. The upstream issue also describes longer-session degradation, so it is related evidence, not a proven root cause for this reproduction.
+
+Other upstream reports document ProxyWorker failures in environments with HTTP proxy variables or TLS interception. This makes the proxy/network path a testable hypothesis, especially because Wrangler logged that proxy environment variables were detected. However, the current evidence does not prove that the configured proxy caused the failure. Do not change system proxy, v2rayN/Xray/TUN, certificates, or account configuration as part of this investigation.
+
+### Next diagnostic gate
+
+1. Preserve all six artifacts; do not rerun the old script.
+2. Record the names (not secrets) of proxy-related environment variables and their sanitized scheme/host/port, plus WinHTTP proxy state. Do not expose credentials or full proxy URLs.
+3. Review Wrangler debug logs and Cloudflare reference IDs for both attempts.
+4. Design one isolated, reversible, process-scoped A/B only after the proxy inventory is understood. No machine-wide proxy changes. One GET / SELECT 1 maximum per approved attempt.
+
+The PowerShell stderr-handling patch from commit `701aafc` remains a separate compatibility fix. It does not address the observed ProxyWorker HTTP 500 and has not been runtime-verified.
