@@ -20,6 +20,7 @@ from typing import Any
 
 
 FINGERPRINT_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
+GOLD_SYMBOL_RE = re.compile(r"^XAUUSD(?:$|[._-][A-Za-z0-9][A-Za-z0-9._-]*)$", re.IGNORECASE)
 
 
 def _value(obj: Any, name: str, default: Any = None) -> Any:
@@ -55,8 +56,8 @@ def validate_args(args: argparse.Namespace) -> None:
         raise ValueError("invalid_expected_server")
     if args.account_fingerprint and not FINGERPRINT_RE.fullmatch(args.account_fingerprint):
         raise ValueError("invalid_account_fingerprint")
-    if not args.symbol or args.symbol.strip() != args.symbol:
-        raise ValueError("invalid_exact_symbol")
+    if not args.symbol or args.symbol.strip() != args.symbol or not GOLD_SYMBOL_RE.fullmatch(args.symbol):
+        raise ValueError("exact_xauusd_symbol_required")
     if not isinstance(args.from_epoch_utc, int) or not isinstance(args.to_epoch_utc, int):
         raise ValueError("invalid_epoch_bounds")
     if args.from_epoch_utc < 0 or args.to_epoch_utc <= args.from_epoch_utc:
