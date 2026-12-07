@@ -137,6 +137,12 @@ test("event evidence and conflict evidence are append-only", async () => {
   const { d1, sqlite } = database();
   const repository = new D1RunnerLifecycleEventEvidenceRepository(d1);
   await repository.ingestBatch({ ...adapted([sourceEvents[0]]), account });
+  sqlite.prepare(`INSERT INTO runner_lifecycle_event_conflicts
+    (server_namespace,account_fingerprint,event_sha256,existing_raw_event_json,
+     incoming_raw_event_json,reason_code,detected_at)
+    VALUES (?,?,?,?,?,?,?)`).run("OtetGroup-MT5", account.accountFingerprint, "d".repeat(64),
+      '{"event":"TRAIL_UPDATE"}', '{"event":"TRAIL_UPDATE","success":false}',
+      "EVENT_HASH_PAYLOAD_MISMATCH", "2026-12-07T12:00:00.000Z");
   assert.throws(() => sqlite.prepare("UPDATE runner_lifecycle_event_evidence SET event_type='OTHER'").run(),
     /runner_lifecycle_event_evidence_immutable/);
   assert.throws(() => sqlite.prepare("DELETE FROM runner_lifecycle_event_evidence").run(),
