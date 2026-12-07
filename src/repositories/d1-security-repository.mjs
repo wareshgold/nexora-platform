@@ -90,6 +90,7 @@ export class D1SecurityRepository {
       ["admin.login_denied", "admin_auth"],
       ["admin.logout", "admin_auth"],
       ["admin.authorization_denied", "admin_api"],
+      ["reporting.mt5_history_ingest", "reporting"],
     ]);
     if (!event || allowedActions.get(event.action) !== event.resourceType
       || !["success", "denied", "failure"].includes(event.outcome)
