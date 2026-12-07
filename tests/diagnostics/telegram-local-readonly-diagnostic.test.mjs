@@ -14,7 +14,7 @@ function ok(result, status = 200) {
   return new Response(JSON.stringify({ ok: true, result }), { status, headers: { "content-type": "application/json" } });
 }
 
-function fakeFetch({ wrongChatId = null, failMethod = null } = {}) {
+function fakeFetch({ wrongChatId = null, failMethod = null, canPostMessages = true, memberStatus = "administrator", omitPostPermission = false } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     const method = url.split("/").pop();
@@ -29,7 +29,11 @@ function fakeFetch({ wrongChatId = null, failMethod = null } = {}) {
       const id = params.chat_id === wrongChatId ? "-1001999999999" : params.chat_id;
       return ok({ id: Number(id), type: "channel", title: "Test channel" });
     }
-    if (method === "getChatMember") return ok({ status: "administrator" });
+    if (method === "getChatMember") {
+      const member = { status: memberStatus };
+      if (!omitPostPermission && memberStatus === "administrator") member.can_post_messages = canPostMessages;
+      return ok(member);
+    }
     throw new Error("unexpected_method");
   };
   return { calls, fetchImpl };
@@ -67,10 +71,61 @@ test("resolves a public channel username and checks membership using returned nu
   assert.deepEqual(result.destinations[0], {
     destination: "PUBLIC_FA",
     chat: { ok: true, type: "channel" },
-    membership: { ok: true, status: "administrator", is_admin: true },
+    membership: { ok: true, status: "administrator", is_admin: true, can_post_messages: true },
   });
   const memberCall = calls.find((item) => item.method === "getChatMember");
   assert.equal(memberCall.params.chat_id, -1001234567890);
+});
+
+test("reports can_post_messages=true for channel administrators with posting permission", async () => {
+  const { fetchImpl } = fakeFetch({ canPostMessages: true });
+  const result = await runTelegramReadOnlyDiagnostic({
+    token,
+    destinations: [{ key: "PUBLIC_FA", chatId: "@nexora_fa_official" }],
+    fetchImpl,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.destinations[0].membership.is_admin, true);
+  assert.equal(result.destinations[0].membership.can_post_messages, true);
+});
+
+test("fails closed when a channel administrator cannot post messages", async () => {
+  const { fetchImpl } = fakeFetch({ canPostMessages: false });
+  const result = await runTelegramReadOnlyDiagnostic({
+    token,
+    destinations: [{ key: "PUBLIC_FA", chatId: "@nexora_fa_official" }],
+    fetchImpl,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.destinations[0].membership.is_admin, true);
+  assert.equal(result.destinations[0].membership.can_post_messages, false);
+});
+
+test("fails closed when Telegram omits the administrator post permission field", async () => {
+  const { fetchImpl } = fakeFetch({ omitPostPermission: true });
+  const result = await runTelegramReadOnlyDiagnostic({
+    token,
+    destinations: [{ key: "PUBLIC_FA", chatId: "@nexora_fa_official" }],
+    fetchImpl,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.destinations[0].membership.can_post_messages, null);
+});
+
+test("treats a channel creator as having posting permission", async () => {
+  const { fetchImpl } = fakeFetch({ memberStatus: "creator" });
+  const result = await runTelegramReadOnlyDiagnostic({
+    token,
+    destinations: [{ key: "PUBLIC_FA", chatId: "@nexora_fa_official" }],
+    fetchImpl,
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.destinations[0].membership, {
+    ok: true,
+    status: "creator",
+    is_admin: true,
+    can_post_messages: true,
+  });
 });
 
 test("does not check membership if getChat identity differs", async () => {
