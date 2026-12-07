@@ -1,0 +1,125 @@
+# NEXORA Cloudflare Connectivity & Delivery Audit — 2026-12-07
+
+**Status:** Phase 1 repository evidence recovered; Cloudflare runtime probe remains unexecuted/unverified.
+**Audit base:** `c22bc1d4584faeaba6eb0853e938a5aed9ed195e083cbd79f8b799e6cc175762`
+**Protected snapshot:** `snapshot/nexora-status-2026-12-07` at `e299e250c0fb45e4a72bf6ef97b549cf22ec8c4f1ad6b01a4495373a4d6cd7e3`
+**Audit branch:** `feature/cloudflare-delivery-audit-20261207`
+
+This is an additive research record. It does not modify the source diagnostic branch or snapshot branch, deploy a Worker, change Cloudflare resources, apply migrations, call Telegram, or touch Runner/MT5/network configuration.
+
+## 1. Git and evidence baseline
+
+- The source commit and snapshot commit both resolve in GitHub.
+- The snapshot commit adds only `docs/operations/NEXORA_STATUS_SNAPSHOT_2026-12-07.md`; its recorded source SHA matches the supplied baseline.
+- GitHub Actions API reports **zero workflow runs** for source SHA `c22bc1d...`; commit combined status has no status contexts. Do not infer CI pass from the test inventory.
+- The snapshot records 135 paths, 28 security/signal test files, and six SQL migrations. The current commit tree confirms migrations `db/migrations/0001` through `0006`, the CI workflow, probe scripts, Worker entrypoints, outbox repository and classifier.
+- The repository tree contains no root `package.json`; the workflow invokes `node --test` directly and pins Node 22 and Wrangler 4.171.0. The local Windows Node/Wrangler versions were not observable through GitHub and remain unverified.
+- GitHub cannot reveal the user's local working-tree/ignored state. No claim is made that any local worktree is clean.
+
+## 2. Prior diagnostics — do not repeat
+
+### Local Worker + remote D1 binding
+
+Existing records describe:
+- Wrangler CLI remote D1 `SELECT 1` succeeded (separate CLI path).
+- Local Worker remote binding health returned HTTP 503 after about 21.5 seconds, empty response body and empty Wrangler stderr.
+- A dispatch-boundary wrapper was added to distinguish fetch entry/return/throw.
+- Earlier workerd TCP attempts timed out while Wrangler's Node process connected. This is a network/runtime-path hypothesis, not a proven root cause.
+
+### Remote Cloudflare Preview
+
+The existing script is `scripts/probe_attempt_ledger_remote_d1_cloudflare_preview_readonly.ps1` (blob SHA `6bf076f2...`). It:
+- pins Wrangler 4.171.0 and uses a unique temporary Worker name;
+- verifies the supplied D1 UUID with `wrangler d1 info`;
+- rewrites a CI-only Wrangler config to the isolated database `nexora-ledger-wb-20261206` / UUID `71767c9a-5433-4b17-8f6d-23fe7b585547`;
+- strips `migrations_dir`, starts `wrangler dev --remote`, and makes exactly one authenticated GET to the health route;
+- the route runs only `SELECT 1`; no repository method, migration, write, Telegram call, or production deployment is in scope;
+- captures HTTP response and logs, then stops the process and removes the temporary config.
+
+The dedicated document `docs/signals/NEXORA_REMOTE_D1_CLOUDFLARE_PREVIEW_PROBE_2026-12-06.md` explicitly says the probe **has not been run**. GitHub search found no committed `cloudflare-preview-probe` evidence artifact. The snapshot also says no conclusive dispatch marker result exists. Therefore this test is **NOT REPEATED** and remains **BLOCKED on local operator execution/evidence**; it must not be called PASS or FAIL.
+
+The dispatch diagnostic report and test wrapper are present. Their existence is not a result. The remote repository-method harness is a separate write-capable test, requiring explicit APPLY and a fresh isolated database; it is not part of this phase.
+
+### Existing source and tests
+
+- `create-worker.mjs` currently mounts health, admin routes, and authenticated Telegram webhook only. No Runner signal ingress route is mounted.
+- `D1SignalOutboxRepository` reserves events/destinations and handles claims, state transitions, retry/UNKNOWN/quarantine and exact late-success reconciliation. Its source explicitly says it does not call Telegram.
+- The Telegram response classifier is pure and synthetic; it performs no network call or persistence.
+- The Telegram access diagnostic only calls `getMe`, `getChat`, and `getChatMember`.
+- The send-response contract explicitly states there is no Worker/repository delivery integration.
+- Migrations 0004–0006 create the outbox, attempt ledger, append-only audit and transition guards. Their SQL comments prohibit applying them to shared/production D1 without separate approval.
+- Existing CI workflow runs security/signal Node tests and local Wrangler D1 migrations/smoke/tamper checks on its configured branches. The diagnostic source branch is not included in its push branch patterns; current SHA has zero Actions runs.
+
+## 3. Preview script review findings
+
+No execution was performed. Static review found:
+- Good: exact database UUID check, CI-placeholder config guard, one-binding guard, removal of migrations_dir, one authenticated GET, no synthetic POST, no DB writes, no Telegram.
+- Good: unique Worker name and ephemeral token; bounded log tails redact the token; cleanup in finally.
+- Operational coupling: hard-coded `C:\NodeJS\npx.cmd`, fixed local port 8793, and local `Get-NetTCPConnection` dependency. These are local-host assumptions, not Cloudflare runtime requirements.
+- Evidence UX defect: the script prints `DIAGNOSTICS_COPIED_TO_CLIPBOARD` after `Set-Clipboard` without reading the clipboard back and comparing it. This message does not prove clipboard success. It does not affect the Cloudflare probe itself.
+- The script records no explicit Worker execution identifier beyond generated Worker name and streamed marker; preserve Wrangler output and timestamp as primary execution evidence.
+
+Do not edit or rerun this script merely to address the clipboard message before the actual probe. Any correction should be isolated and separately reviewed.
+
+## 4. Current Cloudflare architecture evidence
+
+Official Cloudflare documentation reviewed 2026-12-07:
+
+1. **Remote execution distinction:** Cloudflare states that `wrangler dev --remote` uploads code to a temporary preview environment and executes the Worker on Cloudflare. By contrast, `remote = true` binding mode still executes Worker code locally. This directly supports the existing discriminating experiment.  
+   https://developers.cloudflare.com/workers/local-development/  
+   https://developers.cloudflare.com/workers/local-development/bindings-per-env/
+
+2. **Binding model:** D1 is a Worker binding, not a database URL. A Cloudflare-hosted Worker accesses D1 through `env.DB`; Cloudflare documents bindings as the preferred native resource access path.  
+   https://developers.cloudflare.com/workers/runtime-apis/bindings/
+
+3. **Queues:** Queues is at-least-once, not exactly-once. It can redeliver; idempotency is still required. Current documented limits include 128 KB message size, up to 100 configured retries, retention up to 14 days on Paid (24 hours Free), and DLQ support. Pricing is operation-based; standard operations include 1M/month on Paid then $0.40/million; Free includes 10K/day.  
+   https://developers.cloudflare.com/queues/reference/delivery-guarantees/  
+   https://developers.cloudflare.com/queues/platform/limits/  
+   https://developers.cloudflare.com/queues/platform/pricing/  
+   https://developers.cloudflare.com/queues/configuration/dead-letter-queues/
+
+4. **Durable Objects:** each object has a unique address, durable strongly consistent transactional storage, and single-threaded execution; this is useful for coordination/serialization but is not automatically needed when D1 conditional updates already arbitrate claims. DO requests can interleave at awaited I/O boundaries; it is not a substitute for explicit durable state and idempotency.  
+   https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/  
+   https://developers.cloudflare.com/durable-objects/platform/limits/
+
+5. **Secrets:** sensitive values belong in Worker Secrets, not plaintext Wrangler vars. Secret names/presence can be checked without exposing values.  
+   https://developers.cloudflare.com/workers/configuration/secrets/
+
+## 5. Architecture decision — provisional, evidence-gated
+
+| Option | Current assessment | Decision |
+|---|---|---|
+| A. Cloudflare-hosted Worker + D1 | Removes local workerd-to-remote-D1 dependency from production request path. Native binding is the intended platform model. | **Preferred baseline**, conditional on remote Preview PASS. |
+| D. Direct HTTPS ingress to Worker | Runner calls one authenticated HTTPS endpoint; Worker writes to D1 binding. Simple and avoids local D1 connectivity. | **Preferred ingress shape**; no Runner change until contract and staging tests are approved. |
+| B. Worker + Queues | Adds buffering and consumer decoupling, but at-least-once redelivery introduces another duplicate/reconciliation boundary. Existing D1 outbox already supplies durable state and bounded claim/retry. | **Defer**. Reconsider if measured burst/backpressure or request-duration requirements justify it. Queue must carry immutable event/delivery IDs; consumer must re-read/claim D1 state and must never blindly repeat an ambiguous Telegram send. |
+| C. Durable Objects | Could serialize a narrow per-destination or per-event coordinator, but D1 already uses conditional claim updates and attempt identities. Adds state model, class migrations and operational surface. | **Not justified yet**. Consider only if concurrency tests expose a correctness gap D1 cannot close. |
+| E. Tunnel/VPS relay/API gateway | Adds another trust, availability, patching and recovery boundary. A Tunnel is useful for exposing private services, but does not solve a Cloudflare Worker-to-D1 issue when the Worker itself can run on Cloudflare. VPS relay adds ops burden and may become a single point of failure. | **Fallback only** if Preview proves Cloudflare-hosted Worker path unavailable or unacceptable. |
+
+## 6. Next execution sequence and gates
+
+1. **Phase 1 complete for GitHub-visible state; local state incomplete.** Operator-local `git status --short --branch`, ignored evidence inventory, Node version and Wrangler version remain unobserved. Do not clean/reset anything.
+2. **Phase 2 — next discriminating action:** execute the existing read-only Preview probe once, against the exact isolated D1 UUID. Capture status/body, marker, stdout/stderr, UTC time, Wrangler version and SHA256. No POST, migration, repository methods or Telegram.
+   - PASS only: HTTP 200 and handler response explicitly proves `SELECT 1` succeeded; correlate generated Worker name and logs.
+   - FAIL: handler reached and returned bounded D1 error; preserve exact error and classify.
+   - BLOCKED: preview/auth/startup/no response without conclusive Worker evidence.
+3. If Phase 2 PASS, choose Cloudflare-hosted Worker as the production topology under a separately named staging environment and isolated D1. Do not deploy production.
+4. Build a contract-only authenticated `POST /api/v1/signals` route and worker-side tests. Validate auth, bounded body, timestamp/skew, schema, source event identity, payload digest, idempotency, replay handling, destination allowlist and audit trail.
+5. Connect ingress to existing D1 outbox. Preserve immutable event identity and per-destination delivery keys.
+6. Implement sender orchestration only after D1 schema/runtime tests. Telegram acceptance must satisfy the existing strict evidence contract; transport ambiguity stays UNKNOWN and is not retried.
+7. Deterministic fake-Telegram end-to-end tests, then isolated staging D1 repository tests. No real Telegram send until explicit user approval.
+8. Controlled staging message only after all prior gates and separate explicit approval. Production remains untouched.
+
+## 7. Gate status
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Snapshot/source commit recovery | PASS | Both commits and immutable snapshot content fetched |
+| Current source implementation audit | PASS (GitHub-visible) | Worker, repository, classifier, contract and migrations inspected |
+| Existing preview result recovery | BLOCKED | Existing report says not run; no committed evidence found |
+| Preview script static safety review | PASS with noted UX issue | Script source SHA and static inspection |
+| Local worktree/Node/Wrangler environment | BLOCKED | Not observable from GitHub |
+| Cloudflare Preview runtime | BLOCKED | Must execute existing local script |
+| E2E integration | NOT IMPLEMENTED | Snapshot and source confirm missing ingress/send orchestration |
+| Telegram controlled staging | NOT AUTHORIZED / NOT STARTED | Requires prior gates and explicit approval |
+
+**Conclusion:** the strongest next step is not TUN/Xray work, Queues or Durable Objects. It is one clean, read-only `wrangler dev --remote` health probe against the isolated database. If it passes, the simplest defensible design is Runner HTTPS → Cloudflare-hosted Worker → D1 outbox/attempt ledger → controlled Telegram sender. Keep the existing Outbox as the source of truth; introduce Queuing or Durable Objects only when a measured requirement proves they are needed.
