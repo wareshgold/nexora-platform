@@ -123,6 +123,11 @@ export function adaptRunnerLifecycleEvents(input) {
       quarantined.push({ index: item.index, reason: "UNSUPPORTED_EVENT_TYPE", rawEvent });
       continue;
     }
+    if (typeof rawEvent.symbol !== "string" ||
+        !/^XAUUSD(?:$|[._-][A-Za-z0-9][A-Za-z0-9._-]*)$/i.test(rawEvent.symbol)) {
+      quarantined.push({ index: item.index, reason: "EXACT_XAUUSD_SYMBOL_REQUIRED", rawEvent });
+      continue;
+    }
 
     events.push(freezeDeep({
       sourceIndex: item.index,
