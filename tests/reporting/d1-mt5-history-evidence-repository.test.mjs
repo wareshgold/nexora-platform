@@ -74,7 +74,7 @@ test("same deal ticket in a different account namespace remains distinct", async
   const repo = new D1Mt5HistoryEvidenceRepository(d1, { now: () => "2026-12-07T12:00:00.000Z" });
   await repo.ingestBatch(batch([fixture.deals[0]]));
   await repo.ingestBatch(batch([fixture.deals[0]], {
-    account: { ...fixture.account, accountFingerprint: "sha256:synthetic-account-B" },
+    account: { ...fixture.account, accountFingerprint: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
   }));
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM mt5_history_deal_evidence").get().n, 2);
 });
@@ -119,6 +119,7 @@ test("interval read is exact-symbol and half-open on raw source timestamps", asy
     symbolName: fixture.symbol.name,
     fromEpochSeconds: fixture.deals[0].time,
     toEpochSeconds: fixture.deals[1].time,
+    timeBasisVerified: true,
   });
   assert.equal(rows.length, 1);
   assert.equal(rows[0].deal_ticket, fixture.deals[0].ticket);
@@ -128,5 +129,6 @@ test("interval read is exact-symbol and half-open on raw source timestamps", asy
 test("lookup rejects malformed namespace and interval", async () => {
   const { d1 } = database();
   const repo = new D1Mt5HistoryEvidenceRepository(d1);
-  await assert.rejects(() => repo.listBySymbolInterval({ serverNamespace: "", accountFingerprint: "x", symbolName: "XAUUSD", fromEpochSeconds: 0, toEpochSeconds: 10 }), /invalid_server_namespace/);
+  await assert.rejects(() => repo.listBySymbolInterval({ serverNamespace: "", accountFingerprint: "sha256:" + "a".repeat(64), symbolName: "XAUUSD", fromEpochSeconds: 0, toEpochSeconds: 10, timeBasisVerified: true }), /invalid_server_namespace/);
+  await assert.rejects(() => repo.listBySymbolInterval({ serverNamespace: fixture.account.serverNamespace, accountFingerprint: fixture.account.accountFingerprint, symbolName: fixture.symbol.name, fromEpochSeconds: 0, toEpochSeconds: 10, timeBasisVerified: false }), /history_time_basis_not_verified/);
 });
