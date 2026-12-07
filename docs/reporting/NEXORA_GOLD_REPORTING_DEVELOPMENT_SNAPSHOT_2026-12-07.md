@@ -121,3 +121,5 @@ Next: validate the Runner event adapter in CI, then design a durable append-only
    - Deterministic raw JSON + SHA-256 identity; exact replays deduplicate per server/account namespace, while changed snapshots remain separate evidence.
    - Indexed explicit signal/order/position/deal IDs; signal lookup resolves connected event groups through the adapter's explicit identifier graph and returns AMBIGUOUS rather than selecting conflicting signal IDs.
    - Append-only evidence and conflict tables; isolated local D1 CI checks only. No Worker route, uploader, remote migration, or publication integration.
+
+- Added an opt-in Admin ingestion route at `POST /admin/api/reporting/runner-events/ingest`, registered only when `enableGoldReportingIngest: true` is explicitly set. It requires the existing Admin session/CSRF authorization, bounded payloads, D1 event evidence persistence, and a security audit write. Default Worker routing remains 404; no deployment or remote D1 changes.
