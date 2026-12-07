@@ -112,3 +112,12 @@ The current renderer is presentation-only. It must not be connected to the custo
 ## Next engineering stage
 
 Next: validate the Runner event adapter in CI, then design a durable append-only event-evidence store that can ingest these event envelopes without interpreting lifecycle enums. In parallel, complete read-only local source attestation. Only after source identity and event semantics are verified should the position lifecycle/reconciliation and target-touch rules be frozen. Do not publish or classify customer outcomes yet.
+
+10. Runner lifecycle event evidence store:
+   - `db/migrations/0008_runner_lifecycle_event_evidence.sql`
+   - `src/reporting/d1-runner-lifecycle-event-evidence-repository.mjs`
+   - `src/reporting/runner-lifecycle-event-ingestion-service.mjs`
+   - `tests/reporting/d1-runner-lifecycle-event-evidence-repository.test.mjs`
+   - Deterministic raw JSON + SHA-256 identity; exact replays deduplicate per server/account namespace, while changed snapshots remain separate evidence.
+   - Indexed explicit signal/order/position/deal IDs; signal lookup resolves connected event groups through the adapter's explicit identifier graph and returns AMBIGUOUS rather than selecting conflicting signal IDs.
+   - Append-only evidence and conflict tables; isolated local D1 CI checks only. No Worker route, uploader, remote migration, or publication integration.
