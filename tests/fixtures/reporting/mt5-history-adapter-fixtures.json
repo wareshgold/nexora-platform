@@ -1,0 +1,20 @@
+{
+  "fixture_set": "NEXORA_MT5_HISTORY_ADAPTER_SYNTHETIC_001",
+  "synthetic_only": true,
+  "research_only": true,
+  "canonical": false,
+  "account": {"serverNamespace":"BROKER-DEMO-SERVER","accountFingerprint":"sha256:synthetic-account-A","currency":"USD"},
+  "symbol": {"name":"XAUUSD.ecn","digits":2,"point":0.01,"trade_tick_size":0.01,"trade_contract_size":100},
+  "query": {"from":"2026-12-01T00:00:00+03:30","to":"2026-12-02T00:00:00+03:30","time_basis":"UNVERIFIED_PRESERVE_RAW"},
+  "deals": [
+    {"ticket":900001,"order":800001,"position_id":700001,"time":1796070600,"time_msc":1796070600123,"type":0,"entry":0,"reason":0,"magic":26092301,"symbol":"XAUUSD.ecn","volume":0.01,"price":2650.25,"profit":0,"commission":0,"swap":0,"fee":0,"comment":"synthetic-entry","external_id":""},
+    {"ticket":900002,"order":800002,"position_id":700001,"time":1796074200,"time_msc":1796074200456,"type":1,"entry":1,"reason":3,"magic":26092301,"symbol":"XAUUSD.ecn","volume":0.01,"price":2651.25,"profit":10,"commission":-0.2,"swap":0,"fee":0,"comment":"synthetic-exit","external_id":""}
+  ],
+  "cases": [
+    {"id":"valid_empty_history","result":[],"expected_status":"OK_EMPTY","expected_rows":0},
+    {"id":"history_api_none","result":null,"expected_status":"SOURCE_ERROR","expected_rows":0},
+    {"id":"history_api_wrong_shape","result":{},"expected_status":"SOURCE_ERROR","expected_rows":0},
+    {"id":"two_raw_deals","result":"USE_DEALS","expected_status":"OK_WITH_ROWS","expected_rows":2},
+    {"id":"one_invalid_ticket_quarantined","result":[{"ticket":0,"symbol":"XAUUSD.ecn","profit":0}],"expected_status":"OK_WITH_ROWS","expected_rows":0,"expected_quarantined":1}
+  ]
+}
