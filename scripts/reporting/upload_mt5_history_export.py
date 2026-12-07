@@ -110,7 +110,7 @@ def _decode_response(raw: bytes) -> dict[str, Any]:
 
 
 def _post(opener: Any, url: str, origin: str, payload: dict[str, Any],
-          access_assertion: str, session_cookie: str, csrf_token: str,
+          access_client_id: str, access_client_secret: str, session_cookie: str, csrf_token: str,
           timeout: float) -> tuple[int, dict[str, Any]]:
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
     request = Request(
@@ -123,7 +123,8 @@ def _post(opener: Any, url: str, origin: str, payload: dict[str, Any],
             "Origin": origin,
             "Cookie": "__Host-nexora-session=" + session_cookie,
             "X-CSRF-Token": csrf_token,
-            "Cf-Access-Jwt-Assertion": access_assertion,
+            "CF-Access-Client-Id": access_client_id,
+            "CF-Access-Client-Secret": access_client_secret,
             "User-Agent": "NEXORA-MT5-History-Uploader/1.0",
         },
     )
@@ -137,16 +138,21 @@ def _post(opener: Any, url: str, origin: str, payload: dict[str, Any],
     except (URLError, TimeoutError, OSError):
         # Do not print exception strings: they can contain request details.
         raise RuntimeError("transport_failed_no_automatic_retry") from None
-    return status, _decode_response(raw)
+    try:
+        decoded = _decode_response(raw)
+    except ValueError:
+        decoded = {"error": "non_json_server_response"}
+    return status, decoded
 
 
 def upload_export(args: argparse.Namespace) -> dict[str, Any]:
     envelope = _load_export(Path(args.input))
     origin, endpoint = _endpoint(args.worker_url)
-    access = _required_env("NEXORA_REPORTING_ACCESS_ASSERTION")
+    access_client_id = _required_env("NEXORA_REPORTING_ACCESS_CLIENT_ID")
+    access_client_secret = _required_env("NEXORA_REPORTING_ACCESS_CLIENT_SECRET")
     session = _required_env("NEXORA_REPORTING_SESSION_COOKIE")
     csrf = _required_env("NEXORA_REPORTING_CSRF_TOKEN")
-    if len(access) > 16_384 or len(session) > 256 or len(csrf) > 512:
+    if len(access_client_id) > 512 or len(access_client_secret) > 4096 or len(session) > 256 or len(csrf) > 512:
         raise ValueError("authentication_material_exceeds_limit")
     if any(ch in session for ch in ";\r\n") or any(ch in csrf for ch in "\r\n"):
         raise ValueError("invalid_authentication_material")
@@ -168,7 +174,7 @@ def upload_export(args: argparse.Namespace) -> dict[str, Any]:
 
     for index, batch in enumerate(_batches(envelope), start=1):
         status, response = _post(
-            opener, endpoint, origin, batch, access, session, csrf, args.timeout,
+            opener, endpoint, origin, batch, access_client_id, access_client_secret, session, csrf, args.timeout,
         )
         summary["batches"] += 1
         summary["httpStatuses"].append(status)
