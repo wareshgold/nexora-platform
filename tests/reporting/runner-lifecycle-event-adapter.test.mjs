@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { adaptRunnerLifecycleEvents } from "../../src/reporting/runner-lifecycle-event-adapter.mjs";
+
+const signalEntry = {
+  ts_utc: "2026-12-07T11:19:32.938193+00:00",
+  event: "TELEGRAM_DEAL_LIFECYCLE",
+  symbol: "XAUUSD.ecn",
+  deal: 66415507,
+  order: 67511907,
+  position: 67511907,
+  signal_id: "XAUUSD.ecn:1796649540:BUY",
+  entry: 0,
+  reason: 3,
+  entry_price: 3770.96,
+  theoretical_entry: 3770.97,
+  theoretical_sl: 3767.55,
+  theoretical_tp: 3784.6499999999983,
+  exit_price: 3770.96,
+  profit: 0,
+  commission: 0,
+  swap: 0,
+  net: 0,
+  telegram: { success: true, detail: "HTTP_200" },
+  canonical: false,
+};
+
+test("Runner event adapter accepts JSONL and preserves exact source evidence", () => {
+  const pending = { event: "PENDING_ORDER_LIFECYCLE", symbol: "XAUUSD.ecn", order: 67511907,
+    state: "PLACED", price_open: 3770.97, sl: 3767.55, tp: 3784.65, canonical: false };
+  const result = adaptRunnerLifecycleEvents([pending, signalEntry]);
+  assert.equal(result.status, "OK");
+  assert.equal(result.accepted, 2);
+  assert.equal(result.events[0].orderId, 67511907);
+  assert.equal(result.events[0].rawEvent.price_open, 3770.97);
+  assert.equal(result.events[1].signalId, "XAUUSD.ecn:1796649540:BUY");
+  assert.equal(result.events[1].dealId, 66415507);
+  assert.equal(result.events[1].positionId, 67511907);
+  assert.equal(result.events[1].rawEvent.canonical, false);
+});
+
+test("explicit theoretical prices project RR1-RR4 for display without asserting target events", () => {
+  const result = adaptRunnerLifecycleEvents([signalEntry]);
+  assert.deepEqual(result.events[0].targetProjection, {
+    status: "AVAILABLE_DISPLAY_ONLY",
+    direction: "BUY",
+    entry: 3770.97,
+    stopLoss: 3767.55,
+    takeProfit: 3784.6499999999983,
+    levels: { rr1: "3774.39", rr2: "3777.81", rr3: "3781.23", rr4: "3784.65" },
+  });
+  for (const key of ["rr1Reached", "filledTarget", "lifecycleStatus", "finalOutcome"]) {
+    assert.equal(key in result.events[0], false);
+  }
+});
+
+test("SELL projection uses the signal direction and source theoretical TP", () => {
+  const sell = { ...signalEntry, signal_id: "XAUUSD.ecn:1796649540:SELL",
+    theoretical_entry: 3788.58, theoretical_sl: 3793.14, theoretical_tp: 3770.34 };
+  const result = adaptRunnerLifecycleEvents([sell]);
+  assert.deepEqual(result.events[0].targetProjection.levels,
+    { rr1: "3784.02", rr2: "3779.46", rr3: "3774.90", rr4: "3770.34" });
+});
+
+test("exit deal with same signal identity remains a raw lifecycle event, not an assumed final close", () => {
+  const exit = { ...signalEntry, deal: 66415891, order: 67512349, entry: 1, reason: 4,
+    exit_price: 3772.14, profit: 1.18, commission: -0.05, net: 1.13 };
+  const result = adaptRunnerLifecycleEvents([signalEntry, exit]);
+  assert.equal(result.events[1].signalId, result.events[0].signalId);
+  assert.equal(result.events[1].positionId, result.events[0].positionId);
+  assert.equal(result.events[1].rawEvent.entry, 1);
+  assert.equal("finalOutcome" in result.events[1], false);
+});
+
+test("TRAIL_UPDATE preserves broker response evidence without asserting risk-free activation", () => {
+  const trail = { event: "TRAIL_UPDATE", symbol: "XAUUSD.ecn", position: 67511907,
+    old_sl: 3767.55, new_sl: 3772.16, success: true, retcode: 10009,
+    comment: "Request executed", canonical: false };
+  const result = adaptRunnerLifecycleEvents([trail]);
+  assert.equal(result.events[0].positionId, 67511907);
+  assert.equal(result.events[0].rawEvent.success, true);
+  assert.equal(result.events[0].rawEvent.new_sl, 3772.16);
+  assert.equal("riskFreeActivated" in result.events[0], false);
+});
+
+test("inconsistent theoretical TP is retained but RR projection is withheld", () => {
+  const inconsistent = { ...signalEntry, theoretical_tp: 3780 };
+  const result = adaptRunnerLifecycleEvents([inconsistent]);
+  assert.equal(result.events[0].targetProjection.status, "UNAVAILABLE");
+  assert.equal(result.events[0].targetProjection.reason, "source_take_profit_does_not_match_rr4");
+  assert.equal(result.events[0].rawEvent.theoretical_tp, 3780);
+});
+
+test("malformed JSONL and unsupported event types are quarantined", () => {
+  const result = adaptRunnerLifecycleEvents([
+    JSON.stringify(signalEntry),
+    "{not-json",
+    JSON.stringify({ event: "UNRECOGNIZED", symbol: "XAUUSD.ecn" }),
+  ].join("\n"));
+  assert.equal(result.status, "PARTIAL");
+  assert.equal(result.accepted, 1);
+  assert.equal(result.quarantined.length, 2);
+  assert.equal(result.complete, false);
+});
+
+test("valid JSONL empty input is distinct from malformed input", () => {
+  assert.equal(adaptRunnerLifecycleEvents("\n  \n").status, "OK");
+  assert.equal(adaptRunnerLifecycleEvents("{bad").status, "QUARANTINED");
+});
+
+test("non-gold events are preserved as quarantined evidence", () => {
+  const result = adaptRunnerLifecycleEvents([{ ...signalEntry, symbol: "EURUSD" }]);
+  assert.equal(result.status, "QUARANTINED");
+  assert.equal(result.quarantined[0].reason, "UNSUPPORTED_EVENT_TYPE");
+});
