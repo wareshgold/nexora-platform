@@ -36,7 +36,7 @@ test("raw timestamps, enums, zero money values, and unknown fields are preserved
 });
 test("deal identity is namespaced by server and privacy-safe account fingerprint", () => {
   const first = adapt([fixture.deals[0]]);
-  const otherAccount = adapt([fixture.deals[0]], { account: { ...fixture.account, accountFingerprint: "sha256:synthetic-account-B" } });
+  const otherAccount = adapt([fixture.deals[0]], { account: { ...fixture.account, accountFingerprint: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" } });
   const otherServer = adapt([fixture.deals[0]], { account: { ...fixture.account, serverNamespace: "OTHER-DEMO-SERVER" } });
   assert.notEqual(first.rows[0].dealKey, otherAccount.rows[0].dealKey); assert.notEqual(first.rows[0].dealKey, otherServer.rows[0].dealKey);
 });
