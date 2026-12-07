@@ -233,3 +233,23 @@ test("D1 repository writes constrained Admin auth audit events without raw crede
     metadata: { accessToken: "must-not-be-recorded" },
   }), /invalid_audit_metadata/);
 });
+
+test("D1 security audit accepts constrained gold history ingestion events", async () => {
+  const { sqlite, d1 } = database();
+  insertPrincipal(sqlite, "principal-reporting-owner");
+  const repo = new D1SecurityRepository(d1, { now: () => "2026-12-07T12:00:00.000Z" });
+  await repo.writeAuditEvent({
+    action: "reporting.mt5_history_ingest",
+    outcome: "success",
+    resourceType: "reporting",
+    actorPrincipalId: "principal-reporting-owner",
+    correlationId: "correlation-reporting-0001",
+    metadata: { reason: "ingest_complete" },
+  });
+  const row = sqlite.prepare("SELECT action,resource_type,outcome,actor_principal_id,metadata_json FROM audit_events").get();
+  assert.equal(row.action, "reporting.mt5_history_ingest");
+  assert.equal(row.resource_type, "reporting");
+  assert.equal(row.outcome, "success");
+  assert.equal(row.actor_principal_id, "principal-reporting-owner");
+  assert.equal(row.metadata_json, '{"reason":"ingest_complete"}');
+});
