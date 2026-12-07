@@ -129,7 +129,7 @@ test("all events for a signal can be retrieved without interpreting lifecycle ou
   assert.equal(rows.status, "LINKED");
   assert.equal(rows.events.length, 3);
   assert.deepEqual(rows.events.map((row) => row.event_type).sort(),
-    ["PENDING_ORDER_LIFECYCLE", "POSITION_LIFECYCLE", "TRAIL_UPDATE"].sort().concat(["TELEGRAM_DEAL_LIFECYCLE"]).sort());
+    ["PENDING_ORDER_LIFECYCLE", "TELEGRAM_DEAL_LIFECYCLE", "TRAIL_UPDATE"].sort());
   assert.ok(rows.events.some((row) => row.event_type === "TELEGRAM_DEAL_LIFECYCLE" && row.rawEvent.entry === 0));
 });
 
