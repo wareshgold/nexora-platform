@@ -42,6 +42,8 @@ on:
       - "tests/security/**"
       - "tests/signals/**"
       - "tests/fixtures/signals/**"
+      - "tests/reporting/**"
+      - "tests/fixtures/reporting/**"
       - ".github/workflows/security-tests.yml"
 
 permissions:
