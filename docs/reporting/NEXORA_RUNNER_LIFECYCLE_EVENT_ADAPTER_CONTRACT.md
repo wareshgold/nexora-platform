@@ -69,3 +69,15 @@ The RR prices are display levels only. The sample does not contain evidence that
 ## Operational boundary
 
 This is a pure read-only adapter. No Worker route is registered, no remote D1 operation is performed, no MT5 connection is opened, no Telegram message is sent, and no Runner source or configuration is changed. Production publication remains disabled pending lifecycle semantics, durable event ingestion, and report validation.
+
+## Explicit event correlation
+
+`correlateRunnerLifecycleEvents()` builds event groups only from matching explicit identifiers:
+- same `signal_id`;
+- same order ticket;
+- same position identifier;
+- same deal ticket.
+
+Identifier namespaces remain distinct. An order ticket numerically equal to a position identifier does not link by itself. A source event that explicitly carries both order and position identifiers can bridge those namespaces. A single connected group containing multiple distinct signal IDs is returned as `AMBIGUOUS_SIGNAL_LINK`; no signal is selected. Groups without an explicit signal ID remain `UNLINKED`.
+
+This is evidence correlation, not a claim that the grouped records describe a fully closed position. The algorithm does not infer relationships from timestamps, prices, magic numbers, numeric enum values, or coincidentally equal IDs.
