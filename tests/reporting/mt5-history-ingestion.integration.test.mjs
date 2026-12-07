@@ -195,3 +195,24 @@ test("audit persistence failure prevents a successful ingestion acknowledgement"
   assert.equal((await response.json()).error, "reporting_audit_unavailable");
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM mt5_history_deal_evidence").get().n, fixture.deals.length);
 });
+
+test("quarantined rows and unverified source completeness stay partial", async () => {
+  const { sqlite, d1 } = makeD1();
+  const audits = [];
+  const route = makeRoute(d1, audits);
+  const response = await route.handler(request(collectorEnvelope({
+    complete: false,
+    rows: [{ ticket: 0, symbol: fixture.symbol.name, profit: 1 }],
+    sourceRowCount: 1,
+  })), { DB: d1 }, authContext());
+  const body = await response.json();
+
+  assert.equal(response.status, 207);
+  assert.equal(body.ok, false);
+  assert.equal(body.sourceRows, 1);
+  assert.equal(body.sourceQuarantined, 1);
+  assert.equal(body.quarantined, 1);
+  assert.equal(body.inserted, 0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM mt5_history_deal_evidence").get().n, 0);
+  assert.equal(audits[0].outcome, "failure");
+});
