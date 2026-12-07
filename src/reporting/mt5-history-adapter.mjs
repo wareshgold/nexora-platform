@@ -27,6 +27,12 @@ function stableJson(value) {
   if (isRecord(value)) return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + stableJson(value[key])).join(",") + "}";
   return JSON.stringify(value);
 }
+/** Stable JSON representation used to hash immutable raw deal evidence. */
+export function stableSerializeMt5RawDeal(rawDeal) {
+  if (!isRecord(rawDeal)) throw new TypeError("raw_deal_must_be_object");
+  return stableJson(cloneJsonValue(rawDeal, "rawDeal"));
+}
+
 function freezeDeep(value) {
   if (value && typeof value === "object" && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) freezeDeep(child);
