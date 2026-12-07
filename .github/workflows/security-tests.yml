@@ -159,7 +159,7 @@ jobs:
             echo "Expected MT5 evidence delete rejection was not observed."
             exit 1
           fi
-          if [ "${CONFLICT_DELETE_STATUS}" -eq 0 ] || ! grep -q "mt5_history_conflicts_append_only" <<< "${CONFLICT_DELETE_OUTPUT}"; then
+          if [ "${CONFLICT_DELETE_STATUS}" -eq 0 ] || ! grep -q "mt5_history_deal_conflicts_append_only" <<< "${CONFLICT_DELETE_OUTPUT}"; then
             printf '%s\\n' "${CONFLICT_DELETE_OUTPUT}"
             echo "Expected MT5 conflict delete rejection was not observed."
             exit 1
