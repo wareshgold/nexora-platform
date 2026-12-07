@@ -84,6 +84,7 @@ The current renderer is presentation-only. It must not be connected to the custo
 - For `TELEGRAM_DEAL_LIFECYCLE`, projects display RR1–RR4 only when explicit BUY/SELL direction and theoretical Entry/SL/TP are present and the existing RR4 consistency check passes.
 - Preserves event types and numeric MT5 enums without assigning business meanings to `entry`, `reason`, `type`, `state_code`, or trail retcodes.
 - Added synthetic tests based on the supplied Runner event shapes, including BUY/SELL target projection, same-signal deal linking, trailing evidence preservation, malformed JSONL, and XAUUSD scope enforcement.
+- Added explicit identifier correlation: order, position, deal, and signal namespaces link only through source-provided IDs; numeric order/position equality alone does not join records, and multi-signal collisions remain ambiguous.
 - This adapter is pure and read-only; it is not connected to Worker routing, D1, MT5, Telegram, or publication.
 
 ## Explicitly unresolved — do not infer
