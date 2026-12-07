@@ -51,6 +51,7 @@ export class D1Mt5HistoryEvidenceRepository {
 
     const serverNamespace = requiredString(batch.account.serverNamespace, "server_namespace", 160);
     const accountFingerprint = requiredString(batch.account.accountFingerprint, "account_fingerprint", 128);
+    if (!/^sha256:[a-f0-9]{64}$/.test(accountFingerprint)) throw new TypeError("invalid_account_fingerprint");
     const accountCurrency = requiredString(batch.account.currency, "account_currency", 3);
     if (accountCurrency.length !== 3) throw new TypeError("invalid_account_currency");
     const symbolName = requiredString(batch.symbol.name, "symbol_name", 64);
@@ -128,6 +129,7 @@ export class D1Mt5HistoryEvidenceRepository {
     const serverNamespace = requiredString(input.serverNamespace, "server_namespace", 160);
     const accountFingerprint = requiredString(input.accountFingerprint, "account_fingerprint", 128);
     const symbolName = requiredString(input.symbolName, "symbol_name", 64);
+    if (input.timeBasisVerified !== true) throw new TypeError("history_time_basis_not_verified");
     if (!Number.isSafeInteger(input.fromEpochSeconds) || !Number.isSafeInteger(input.toEpochSeconds) ||
         input.fromEpochSeconds < 0 || input.toEpochSeconds <= input.fromEpochSeconds) {
       throw new TypeError("invalid_history_interval");
