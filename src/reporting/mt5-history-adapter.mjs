@@ -59,11 +59,13 @@ export function adaptMt5HistoryDeals(input) {
   // Preserve an upstream failure reason even when account metadata could not be read.
   if (result === null || result === undefined) return sourceError(input.sourceErrorReason ?? "HISTORY_API_RETURNED_NONE", input);
   if (!Array.isArray(result)) return sourceError("HISTORY_API_RESULT_NOT_ARRAY", input);
-  if (!isRecord(account) || !requiredText(account.serverNamespace) ||
-      !/^sha256:[a-f0-9]{64}$/.test(account.accountFingerprint) || !requiredText(account.currency)) {
+  if (!isRecord(account) || !requiredText(account.serverNamespace) || account.serverNamespace.length > 160 ||
+      !/^sha256:[a-f0-9]{64}$/.test(account.accountFingerprint) || !/^[A-Z]{3}$/.test(account.currency ?? "")) {
     return sourceError("ACCOUNT_NAMESPACE_OR_CURRENCY_MISSING", input);
   }
-  if (!isRecord(symbol) || !requiredText(symbol.name)) return sourceError("EXACT_SYMBOL_NAME_MISSING", input);
+  if (!isRecord(symbol) || !requiredText(symbol.name) || symbol.name.length > 64) {
+    return sourceError("EXACT_SYMBOL_NAME_MISSING", input);
+  }
 
   let safeAccount, safeSymbol, safeQuery, safeTerminal, safeCapturedAt;
   try {
@@ -85,6 +87,9 @@ export function adaptMt5HistoryDeals(input) {
     catch (error) { quarantinedRows.push({ index, reason: "DEAL_ROW_NOT_JSON_SAFE", detail: error instanceof Error ? error.message : "unknown_error", rawDeal: null }); continue; }
     if (!Number.isSafeInteger(rawDeal.ticket) || rawDeal.ticket <= 0) {
       quarantinedRows.push({ index, reason: "DEAL_TICKET_MISSING_OR_INVALID", rawDeal }); continue;
+    }
+    if (rawDeal.symbol !== safeSymbol.name) {
+      quarantinedRows.push({ index, reason: "DEAL_SYMBOL_MISMATCH", rawDeal }); continue;
     }
     const dealKey = [safeAccount.serverNamespace, safeAccount.accountFingerprint, String(rawDeal.ticket)].join(":");
     rows.push({ dealKey, rawDeal });
