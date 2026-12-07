@@ -271,3 +271,72 @@ test("Worker keeps gold history ingestion unavailable by default", async () => {
   }), env);
   assert.equal(response.status, 404);
 });
+
+
+test("Worker keeps Runner event ingestion unavailable unless gold reporting is explicitly enabled", async () => {
+  const { worker, env } = setup();
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-events/ingest", {
+    method: "POST",
+  }), env);
+  assert.equal(response.status, 404);
+});
+
+test("Worker exposes Runner event ingestion only behind Admin session and CSRF when explicitly enabled", async () => {
+  const { sha256Hex } = await import("../../src/security/session-security.mjs");
+  const sessionToken = "runner-event-session";
+  const csrfToken = "runner-event-csrf";
+  const calls = [];
+  const authRepository = {
+    async findActiveAdminByEmail(email) {
+      calls.push(["admin", email]);
+      return { principalId: "owner-runner", roles: ["owner"] };
+    },
+    async findActiveSession(hash) {
+      assert.equal(hash, await sha256Hex(sessionToken));
+      return { principal_id: "owner-runner", csrf_token_hash: await sha256Hex(csrfToken) };
+    },
+    async writeAuditEvent(event) { calls.push(["middleware_audit", event.action]); },
+  };
+  const worker = createNexoraWorker({
+    repositoryFactory: () => authRepository,
+    async dispatchTelegramUpdate() {},
+    async verifyAccessToken() { return { email: "owner@nexora.example" }; },
+    enableGoldReportingIngest: true,
+    runnerLifecycleEventOptions: {
+      evidenceRepositoryFactory: () => ({
+        async ingestBatch(batch) {
+          calls.push(["ingest", batch.status, batch.events.length]);
+          return { accepted: true, complete: true, inserted: batch.events.length,
+            duplicates: 0, conflicts: 0, quarantined: 0 };
+        },
+      }),
+      securityRepositoryFactory: () => ({
+        async writeAuditEvent(event) { calls.push(["route_audit", event.action]); },
+      }),
+    },
+  });
+  const event = { event: "PENDING_ORDER_LIFECYCLE", symbol: "XAUUSD.ecn",
+    order: 67511907, state: "PLACED", canonical: false };
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-events/ingest", {
+    method: "POST",
+    headers: {
+      Origin: "https://admin.nexora.example",
+      Cookie: "__Host-nexora-session=" + sessionToken,
+      "X-CSRF-Token": csrfToken,
+      "Cf-Access-Jwt-Assertion": "valid-access-assertion",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      account: { serverNamespace: "OtetGroup-MT5", accountFingerprint: "sha256:" + "a".repeat(64) },
+      events: [event],
+    }),
+  }), {
+    DB: { isolated: true },
+    ACCESS_TEAM_DOMAIN: "nexora.cloudflareaccess.com",
+    ACCESS_AUD: "audience-identifier",
+    ADMIN_TRUSTED_ORIGIN: "https://admin.nexora.example",
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).ok, true);
+  assert.deepEqual(calls.map((entry) => entry[0]), ["admin", "ingest", "route_audit"]);
+});
