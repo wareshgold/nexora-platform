@@ -3,7 +3,7 @@
   "synthetic_only": true,
   "research_only": true,
   "canonical": false,
-  "account": {"serverNamespace":"BROKER-DEMO-SERVER","accountFingerprint":"sha256:synthetic-account-A","currency":"USD"},
+  "account": {"serverNamespace":"BROKER-DEMO-SERVER","accountFingerprint":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","currency":"USD"},
   "symbol": {"name":"XAUUSD.ecn","digits":2,"point":0.01,"trade_tick_size":0.01,"trade_contract_size":100},
   "query": {"from":"2026-12-01T00:00:00+03:30","to":"2026-12-02T00:00:00+03:30","time_basis":"UNVERIFIED_PRESERVE_RAW"},
   "deals": [
