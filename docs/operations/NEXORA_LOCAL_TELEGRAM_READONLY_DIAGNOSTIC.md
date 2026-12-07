@@ -57,7 +57,11 @@ To test channel access, set all four channel ID environment variables in the sam
 
 - bot_auth.ok=true: Telegram accepted the token for getMe from this local Node process.
 - chat.ok=true: Telegram resolved the exact numeric ID and confirmed it is a channel.
-- membership.is_admin=true: Telegram reports the bot as an administrator. This is not proof of send permission; no message is sent in this diagnostic.
+- membership.is_admin=true: Telegram reports the bot as an administrator.
+- membership.can_post_messages=true: Telegram reports that this channel administrator is allowed to publish messages. For a channel creator, the probe reports true because the creator has full rights and the ChatMemberOwner object does not expose can_post_messages.
+- membership.can_post_messages=false: Telegram explicitly reports that the administrator cannot publish messages.
+- membership.can_post_messages=null: Telegram did not provide the administrator permission field; the probe fails closed and does not infer permission.
+- Overall exit code 0 now requires every configured destination to resolve as a channel, the bot to be an administrator/creator, and can_post_messages=true. This is a read-only permission check, not proof that a future send request will succeed; no message is sent.
 - Public usernames are matched against Telegram's returned username, and membership is checked using the returned numeric channel ID.
 - `getChatMember` error descriptions are reduced to safe categories; raw descriptions, token, API URL, and numeric channel IDs are not output.
 - timeout / transport_error: local Node-to-Telegram transport is not proven. Investigate process-level network/proxy behavior without changing machine-wide settings.
