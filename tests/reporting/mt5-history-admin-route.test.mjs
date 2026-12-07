@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createMt5HistoryIngestAdminRoute } from "../../src/reporting/mt5-history-admin-route.mjs";
-import { adaptMt5HistoryDeals } from "../../src/reporting/mt5-history-adapter.mjs";
-import fixture from "../fixtures/reporting/mt5-history-adapter-fixtures.json" with { type: "json" };
+const fixture = JSON.parse(readFileSync(new URL("../fixtures/reporting/mt5-history-adapter-fixtures.json", import.meta.url), "utf8"));
 
 function context(overrides = {}) {
   return {
