@@ -5,7 +5,7 @@
 - Repository: `wareshgold/nexora-platform`
 - Branch: `feature/daily-weekly-gold-performance-20261207`
 - Snapshot baseline commit: `bbf5eb91bddd9fba84b1ce38eca9eb55b170b8316a397ccd4eb5aa71b58ddb58`
-- Current development commit: `b3f6e0f46aff23a7f5d86aa8941b1ea1c8ed0b59f8b9ab5cb6f6c2ad962dafb3`
+- Current development commit: `e7557431a072dbb056e674644246dd3e53ff957cf3d5c5e2e234f6cdcd8c3394`
 - Scope: research/development-only gold performance reporting ingestion.
 - This snapshot records implementation state; it does not authorize deployment, remote migration, MT5 collection, Telegram delivery, signal publication, or production activation.
 
@@ -36,15 +36,24 @@
    - `tests/reporting/mt5-history-ingestion.integration.test.mjs`
    - Exercises collector-envelope JSON through the protected route, ingestion service and isolated SQLite-backed D1 adapter.
    - Covers initial insert, overlapping replay, conflicting duplicate preservation, valid-empty vs source-error, account namespace isolation, quarantined/incomplete rows, and audit persistence failure.
-6. Persian presentation renderer:
+6. RR1–RR4 source mapping and initial-signal view model:
+   - `src/reporting/gold-rr-price-projection.mjs`
+   - `src/reporting/gold-signal-view-model.mjs`
+   - Audited upstream V3.1 config stores one TP at 4R plus Entry/SL/Risk; no independent RR1–RR3 broker TP fields.
+   - RR1–RR3 are display-only projections under the owner's explicit R-level convention; RR4 preserves source TP after consistency checks.
+   - Stale generic source label `TP (1R)` conflicts with the V3.1 config's numeric 4R TP; numeric candidate calculation takes precedence over that stale label.
+   - This does not establish RR1 price-touch/fill or partial-close lifecycle semantics.
+7. Persian presentation renderer:
    - `src/reporting/persian-gold-message-renderer.mjs`
    - Persian initial signal, TP1 update, Risk Free + final exit, SL update, public/VIP daily, and public/VIP weekly templates.
-   - Premium-trader style; 🪙 XAUUSD; 🔻 SELL; RR1–RR4 source-provided target prices; no account type; mandatory capital-management warning.
+   - Premium-trader style; 🪙 XAUUSD; 🔻 SELL; RR1–RR4 price levels from the source-aligned view-model projection; no account type; mandatory capital-management warning.
    - Telegram HTML escaping and 4096-character bound.
    - Renderer only: no RR/pip/P&L/win-rate calculations, lifecycle inference, Outbox, or Telegram send.
-7. Tests and CI:
+8. Tests and CI:
    - Existing adapter, repository, admin-route, collector, uploader, and ingestion integration tests remain.
    - New renderer test suite: `tests/reporting/persian-gold-message-renderer.test.mjs`.
+   - RR projection and signal view-model suites: `tests/reporting/gold-rr-price-projection.test.mjs`, `tests/reporting/gold-signal-view-model.test.mjs`.
+   - RR source audit: `docs/reporting/NEXORA_GOLD_RR_PRICE_PROJECTION_SOURCE_AUDIT.md`.
    - Workflow run #210, ID `47821298112`, success; includes the new renderer tests, reporting/security suites, Python collector tests and isolated local D1 checks.
    - Workflow run #209, ID `47821287492`, success for renderer implementation before the test-file commit.
    - No remote D1 or production deployment.
@@ -65,7 +74,8 @@ The current renderer is presentation-only. It must not be connected to the custo
 - Partial close, reversal, close-by and multi-deal position reconciliation.
 - Account-currency requirements and any USD display eligibility.
 - Hypothetical 0.01-lot calculation methodology.
-- TP1/TP4 structured mapping, risk-free evidence, final trailing-exit evidence and SL outcome classification.
+- Runtime attestation of audited source/config blobs.
+- RR1 touch-vs-fill and partial-close semantics; risk-free evidence, final trailing-exit evidence and SL outcome classification.
 - Weekly publication time and late-data correction policy.
 - VIP private-channel permissions and Telegram send success evidence.
 
