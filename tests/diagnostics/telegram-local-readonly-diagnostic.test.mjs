@@ -91,6 +91,41 @@ test("sanitizes Telegram API failures and never returns provider descriptions or
   assert.equal(serialized.includes(token), false);
 });
 
+
+test("maps Telegram membership errors to safe categories without exposing descriptions", async () => {
+  const fetchImpl = async (url) => {
+    const method = url.split("/").pop();
+    if (method === "getMe") return ok({ id: 12345, is_bot: true, username: "NexoraTestBot" });
+    if (method === "getChat") return ok({ id: -1001234567890, type: "channel", username: "nexora_fa_official" });
+    return new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: user not found" }), { status: 400 });
+  };
+  const result = await runTelegramReadOnlyDiagnostic({
+    token,
+    destinations: [{ key: "PUBLIC_FA", chatId: "@nexora_fa_official" }],
+    fetchImpl,
+  });
+  const membership = result.destinations[0].membership;
+  assert.equal(membership.safe_reason, "bot_membership_not_found_or_not_visible");
+  assert.equal(JSON.stringify(result).includes("user not found"), false);
+  assert.equal(JSON.stringify(result).includes(token), false);
+});
+
+test("classifies inaccessible administrator list without leaking Telegram text", async () => {
+  const fetchImpl = async (url) => {
+    const method = url.split("/").pop();
+    if (method === "getMe") return ok({ id: 12345, is_bot: true, username: "NexoraTestBot" });
+    if (method === "getChat") return ok({ id: -1001234567890, type: "channel", username: "nexora_fa_official" });
+    return new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: member list is inaccessible" }), { status: 400 });
+  };
+  const result = await runTelegramReadOnlyDiagnostic({
+    token,
+    destinations: [{ key: "PUBLIC_FA", chatId: "@nexora_fa_official" }],
+    fetchImpl,
+  });
+  assert.equal(result.destinations[0].membership.safe_reason, "bot_not_admin_or_member_list_inaccessible");
+  assert.equal(JSON.stringify(result).includes("member list is inaccessible"), false);
+});
+
 test("sanitizes transport failures", async () => {
   const result = await runTelegramReadOnlyDiagnostic({ token, fetchImpl: async () => { throw new Error("network failure " + token); } });
   assert.equal(result.bot_auth.kind, "transport_error");
