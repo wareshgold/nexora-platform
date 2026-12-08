@@ -73,7 +73,7 @@ test("a one-second gap between slices is blocked", () => {
   ] }), "BLOCKED_COVERAGE_GAP");
 });
 
-test("a one-millisecond gap represented at epoch-second granularity is not silently repaired", () => {
+test("fractional epoch bounds are rejected rather than rounded", () => {
   // Collector bounds are integer epoch seconds; a fractional bound is invalid.
   const input = fixture();
   input.queries[0].toEpochUtc = 199.999;
@@ -202,4 +202,16 @@ test("quarantined rows are fail-closed", () => {
   const input = fixture();
   input.queries[0].quarantinedRowCount = 1;
   assertBlocked(input, "BLOCKED_QUARANTINE_OR_CONFLICT");
+});
+
+test("unreferenced or multiply referenced raw exports are blocked", () => {
+  const orphan = fixture();
+  orphan.exports.push(makeExport("orphan.json", []));
+  assertBlocked(orphan, "BLOCKED_EXPORT_QUERY_MAPPING_INVALID");
+
+  const reused = fixture({ slices: [
+    { from: 100, to: 150, rows: [] }, { from: 150, to: 200, rows: [] },
+  ] });
+  reused.queries[1].exportName = reused.queries[0].exportName;
+  assertBlocked(reused, "BLOCKED_EXPORT_QUERY_MAPPING_INVALID");
 });
