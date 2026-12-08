@@ -50,6 +50,7 @@ test("reconciles multiple entry fills and multiple partial exits to a fully clos
   assert.equal(result.entryVolume, 0.03);
   assert.equal(result.exitVolume, 0.03);
   assert.equal(result.remainingVolume, 0);
+  assert.equal(result.closeTimeMsc, 4000);
   assert.equal(result.grossProfitBeforeCommission, 17);
   assert.ok(Math.abs(result.commissionTotal - (-0.3)) < 1e-12);
   assert.equal(result.outcomeClassification, "UNCLASSIFIED");
@@ -79,6 +80,7 @@ test("partial exit with remaining volume is not counted as a completed position"
   ]));
   assert.equal(result.status, "OPEN_VOLUME_REMAINS");
   assert.equal(result.positionCompletion, "NOT_CLOSED");
+  assert.equal(result.closeTimeMsc, null);
   assert.equal(result.remainingVolume, 0.02);
   assert.equal(result.grossProfitBeforeCommission, null);
 });
