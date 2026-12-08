@@ -51,7 +51,7 @@ test("reconciles multiple entry fills and multiple partial exits to a fully clos
   assert.equal(result.exitVolume, 0.03);
   assert.equal(result.remainingVolume, 0);
   assert.equal(result.grossProfitBeforeCommission, 17);
-  assert.equal(result.commissionTotal, -0.3);
+  assert.ok(Math.abs(result.commissionTotal - (-0.3)) < 1e-12);
   assert.equal(result.outcomeClassification, "UNCLASSIFIED");
   assert.deepEqual(result.entryDealTickets, [1, 2]);
   assert.deepEqual(result.exitDealTickets, [3, 4]);
