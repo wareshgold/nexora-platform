@@ -163,5 +163,16 @@ class RunnerEventUploaderTests(unittest.TestCase):
                 MODULE._load_export(path)
 
 
+    def test_partial_status_is_rejected_even_without_quarantine_items(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "export.json"
+            source = export()
+            source["status"] = "PARTIAL"
+            source["complete"] = False
+            path.write_text(json.dumps(source), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "partial_source_export"):
+                MODULE._load_export(path)
+
+
 if __name__ == "__main__":
     unittest.main()
