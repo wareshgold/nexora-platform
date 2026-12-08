@@ -213,7 +213,7 @@ jobs:
           for attempt in $(seq 1 30); do
             HTTP_STATUS="$(curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
               -X POST http://127.0.0.1:8788/test/d1-batch-rollback 2>/dev/null || true)"
-            if [ -n "${HTTP_STATUS}" ]; then break; fi
+            if [ -n "${HTTP_STATUS}" ] && [ "${HTTP_STATUS}" != "000" ]; then break; fi
             sleep 1
           done
           if [ "${HTTP_STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
