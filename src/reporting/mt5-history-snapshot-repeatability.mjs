@@ -40,7 +40,7 @@ function snapshotDigest(snapshot) {
   const entries = snapshot.manifest.exports
     .map((item) => [item.name, item.sha256])
     .sort((a, b) => a[0].localeCompare(b[0]));
-  return createHash("sha256").update(stableJson(entries), "utf8").digest("hex");
+  return createHash("sha256").update(stableJson({\n    snapshotId: snapshot.manifest.snapshotId,\n    snapshotCreatedAtUtc: snapshot.manifest.snapshotCreatedAtUtc,\n    account: snapshot.manifest.account,\n    scope: snapshot.manifest.scope,\n    exports: entries,\n  }), "utf8").digest("hex");
 }
 function validUtcInstant(value) {
   if (typeof value !== "string" ||
