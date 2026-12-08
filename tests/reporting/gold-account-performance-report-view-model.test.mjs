@@ -63,6 +63,14 @@ test("weekly label uses the final included local date, not the exclusive boundar
   };
   assert.equal(build([], { window: weeklyWindow }).periodLabel, "2026-11-30 – 2026-12-04");
 });
+test("weekly window must follow the configured Monday-to-Saturday Tehran boundary", () => {
+  assert.throws(() => build([], { window: {
+    ...window, kind: "WEEKLY",
+    startLocalDate: "2026-12-01", endLocalDateExclusive: "2026-12-06",
+    startUtc: "2026-11-30T20:30:00.000Z",
+    endUtcExclusive: "2026-12-05T20:30:00.000Z",
+  } }), /invalid_gold_report_weekday_boundaries/);
+});
 test("both locale renderers disclose the exact source profit basis and exclusions", () => {
   const model = build([position(1, 12.5)]);
   const fa = renderPersianGoldDailyPublicReport(model).text;
