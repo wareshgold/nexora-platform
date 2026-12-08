@@ -196,3 +196,12 @@ The validator accepts a JSON-compatible object:
 Each export must be referenced exactly once by one query. Each deal row must include a positive integer `ticket`, exact scoped symbol, and integer epoch-second `time` within that query's half-open interval. Identical duplicate ticket payloads across intentional overlaps are counted once; conflicting payloads are blocked.
 
 This is a structural input contract, not an assertion that the current collector already emits this envelope. An adapter from actual collector output must be a separate reviewed change. The validator does not infer a manifest from collector output, perform source collection, or consume a boolean attestation as proof.
+
+
+## 14. Current collector envelope adapter
+
+`src/reporting/mt5-history-collector-snapshot-adapter.mjs` maps immutable JSON exports from the current read-only collector into the structural validator input. It requires the collector's interval query kind, UTC request label, explicitly unverified raw timestamp basis, exact account/server fingerprint and symbol match, source row count, and quarantine list.
+
+The adapter verifies the manifest's byte length and SHA-256 against the exact UTF-8 collector export before parsing it. It deliberately ignores the collector's `complete` boolean and `completeness` label as attestation evidence. A collector `SOURCE_ERROR`, mismatched identity, unexpected timestamp-basis label, or quarantined row blocks the snapshot.
+
+The adapter does not create or alter the collector output, connect to MT5, persist evidence, or attest API result completeness. The raw collector output remains immutable input. This adapter is tested only with synthetic collector envelopes.
