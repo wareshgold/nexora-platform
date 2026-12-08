@@ -109,5 +109,18 @@ class RunnerEventExtractorTests(unittest.TestCase):
             self.assertEqual(code, 2)
 
 
+    def test_unsupported_and_non_gold_records_are_preserved_in_local_quarantine(self):
+        source = "\\n".join([
+            json.dumps({"event": "UNSUPPORTED_EVENT", "symbol": "XAUUSD.ecn", "payload": 1}),
+            json.dumps({"event": "TRAIL_UPDATE", "symbol": "EURUSD", "position": 123}),
+        ])
+        events, quarantined, total = MODULE.extract_events(source)
+        self.assertEqual(events, [])
+        self.assertEqual(total, 2)
+        self.assertEqual({item["reason"] for item in quarantined},
+                         {"UNSUPPORTED_EVENT_TYPE", "EXACT_XAUUSD_SYMBOL_REQUIRED"})
+        self.assertTrue(all("rawEvent" in item for item in quarantined))
+
+
 if __name__ == "__main__":
     unittest.main()
