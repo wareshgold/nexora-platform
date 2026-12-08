@@ -402,3 +402,23 @@ The proposed raw-data acquisition boundary is specified in [NEXORA_GOLD_READ_ONL
 The adapter is limited to preserving broker-returned history-deal and account/symbol metadata. It must distinguish a valid empty history response from an API error, preserve raw timestamps and enum values, and must not classify TP1/TP4, risk-free, trailing, SL, win, or loss.
 
 The adapter specification is design-only. Runtime attestation is still required before local collection. It does not authorize connecting to MT5, changing the runner, or publishing reports.
+
+
+## 19. Source-mapped MT5 deal semantics and constrained position reconciliation
+
+The read-only collector now records the installed MetaTrader5 Python package version and its runtime values for documented deal type, entry, and reason enum constants. NEXORA does not hardcode numeric enum values. Missing or colliding constants block semantic mapping.
+
+The collector supports a separate `history_deals_get(position=POSITION_ID)` mode. The official Python integration reference specifies that this returns all deals whose `DEAL_POSITION_ID` matches the supplied position identifier. This avoids treating a bounded daily/weekly time-slice as the complete lifetime of a position:
+- https://www.mql5.com/en/docs/python_metatrader5/mt5historydealsget_py
+
+The first research reconciliation pass supports only ordinary `DEAL_ENTRY_IN` additions and opposite-direction `DEAL_ENTRY_OUT` exits, with multiple entry fills and multiple partial exits. It uses the broker's captured `volume_step` and requires a complete position-filtered export with no quarantined rows. It reports a completed position only when the reconciled remaining volume reaches zero.
+
+Source semantics are taken from the official MQL5 references:
+- https://www.mql5.com/en/docs/constants/tradingconstants/dealproperties
+- https://www.mql5.com/en/docs/constants/tradingconstants/positionproperties
+
+The implementation deliberately blocks reversal (`DEAL_ENTRY_INOUT`), close-by (`DEAL_ENTRY_OUT_BY`), canceled trade deals, ambiguous same-millisecond ordering, missing enum metadata, and volume/identity conflicts. These cases are not guessed.
+
+For a fully reconciled ordinary position, gross profit is the sum of the broker's deal `profit` fields. Commission, swap, and fee remain separate; commission is not subtracted from gross. If any deal profit is missing, the gross amount is unavailable. An open residual volume is not counted as a completed position.
+
+This is still a research-only first pass. The owner has not yet approved the final policy for partial realizations versus one row per fully closed position. The module does not calculate pips, hypothetical 0.01-lot USD, win/loss, TP1/TP4 reach, Risk Free, trailing exit, or customer-facing SL/TP outcomes. It is not connected to daily/weekly aggregation or Telegram publication.
