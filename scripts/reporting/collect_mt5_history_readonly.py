@@ -58,6 +58,13 @@ def validate_args(args: argparse.Namespace) -> None:
         raise ValueError("invalid_account_fingerprint")
     if not args.symbol or args.symbol.strip() != args.symbol or not GOLD_SYMBOL_RE.fullmatch(args.symbol):
         raise ValueError("exact_xauusd_symbol_required")
+    position_id = getattr(args, "position_id", None)
+    if position_id is not None:
+        if not isinstance(position_id, int) or isinstance(position_id, bool) or position_id <= 0:
+            raise ValueError("invalid_position_id")
+        if getattr(args, "from_epoch_utc", None) is not None or getattr(args, "to_epoch_utc", None) is not None:
+            raise ValueError("position_id_conflicts_with_time_interval")
+        return
     if not isinstance(args.from_epoch_utc, int) or not isinstance(args.to_epoch_utc, int):
         raise ValueError("invalid_epoch_bounds")
     if args.from_epoch_utc < 0 or args.to_epoch_utc <= args.from_epoch_utc:
@@ -147,18 +154,32 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
         if _value(symbol, "name") != args.symbol:
             return _error("EXACT_SYMBOL_NAME_MISMATCH")
 
-        date_from = datetime.fromtimestamp(args.from_epoch_utc, tz=timezone.utc)
-        date_to = datetime.fromtimestamp(args.to_epoch_utc, tz=timezone.utc)
-        deals = mt5.history_deals_get(date_from, date_to)
+        position_id = getattr(args, "position_id", None)
+        if position_id is not None:
+            deals = mt5.history_deals_get(position=position_id)
+        else:
+            date_from = datetime.fromtimestamp(args.from_epoch_utc, tz=timezone.utc)
+            date_to = datetime.fromtimestamp(args.to_epoch_utc, tz=timezone.utc)
+            deals = mt5.history_deals_get(date_from, date_to)
         if deals is None:
             # Capture last_error immediately; do not collapse None into [].
             return _error("HISTORY_API_RETURNED_NONE", mt5.last_error())
 
         rows = []
-        for deal in deals:
+        quarantined_rows = []
+        for index, deal in enumerate(deals):
             raw = deal._asdict() if hasattr(deal, "_asdict") else dict(deal)
-            if raw.get("symbol") == args.symbol:
-                rows.append(_plain(raw))
+            raw = _plain(raw)
+            if position_id is not None:
+                if raw.get("position_id") != position_id:
+                    quarantined_rows.append({"index": index, "reason": "POSITION_ID_MISMATCH", "rawDeal": raw})
+                    continue
+                if raw.get("symbol") != args.symbol:
+                    quarantined_rows.append({"index": index, "reason": "POSITION_SYMBOL_MISMATCH", "rawDeal": raw})
+                    continue
+                rows.append(raw)
+            elif raw.get("symbol") == args.symbol:
+                rows.append(raw)
 
         symbol_fields = (
             "name", "digits", "point", "trade_tick_size", "trade_tick_value",
@@ -172,17 +193,28 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
         }
         captured_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
+        position_query_complete = position_id is not None and len(quarantined_rows) == 0
+        query = ({
+            "kind": "POSITION_ID",
+            "position_id": position_id,
+            "filter": "DEAL_POSITION_ID",
+            "returned_timestamp_basis": "UNVERIFIED_PRESERVE_RAW",
+            "completeness_scope": "ALL_DEALS_MATCHING_POSITION_ID_PER_OFFICIAL_API",
+        } if position_id is not None else {
+            "kind": "TIME_INTERVAL",
+            "from_epoch_utc": args.from_epoch_utc,
+            "to_epoch_utc": args.to_epoch_utc,
+            "request_timezone": "UTC",
+            "returned_timestamp_basis": "UNVERIFIED_PRESERVE_RAW",
+        })
         return {
             "status": "OK_EMPTY" if len(rows) == 0 else "OK_WITH_ROWS",
-            "complete": False,
-            "completeness": "UNVERIFIED_SOURCE_QUERY_LIMITS",
-            "reason": None,
-            "query": {
-                "from_epoch_utc": args.from_epoch_utc,
-                "to_epoch_utc": args.to_epoch_utc,
-                "request_timezone": "UTC",
-                "returned_timestamp_basis": "UNVERIFIED_PRESERVE_RAW",
-            },
+            "complete": position_query_complete,
+            "completeness": ("POSITION_ID_FILTERED_API_RESULT" if position_query_complete
+                else ("POSITION_ID_FILTERED_WITH_QUARANTINE" if position_id is not None
+                    else "UNVERIFIED_SOURCE_QUERY_LIMITS")),
+            "reason": None if position_query_complete or position_id is None else "POSITION_QUERY_ROWS_QUARANTINED",
+            "query": query,
             "capturedAt": captured_at,
             "terminal": {
                 "build": _plain(_value(terminal, "build")),
@@ -195,9 +227,9 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
                 "currency": _plain(_value(account, "currency")),
             },
             "symbol": symbol_metadata,
-            "sourceRowCount": len(rows),
+            "sourceRowCount": len(deals),
             "rows": rows,
-            "quarantinedRows": [],
+            "quarantinedRows": quarantined_rows,
         }
     except Exception as exc:
         return _error("COLLECTOR_EXCEPTION", detail=type(exc).__name__ + ":" + str(exc))
@@ -216,8 +248,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--account-fingerprint", default=None, help="Optional precomputed sha256:<64 lowercase hex> fingerprint")
     parser.add_argument("--fingerprint-key-env", default="NEXORA_ACCOUNT_FINGERPRINT_KEY", help="Environment variable holding the local HMAC key when no fingerprint is supplied")
     parser.add_argument("--symbol", required=True, help="Exact broker symbol, including suffix")
-    parser.add_argument("--from-epoch-utc", required=True, type=int)
-    parser.add_argument("--to-epoch-utc", required=True, type=int)
+    parser.add_argument("--from-epoch-utc", type=int)
+    parser.add_argument("--to-epoch-utc", type=int)
+    parser.add_argument("--position-id", type=int, default=None,
+                        help="Collect all deals for one exact MT5 position identifier instead of a time interval")
     parser.add_argument("--timeout-ms", type=int, default=10_000)
     return parser
 
