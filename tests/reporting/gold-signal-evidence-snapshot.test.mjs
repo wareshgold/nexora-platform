@@ -65,6 +65,9 @@ test("snapshot preserves theoretical and broker price evidence without merging m
   assert.equal(snapshot.outcomeClassification, "UNCLASSIFIED");
   assert.equal(snapshot.reportingEligibility, "NOT_ESTABLISHED");
   assert.equal(Object.isFrozen(snapshot.prices.takeProfit[0]), true);
+  assert.equal(Object.isFrozen(deal.rawEvent), false);
+  assert.equal(Object.isFrozen(pending.rawEvent), false);
+  assert.equal(Object.isFrozen(trail.rawEvent), false);
 });
 
 test("ambiguous and unlinked query results never expose events", () => {
