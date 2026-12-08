@@ -150,3 +150,7 @@ python .\scripts\reporting\upload_runner_lifecycle_event_export.py --input .\run
 Never put credentials in command-line arguments, files, source control, or terminal transcripts. Do not run this uploader until the intended Worker route and remote D1 migration have been separately reviewed and explicitly authorized. It does not publish Telegram messages.
 
 **Fail-closed review rule:** the extractor retains unsupported event families and non-XAUUSD event objects in the local quarantine list, including their raw JSON. The uploader refuses any export with local quarantine or unsupported/non-gold events before making a network request. Review the source log and create a clean export before attempting upload. A server-side 207/conflict remains PARTIAL and is never reported as complete.
+
+## Read one signal's stored Runner events
+
+The Worker also exposes an opt-in, read-only Admin query at `POST /admin/api/reporting/runner-events/signal-query`. Supply `serverNamespace`, the privacy-safe `accountFingerprint`, and the exact `signalId`. The response distinguishes `LINKED`, `AMBIGUOUS`, `NO_LINK`, and `QUERY_LIMIT_EXCEEDED`. It returns raw linked events only; it does not infer a final outcome or calculate report metrics. The query requires Admin session/CSRF, is size-bounded, has a 5,000-row correlation guard, and writes a read-audit event.
