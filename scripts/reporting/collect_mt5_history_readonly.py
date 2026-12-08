@@ -66,6 +66,30 @@ def validate_args(args: argparse.Namespace) -> None:
         raise ValueError("query_interval_exceeds_eight_days")
 
 
+DEAL_ENUM_CONSTANT_NAMES = (
+    "DEAL_TYPE_BUY", "DEAL_TYPE_SELL", "DEAL_TYPE_BUY_CANCELED", "DEAL_TYPE_SELL_CANCELED",
+    "DEAL_ENTRY_IN", "DEAL_ENTRY_OUT", "DEAL_ENTRY_INOUT", "DEAL_ENTRY_OUT_BY",
+    "DEAL_REASON_SL", "DEAL_REASON_TP", "DEAL_REASON_SO", "DEAL_REASON_EXPERT",
+)
+
+
+def _capture_enum_metadata(mt5: Any) -> dict[str, Any]:
+    constants: dict[str, Any] = {}
+    missing: list[str] = []
+    for name in DEAL_ENUM_CONSTANT_NAMES:
+        value = getattr(mt5, name, None)
+        if isinstance(value, bool) or not isinstance(value, int):
+            missing.append(name)
+        else:
+            constants[name] = value
+    return {
+        "packageVersion": _plain(getattr(mt5, "__version__", None)),
+        "status": "COMPLETE" if not missing else "PARTIAL",
+        "constants": constants,
+        "missingConstants": missing,
+    }
+
+
 def _resolve_account_fingerprint(account: Any, args: argparse.Namespace) -> str:
     explicit = getattr(args, "account_fingerprint", None)
     if explicit:
@@ -156,6 +180,7 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
             "terminal": {
                 "build": _plain(_value(terminal, "build")),
                 "connected": True,
+                "enumMetadata": _capture_enum_metadata(mt5),
             },
             "account": {
                 "serverNamespace": args.expected_server,
