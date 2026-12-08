@@ -198,6 +198,35 @@ jobs:
           echo "D1_LOCAL_GOLD_REPORT_ATOMIC_SUPERSESSION=PASS"
           echo "D1_LOCAL_GOLD_REPORT_STATUS_GUARD=PASS"
 
+          # Exercise the actual Workers D1 binding .batch() API against the same
+          # isolated local database. The second statement deliberately violates
+          # the lineage trigger after the receipt INSERT has been queued.
+          WORKER_LOG="${RUNNER_TEMP}/gold-report-d1-batch-worker.log"
+          WORKER_BODY="${RUNNER_TEMP}/gold-report-d1-batch-worker.json"
+          npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8788 \
+            --config wrangler.d1-gold-report-batch-ci.toml --persist-to "${PERSIST_DIR}" \
+            >"${WORKER_LOG}" 2>&1 &
+          WORKER_PID=$!
+          cleanup_worker() { kill "${WORKER_PID}" 2>/dev/null || true; wait "${WORKER_PID}" 2>/dev/null || true; }
+          trap cleanup_worker EXIT
+          HTTP_STATUS=""
+          for attempt in $(seq 1 30); do
+            HTTP_STATUS="$(curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
+              -X POST http://127.0.0.1:8788/test/d1-batch-rollback 2>/dev/null || true)"
+            if [ -n "${HTTP_STATUS}" ]; then break; fi
+            sleep 1
+          done
+          if [ "${HTTP_STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
+            cat "${WORKER_LOG}"
+            cat "${WORKER_BODY}" 2>/dev/null || true
+            echo "Actual Workers D1 batch rollback verification failed."
+            exit 1
+          fi
+          cat "${WORKER_BODY}"
+          echo "D1_WORKER_BATCH_ROLLBACK=PASS"
+          cleanup_worker
+          trap - EXIT
+
       - name: Validate immutable Runner lifecycle event evidence in isolated local D1
         shell: bash
         run: |
