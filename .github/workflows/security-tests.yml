@@ -176,6 +176,28 @@ jobs:
           echo "D1_LOCAL_MT5_HISTORY_IMMUTABILITY=PASS"
 
 
+      - name: Validate atomic gold report publication and supersession in isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-mt5-history"
+          npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-gold-report-publication-atomic-local-smoke.sql
+          set +e
+          BYPASS_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-gold-report-status-bypass-reject.sql 2>&1)"
+          BYPASS_STATUS=$?
+          set -e
+          if [ "${BYPASS_STATUS}" -eq 0 ] || ! grep -q "gold_report_status_requires_supersession_event" <<< "${BYPASS_OUTPUT}"; then
+            printf '%s\\n' "${BYPASS_OUTPUT}"
+            echo "Expected report status bypass rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_GOLD_REPORT_ATOMIC_SUPERSESSION=PASS"
+          echo "D1_LOCAL_GOLD_REPORT_STATUS_GUARD=PASS"
+
       - name: Validate immutable Runner lifecycle event evidence in isolated local D1
         shell: bash
         run: |
