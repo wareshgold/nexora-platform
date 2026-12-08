@@ -45,8 +45,9 @@ function asInstant(value, field) {
     throw new TypeError("invalid_" + field);
   }
   const timestamp = Date.parse(value);
-  const expectedIso = value.includes(".")
-    ? value.replace(/\.(\d)Z$/, ".$10Z").replace(/\.(\d{2})Z$/, ".$100Z")
+  const fraction = /\.(\d{1,3})Z$/.exec(value);
+  const expectedIso = fraction
+    ? value.replace(/\.(\d{1,3})Z$/, "." + fraction[1].padEnd(3, "0") + "Z")
     : value.replace(/Z$/, ".000Z");
   if (new Date(timestamp).toISOString() !== expectedIso) {
     throw new TypeError("invalid_" + field);
