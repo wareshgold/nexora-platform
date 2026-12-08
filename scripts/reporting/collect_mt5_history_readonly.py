@@ -227,7 +227,7 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
                 "currency": _plain(_value(account, "currency")),
             },
             "symbol": symbol_metadata,
-            "sourceRowCount": len(deals),
+            "sourceRowCount": len(deals) if position_id is not None else len(rows),
             "rows": rows,
             "quarantinedRows": quarantined_rows,
         }
