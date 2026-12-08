@@ -83,8 +83,7 @@ export function evaluateGoldReportReadiness(input) {
 
   return Object.freeze({
     status: telegramPublicationReady ? "READY_FOR_PUBLICATION" :
-      (numericalReportReady ? "NUMERICAL_REPORT_READY" :
-        (accountPerformanceReady ? "ACCOUNT_PERFORMANCE_PARTIAL" : "BLOCKED")),
+      (numericalReportReady ? "NUMERICAL_REPORT_READY" : "BLOCKED"),
     accountPerformanceReady,
     pipMetricsReady,
     hypotheticalUsdReady,
