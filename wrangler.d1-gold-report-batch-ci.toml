@@ -1,0 +1,9 @@
+name = "nexora-gold-report-d1-batch-ci"
+main = "tests/fixtures/reporting/d1-gold-report-d1-batch-worker.mjs"
+compatibility_date = "2026-12-05"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nexora-mt5-history-evidence-ci"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "db/migrations"
