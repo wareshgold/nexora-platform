@@ -179,3 +179,22 @@ test("persisted correlation refuses to select one signal when broker IDs connect
   assert.equal(result.status, "AMBIGUOUS");
   assert.equal(result.events.length, 0);
 });
+
+
+test("signal lookup fails closed when the account evidence set exceeds its correlation bound", async () => {
+  const repository = new D1RunnerLifecycleEventEvidenceRepository({
+    prepare(sql) {
+      assert.match(sql, /LIMIT 5001/);
+      return { bind() { return { async all() {
+        return { results: Array.from({ length: 5001 }, () => ({})) };
+      } }; } };
+    },
+  });
+  const result = await repository.listBySignal({
+    serverNamespace: account.serverNamespace,
+    accountFingerprint: account.accountFingerprint,
+    signalId: "XAUUSD.ecn:1796649540:BUY",
+  });
+  assert.equal(result.status, "QUERY_LIMIT_EXCEEDED");
+  assert.deepEqual(result.events, []);
+});
