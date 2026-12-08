@@ -154,3 +154,25 @@ Never put credentials in command-line arguments, files, source control, or termi
 ## Read one signal's stored Runner events
 
 The Worker also exposes an opt-in, read-only Admin query at `POST /admin/api/reporting/runner-events/signal-query`. Supply `serverNamespace`, the privacy-safe `accountFingerprint`, and the exact `signalId`. The response distinguishes `LINKED`, `AMBIGUOUS`, `NO_LINK`, and `QUERY_LIMIT_EXCEEDED`. It returns raw linked events only; it does not infer a final outcome or calculate report metrics. The query requires Admin session/CSRF, is size-bounded, has a 5,000-row correlation guard, and writes a read-audit event.
+
+
+## Collect the full deal history for one position
+
+The collector also supports a separate read-only position-filtered query. Use it after an interval export identifies a candidate `position_id`. The official `history_deals_get(position=POSITION)` form returns all deals having that `DEAL_POSITION_ID`, regardless of the interval used by the initial discovery query:
+
+- https://www.mql5.com/en/docs/python_metatrader5/mt5historydealsget_py
+
+PowerShell example:
+
+```powershell
+python .\\scripts\\reporting\\collect_mt5_history_readonly.py `
+  --expected-server 'OtetGroup-MT5' `
+  --account-fingerprint 'sha256:<64-lowercase-hex>' `
+  --symbol 'XAUUSD.ecn' `
+  --position-id 67511907 |
+  Set-Content -Encoding utf8 .\\position-67511907-history.json
+```
+
+Position mode is mutually exclusive with `--from-epoch-utc` / `--to-epoch-utc`. It validates that every returned deal carries the requested position identifier and exact gold symbol. Any mismatch is retained in `quarantinedRows` and makes the export incomplete. A `None` API result remains `SOURCE_ERROR`; an empty array remains a valid empty response.
+
+The export records the installed MetaTrader5 package version and runtime enum constants alongside the raw deals. Numeric enum values are not hardcoded in NEXORA. This is the required input to the source-mapped deal semantics adapter. Position mode does not calculate position closure, P/L, pips, or customer-facing outcomes.
