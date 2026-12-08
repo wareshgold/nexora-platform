@@ -16,7 +16,7 @@ const digestObject = (value) => {
 function fixture() {
   const priorReport = {
     reportId: "report-prior-01", reportDigest: "a".repeat(64),
-    publicationStatus: "UNDER_REVIEW",
+    publicationStatus: "CURRENT_AT_PUBLICATION", reviewStatus: "UNDER_REVIEW",
   };
   const comparison = {
     state: "REPEATED_SNAPSHOT_COMPARISON_UNATTESTED",
@@ -25,17 +25,21 @@ function fixture() {
     previousSnapshotDigest: "b".repeat(64), currentSnapshotDigest: "c".repeat(64),
     historySnapshotComplete: false, timestampBasisVerified: false,
   };
-  const reviewApproval = {
-    state: "REBUILD_PREPARATION_AUTHORIZED",
-    action: "CREATE_NEW_UNPUBLISHED_REPORT_CANDIDATE",
+  const decision = decideMt5ReportReconciliation({ comparison, priorReport });
+  const reviewerAttestation = {
+    status: "APPROVED_FOR_REBUILD", reviewerId: "owner-reviewer",
+    reviewedAtUtc: "2026-12-08T09:59:00Z",
+    reason: "Synthetic source correction review",
+    decisionDigest: decision.decisionDigest,
     priorReportId: priorReport.reportId, priorReportDigest: priorReport.reportDigest,
-    decisionDigest: "d".repeat(64), reviewerAttestationDigest: "e".repeat(64),
     previousSnapshotId: comparison.previousSnapshotId,
     currentSnapshotId: comparison.currentSnapshotId,
     previousSnapshotDigest: comparison.previousSnapshotDigest,
     currentSnapshotDigest: comparison.currentSnapshotDigest,
-    mayPublish: false, maySupersedePriorReport: false,
   };
+  const reviewApproval = authorizeMt5ReportRebuild({
+    comparison, priorReport, decision, reviewerAttestation,
+  });
   const sourceEvidence = {
     snapshotId: comparison.currentSnapshotId,
     snapshotDigest: comparison.currentSnapshotDigest,
@@ -91,7 +95,7 @@ function fixture() {
     content,
     contentDigest: digestObject(content),
   };
-  return { priorReport, comparison, reviewApproval, sourceEvidence, attestations, reportModel, candidate };
+  return { priorReport, comparison, decision, reviewerAttestation, reviewApproval, sourceEvidence, attestations, reportModel, candidate };
 }
 function validate(input = fixture()) {
   return validateGoldReportRevisionCandidate(input);
@@ -202,7 +206,7 @@ test("publication eligibility remains distinct from permission to publish", () =
 
 test("prior report must remain under review and candidate must not claim publication", () => {
   const old = fixture();
-  old.priorReport.publicationStatus = "SUPERSEDED";
+  old.priorReport.reviewStatus = "CLOSED";
   assert.equal(validate(old).state, "BLOCKED_PRIOR_REPORT_NOT_UNDER_REVIEW");
   const published = fixture();
   published.candidate.publicationStatus = "PUBLISHED";
