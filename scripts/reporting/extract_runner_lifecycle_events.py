@@ -169,7 +169,13 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("output_export_exceeds_limit")
         output_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = output_path.with_name(output_path.name + ".tmp")
-        temporary.write_bytes(encoded + b"\n")
+        if output_path.exists() or temporary.exists():
+            raise ValueError("output_file_already_exists")
+        with temporary.open("xb") as stream:
+            stream.write(encoded + b"\n")
+        if output_path.exists():
+            temporary.unlink(missing_ok=True)
+            raise ValueError("output_file_already_exists")
         temporary.replace(output_path)
         print(json.dumps({
             "status": envelope["status"],
