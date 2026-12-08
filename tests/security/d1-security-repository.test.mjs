@@ -129,3 +129,22 @@ test("revokes a session idempotently", async () => {
   assert.equal(await repo.revokeSession("a".repeat(64)), true);
   assert.match(db.calls[0].sql, /revoked_at IS NULL/);
 });
+
+
+test("Runner lifecycle ingestion writes an authorized reporting audit action", async () => {
+  const db = fakeD1(1);
+  const repo = new D1SecurityRepository(db, { now: () => "2026-12-08T08:00:00.000Z" });
+  await repo.writeAuditEvent({
+    action: "reporting.runner_lifecycle_event_ingest",
+    outcome: "success",
+    resourceType: "reporting",
+    actorPrincipalId: "owner-1",
+    correlationId: "runner-event-correlation-01",
+    metadata: { reason: "ingest_complete" },
+  });
+  assert.match(db.calls[0].sql, /INSERT INTO audit_events/);
+  assert.equal(db.calls[0].values[2], "reporting.runner_lifecycle_event_ingest");
+  assert.equal(db.calls[0].values[3], "reporting");
+  assert.equal(db.calls[0].values[5], "success");
+  assert.equal(db.calls[0].values[7], '{"reason":"ingest_complete"}');
+});
