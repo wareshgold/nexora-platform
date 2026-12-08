@@ -129,6 +129,17 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         self.assertNotIn("login", result["account"])
         self.assertTrue(mt5.shutdown_called)
 
+    def test_missing_installed_enum_constant_is_recorded_as_partial_metadata(self):
+        class MissingOutBy(FakeMT5):
+            DEAL_ENTRY_OUT_BY = None
+
+        mt5 = MissingOutBy(history_result=[])
+        result = MODULE.collect_history(mt5, args())
+        metadata = result["terminal"]["enumMetadata"]
+        self.assertEqual(metadata["status"], "PARTIAL")
+        self.assertIn("DEAL_ENTRY_OUT_BY", metadata["missingConstants"])
+        self.assertNotIn("DEAL_ENTRY_OUT_BY", metadata["constants"])
+
     def test_valid_empty_history_is_not_an_api_error(self):
         mt5 = FakeMT5(history_result=[])
         result = MODULE.collect_history(mt5, args())
