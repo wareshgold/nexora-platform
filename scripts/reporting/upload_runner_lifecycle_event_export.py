@@ -84,6 +84,8 @@ def _load_export(path: Path) -> dict[str, Any]:
         raise ValueError("invalid_source_quarantine_evidence")
     if not isinstance(envelope.get("sourceQuarantineCount", 0), int) or envelope.get("sourceQuarantineCount", 0) < len(quarantine):
         raise ValueError("source_quarantine_count_mismatch")
+    if envelope.get("status") != "OK" or envelope.get("complete") is not True:
+        raise ValueError("partial_source_export_requires_manual_review")
     if envelope.get("sourceQuarantineCount", 0) != 0 or quarantine:
         raise ValueError("source_export_contains_quarantined_records_require_manual_review")
     for event in events:
