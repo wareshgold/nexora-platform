@@ -31,3 +31,15 @@ Run:
 ```bash
 node --test tests/reporting/bilingual-gold-view-model-contract.test.mjs
 ```
+
+## Locale-neutral presentation facade
+
+`src/reporting/gold-message-renderer.mjs` exposes one deterministic dispatcher for the six message families and two supported locales (`fa`, `en`). It accepts an explicit `messageType` and an already prepared `viewModel`, then delegates to the selected pure renderer. Unknown locales, message types, and malformed view models fail closed.
+
+The facade does not select a Telegram destination, perform publication authorization, calculate metrics, create Outbox records, or send messages.
+
+Focused test:
+
+```bash
+node --test tests/reporting/gold-message-renderer.test.mjs
+```
