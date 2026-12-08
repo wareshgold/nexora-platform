@@ -45,6 +45,9 @@ export function renderGoldMessage({ locale, messageType, viewModel } = {}) {
   if (!viewModel || typeof viewModel !== "object" || Array.isArray(viewModel)) {
     throw new TypeError("invalid_gold_message_view_model");
   }
+  if (!Object.hasOwn(RENDERERS[locale], messageType)) {
+    throw new TypeError("unsupported_gold_message_type");
+  }
   const renderer = RENDERERS[locale][messageType];
   if (typeof renderer !== "function") {
     throw new TypeError("unsupported_gold_message_type");
