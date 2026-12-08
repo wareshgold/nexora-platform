@@ -5,7 +5,7 @@
 - Repository: `wareshgold/nexora-platform`
 - Branch: `feature/daily-weekly-gold-performance-20261207`
 - Snapshot baseline commit: `bbf5eb91bddd9fba84b1ce38eca9eb55b170b8316a397ccd4eb5aa71b58ddb58`
-- Current development commit at this snapshot update: `c154959060c6ef73c8edd84bc1fcf289d0eba923f756a0d56b5546d1eb801480`
+- Current development commit at this snapshot update: `80c85b55ec4ffdc2d68da7e92706a64f401f5eb4bae680183df16e104b213d3f`
 - Scope: research/development-only gold performance reporting ingestion.
 - This snapshot records implementation state; it does not authorize deployment, remote migration, MT5 collection, Telegram delivery, signal publication, or production activation.
 
@@ -224,3 +224,9 @@ The code now has a report-ready per-signal evidence projection and deterministic
    - Python collector tests passed, including position-filter mode, enum metadata capture, quarantine and source-error behavior.
    - Local isolated D1 migration, MT5 history evidence immutability, and Runner lifecycle event evidence immutability checks passed.
    - No remote D1 operation or deployment occurred.
+
+
+21. Raw position close-time evidence:
+   - The constrained position reconciler now exposes `closeTimeMsc` from the final source exit deal without converting it to UTC.
+   - UTC normalization remains explicitly blocked until the MT5 history timestamp basis is empirically verified.
+   - Latest CI run #316, ID `47998570954`, success: https://github.com/wareshgold/nexora-platform/actions/runs/47998570954
