@@ -157,6 +157,82 @@ test("competing revisions against one prior report serialize to one winner", asy
   assert.equal(candidates.filter((x) => x.publication_status === "UNPUBLISHED_CANDIDATE").length, 1);
 });
 
+test("crash before transaction leaves no partial state and retry commits normally", async () => {
+  const { sqlite, d1, input } = fixture();
+  let failBeforeBatch = true;
+  const faultDb = {
+    prepare: d1.prepare.bind(d1),
+    async batch(statements) {
+      if (failBeforeBatch) {
+        failBeforeBatch = false;
+        throw new Error("simulated_process_crash_before_batch");
+      }
+      return d1.batch(statements);
+    },
+  };
+  const faultRepo = new D1GoldReportPublicationRepository(faultDb);
+  await assert.rejects(() => faultRepo.commitPublicationAndSupersession(input), /simulated_process_crash_before_batch/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_publication_receipts").get().n, 0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_supersession_events").get().n, 0);
+  assert.equal(sqlite.prepare("SELECT publication_status FROM gold_report_revision_records WHERE report_id='prior-01'").get().publication_status, "CURRENT_AT_PUBLICATION");
+  const recovered = await faultRepo.commitPublicationAndSupersession(input);
+  assert.equal(recovered.state, "COMMITTED_ATOMICALLY");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_publication_receipts").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_supersession_events").get().n, 1);
+});
+
+test("crash after receipt insert but before event insert rolls back the entire batch", async () => {
+  const { sqlite, d1, input } = fixture();
+  let inject = true;
+  const faultDb = {
+    prepare: d1.prepare.bind(d1),
+    async batch(statements) {
+      if (!inject) return d1.batch(statements);
+      inject = false;
+      sqlite.exec("BEGIN IMMEDIATE");
+      try {
+        statements[0].run();
+        throw new Error("simulated_process_crash_between_batch_statements");
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  const faultRepo = new D1GoldReportPublicationRepository(faultDb);
+  await assert.rejects(() => faultRepo.commitPublicationAndSupersession(input), /simulated_process_crash_between_batch_statements/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_publication_receipts").get().n, 0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_supersession_events").get().n, 0);
+  assert.equal(sqlite.prepare("SELECT publication_status FROM gold_report_revision_records WHERE report_id='prior-01'").get().publication_status, "CURRENT_AT_PUBLICATION");
+  const recovered = await faultRepo.commitPublicationAndSupersession(input);
+  assert.equal(recovered.state, "COMMITTED_ATOMICALLY");
+});
+
+test("crash after database commit but before response is recovered as exact idempotent replay", async () => {
+  const { sqlite, d1, input } = fixture();
+  let loseFirstResponse = true;
+  const faultDb = {
+    prepare: d1.prepare.bind(d1),
+    async batch(statements) {
+      const result = await d1.batch(statements);
+      if (loseFirstResponse) {
+        loseFirstResponse = false;
+        throw new Error("simulated_process_crash_after_commit_before_ack");
+      }
+      return result;
+    },
+  };
+  const faultRepo = new D1GoldReportPublicationRepository(faultDb);
+  await assert.rejects(() => faultRepo.commitPublicationAndSupersession(input), /simulated_process_crash_after_commit_before_ack/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_publication_receipts").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_supersession_events").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT publication_status FROM gold_report_revision_records WHERE report_id='prior-01'").get().publication_status, "SUPERSEDED");
+  const recovered = await faultRepo.commitPublicationAndSupersession(input);
+  assert.equal(recovered.state, "ALREADY_COMMITTED_IDEMPOTENT_REPLAY");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_publication_receipts").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_supersession_events").get().n, 1);
+});
+
 test("unique Telegram identity and append-only receipt/event constraints reject tampering", async () => {
   const { sqlite, repo, input } = fixture();
   await repo.commitPublicationAndSupersession(input);
