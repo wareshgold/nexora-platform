@@ -27,7 +27,7 @@ function setup(overrides = {}) {
       async ingestBatch(batch) {
         calls.push(["ingest", batch.status, batch.events.length, batch.account.serverNamespace]);
         return overrides.persistence ?? {
-          accepted: true, complete: true, inserted: batch.events.length,
+          accepted: true, complete: batch.status === "OK", inserted: batch.events.length,
           duplicates: 0, conflicts: 0, quarantined: batch.quarantined.length,
         };
       },
@@ -90,4 +90,20 @@ test("Admin route fails closed when D1 or audit persistence is unavailable", asy
     securityRepositoryFactory: () => ({ async writeAuditEvent() { throw new Error("audit unavailable"); } }),
   });
   assert.equal((await auditFailure.handler(request({ account, events: [event] }), { DB: {} }, context)).status, 503);
+});
+
+
+test("Admin route returns partial status when local extraction found malformed event records", async () => {
+  const { route } = setup();
+  const response = await route.handler(request({
+    account,
+    events: [event],
+    sourceQuarantined: [{ reason: "MALFORMED_OR_TRUNCATED_EVENT_JSON", sourceOffset: 500 }],
+  }), { DB: {} }, context);
+  assert.equal(response.status, 207);
+  const body = await response.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.sourceStatus, "PARTIAL");
+  assert.equal(body.sourceAccepted, 1);
+  assert.equal(body.sourceQuarantined, 1);
 });
