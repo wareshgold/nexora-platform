@@ -148,3 +148,5 @@ python .\scripts\reporting\upload_runner_lifecycle_event_export.py --input .\run
 ```
 
 Never put credentials in command-line arguments, files, source control, or terminal transcripts. Do not run this uploader until the intended Worker route and remote D1 migration have been separately reviewed and explicitly authorized. It does not publish Telegram messages.
+
+**Fail-closed review rule:** the extractor retains unsupported event families and non-XAUUSD event objects in the local quarantine list, including their raw JSON. The uploader refuses any export with local quarantine or unsupported/non-gold events before making a network request. Review the source log and create a clean export before attempting upload. A server-side 207/conflict remains PARTIAL and is never reported as complete.
