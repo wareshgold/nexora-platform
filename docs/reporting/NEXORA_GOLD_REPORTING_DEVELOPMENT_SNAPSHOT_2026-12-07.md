@@ -5,7 +5,7 @@
 - Repository: `wareshgold/nexora-platform`
 - Branch: `feature/daily-weekly-gold-performance-20261207`
 - Snapshot baseline commit: `bbf5eb91bddd9fba84b1ce38eca9eb55b170b8316a397ccd4eb5aa71b58ddb58`
-- Current development commit at this snapshot update: `ad42a7af6394e161f0b0c7cce0343b2fd1c6e7b7dbec4ed6385d92f9d5385f3e`
+- Current development commit at this snapshot update: `c154959060c6ef73c8edd84bc1fcf289d0eba923f756a0d56b5546d1eb801480`
 - Scope: research/development-only gold performance reporting ingestion.
 - This snapshot records implementation state; it does not authorize deployment, remote migration, MT5 collection, Telegram delivery, signal publication, or production activation.
 
