@@ -45,6 +45,7 @@ test("builds a conservative gross account report from reconciled closed position
     periodTimeTehran: "Asia/Tehran · full calendar day",
     closedPositions: "2",
     grossProfitBeforeCommission: "0.3",
+    grossProfitBasis: "MT5_DEAL_PROFIT_ONLY_EXCLUDES_COMMISSION_SWAP_AND_FEES",
     profitCurrency: "USD",
   });
   assert.equal(Object.hasOwn(result, "totalPips"), false);
@@ -59,7 +60,15 @@ test("weekly label uses the final included local date, not the exclusive boundar
   };
   assert.equal(build([], { window: weeklyWindow }).periodLabel, "2026-12-01 – 2026-12-07");
 });
-test("both locale renderers disclose the exact source profit basis and exclusions", () => {\n  const model = build([position(1, 12.5)]);\n  const fa = renderPersianGoldDailyPublicReport(model).text;\n  const en = renderEnglishGoldDailyPublicReport(model).text;\n  assert.match(fa, /DEAL_PROFIT/);\n  assert.match(fa, /کمیسیون، سواپ و کارمزد را شامل نمی‌شود/);\n  assert.match(en, /DEAL_PROFIT only/);\n  assert.match(en, /excludes commission, swap, and fees/i);\n});\ntest("valid complete empty history yields a zero-position report", () => {
+test("both locale renderers disclose the exact source profit basis and exclusions", () => {
+  const model = build([position(1, 12.5)]);
+  const fa = renderPersianGoldDailyPublicReport(model).text;
+  const en = renderEnglishGoldDailyPublicReport(model).text;
+  assert.match(fa, /DEAL_PROFIT/);
+  assert.match(fa, /کمیسیون، سواپ و کارمزد را شامل نمی‌شود/);
+  assert.match(en, /DEAL_PROFIT only/);
+  assert.match(en, /excludes commission, swap, and fees/i);
+});\ntest("valid complete empty history yields a zero-position report", () => {
   assert.equal(build([]).closedPositions, "0");
   assert.equal(build([]).grossProfitBeforeCommission, "0");
 });
