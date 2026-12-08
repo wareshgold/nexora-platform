@@ -17,6 +17,25 @@ function deepFreeze(value) {
   return value;
 }
 
+function cloneJson(value, path = "source") {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("non_finite_source_value:" + path);
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((item, index) => cloneJson(item, path + "[" + index + "]"));
+  if (isRecord(value)) {
+    const copy = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item === undefined) throw new TypeError("undefined_source_value:" + path + "." + key);
+      copy[key] = cloneJson(item, path + "." + key);
+    }
+    return copy;
+  }
+  throw new TypeError("non_json_source_value:" + path);
+}
+
+
 function sourceIdentity(event, index) {
   const raw = event.rawEvent;
   return {
@@ -44,7 +63,7 @@ function collectPriceEvidence(events, category, fields) {
         ...sourceIdentity(event, index),
         category,
         sourceField: field,
-        value: raw[field],
+        value: cloneJson(raw[field], field),
       });
     }
   }
@@ -113,7 +132,7 @@ export function buildGoldSignalEvidenceSnapshot(queryResult, signalId) {
     prices,
     sourceEvents: events.map((event, index) => ({
       ...sourceIdentity(event, index),
-      rawEvent: event.rawEvent,
+      rawEvent: cloneJson(event.rawEvent, "rawEvent"),
     })),
     lifecycleClassification: "UNCLASSIFIED",
     outcomeClassification: "UNCLASSIFIED",
