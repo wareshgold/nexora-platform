@@ -86,19 +86,22 @@ test("public daily and weekly reports share metrics and never expose VIP rows", 
     assert.ok(!en.includes("NX-ROW-01"));
   }
 });
-test("VIP daily and weekly reports share supplied row identities and values", () => {
-  for (const [faRenderer, enRenderer] of [
-    [renderPersianGoldDailyVipReport, renderEnglishGoldDailyVipReport],
-    [renderPersianGoldWeeklyVipReport, renderEnglishGoldWeeklyVipReport],
-  ]) {
-    const fa = rendered(faRenderer, vipReport);
-    const en = rendered(enRenderer, vipReport);
-    assertSharedValues(fa, en, [
-      vipReport.periodLabel, vipReport.closedPositions,
-      "NX-ROW-01", "-12.30 pips", "Monday", "+123.45 pips",
-      "Tuesday",
-    ]);
-  }
+test("VIP daily reports share supplied position rows", () => {
+  const fa = rendered(renderPersianGoldDailyVipReport, vipReport);
+  const en = rendered(renderEnglishGoldDailyVipReport, vipReport);
+  assertSharedValues(fa, en, [
+    vipReport.periodLabel, vipReport.closedPositions, "NX-ROW-01", "-12.30 pips",
+  ]);
+  assert.ok(!fa.includes("Monday"));
+  assert.ok(!en.includes("Monday"));
+});
+test("VIP weekly reports share supplied position rows and daily breakdown", () => {
+  const fa = rendered(renderPersianGoldWeeklyVipReport, vipReport);
+  const en = rendered(renderEnglishGoldWeeklyVipReport, vipReport);
+  assertSharedValues(fa, en, [
+    vipReport.periodLabel, vipReport.closedPositions,
+    "NX-ROW-01", "-12.30 pips", "Monday", "+123.45 pips", "Tuesday",
+  ]);
 });
 test("both locales fail closed on missing shared required fields", () => {
   for (const [faRenderer, enRenderer] of [
