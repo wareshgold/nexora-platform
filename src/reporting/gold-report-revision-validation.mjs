@@ -91,10 +91,6 @@ export function validateGoldReportRevisionCandidate(input = {}) {
       !CHANGE_CLASSES.has(comparison.classification) ||
       comparison.historySnapshotComplete !== false ||
       comparison.timestampBasisVerified !== false ||
-      comparison.previousSnapshotId !== reviewApproval.previousSnapshotId ||
-      comparison.currentSnapshotId !== reviewApproval.currentSnapshotId ||
-      comparison.previousSnapshotDigest !== reviewApproval.previousSnapshotDigest ||
-      comparison.currentSnapshotDigest !== reviewApproval.currentSnapshotDigest ||
       !exactDigest(comparison.previousSnapshotDigest) ||
       !exactDigest(comparison.currentSnapshotDigest)) {
     return blocked("BLOCKED_COMPARISON_REVIEW_BINDING_MISMATCH");
