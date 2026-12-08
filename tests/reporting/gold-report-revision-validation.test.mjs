@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { decideMt5ReportReconciliation, authorizeMt5ReportRebuild } from "../../src/reporting/mt5-report-reconciliation-policy.mjs";
 import {
   validateGoldReportRevisionCandidate,
   evaluateGoldReportRevisionPublication,
