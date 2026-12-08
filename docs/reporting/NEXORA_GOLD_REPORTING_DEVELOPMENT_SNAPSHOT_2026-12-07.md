@@ -133,3 +133,5 @@ Next: validate the Runner event adapter in CI, then design a durable append-only
 
 - Extraction now preserves unsupported event objects and non-XAUUSD event objects in local quarantine; the uploader blocks any locally quarantined/unsupported/non-gold export before network I/O. Only clean, adapter-supported XAUUSD event exports are eligible for upload.
 - Added explicit authorization for the Runner-ingestion audit action in the security repository; the first CI run exposed a missing allowlist entry and a test-only bind-index mismatch, both corrected. All-rejected batches remain QUARANTINED rather than appearing accepted.
+
+12. Read-only signal event query: `POST /admin/api/reporting/runner-events/signal-query` is registered alongside ingestion only under the explicit gold-reporting Worker option. It returns raw linked event evidence or an explicit ambiguous/no-link/query-limit status, with Admin session/CSRF and read-audit. Account-wide correlation is bounded at 5,000 stored events; request and response sizes are bounded. No outcome or report metrics are inferred.
