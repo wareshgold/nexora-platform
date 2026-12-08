@@ -84,12 +84,13 @@ class RunnerEventUploaderTests(unittest.TestCase):
 
             def fake_post(opener, endpoint, origin, payload, client_id, client_secret, session, csrf, timeout):
                 calls.append((len(payload["events"]), endpoint, client_id, client_secret, session, csrf, timeout))
-                return 207, {
-                    "ok": False, "sourceStatus": "PARTIAL",
+                partial = len(payload["events"]) == 500
+                return (207 if partial else 200), {
+                    "ok": not partial, "sourceStatus": "PARTIAL" if partial else "OK",
                     "sourceReceived": len(payload["events"]),
-                    "sourceAccepted": len(payload["events"]) - 1,
-                    "sourceQuarantined": 1,
-                    "inserted": len(payload["events"]) - 1,
+                    "sourceAccepted": len(payload["events"]) - (1 if partial else 0),
+                    "sourceQuarantined": 1 if partial else 0,
+                    "inserted": len(payload["events"]) - (1 if partial else 0),
                     "duplicates": 0, "conflicts": 0,
                 }
 
