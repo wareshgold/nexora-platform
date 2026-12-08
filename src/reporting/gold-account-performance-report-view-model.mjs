@@ -143,6 +143,7 @@ export function buildGoldAccountPerformanceReportViewModel(input) {
     periodTimeTehran,
     closedPositions: String(profits.length),
     grossProfitBeforeCommission: sumDecimalNumbers(profits),
+    grossProfitBasis: "MT5_DEAL_PROFIT_ONLY_EXCLUDES_COMMISSION_SWAP_AND_FEES",
     profitCurrency: currency,
   });
 }
