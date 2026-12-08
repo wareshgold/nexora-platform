@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildGoldAccountPerformanceReportViewModel } from "../../src/reporting/gold-account-performance-report-view-model.mjs";
 import { renderPersianGoldDailyPublicReport } from "../../src/reporting/persian-gold-message-renderer.mjs";
 import { renderEnglishGoldDailyPublicReport } from "../../src/reporting/english-gold-message-renderer.mjs";
+import { renderGoldMessage } from "../../src/reporting/gold-message-renderer.mjs";
 
 const account = {
   serverNamespace: "OtetGroup-MT5",
@@ -68,6 +69,19 @@ test("both locale renderers disclose the exact source profit basis and exclusion
   assert.match(fa, /کمیسیون، سواپ و کارمزد را شامل نمی‌شود/);
   assert.match(en, /DEAL_PROFIT only/);
   assert.match(en, /excludes commission, swap, and fees/i);
+});
+test("the attested account model flows through the shared locale facade unchanged", () => {
+  const model = build([position(7, 42.125)]);
+  for (const locale of ["fa", "en"]) {
+    for (const messageType of ["dailyPublicReport", "weeklyPublicReport"]) {
+      const result = renderGoldMessage({ locale, messageType, viewModel: model });
+      assert.equal(result.parseMode, "HTML");
+      assert.ok(result.text.includes("2026-12-07"));
+      assert.ok(result.text.includes("42.125 USD"));
+      assert.ok(result.text.includes("DEAL_PROFIT"));
+      assert.doesNotMatch(result.text, /Total pips|مجموع پیپ|Win rate|نرخ موفقیت/i);
+    }
+  }
 });
 test("valid complete empty history yields a zero-position report", () => {
   assert.equal(build([]).closedPositions, "0");
