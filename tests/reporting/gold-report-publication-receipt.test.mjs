@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { appendMt5ReportReconciliationEvent } from "../../src/reporting/mt5-report-reconciliation-policy.mjs";
 import {
   validateGoldReportPublicationReceipt,
   prepareGoldReportSupersessionEvent,
@@ -192,4 +193,25 @@ test("prepared event is deterministic and never mutates prior report or publicat
   assert.deepEqual(first, second);
   assert.equal(input.priorReport.publicationStatus, "CURRENT_AT_PUBLICATION");
   assert.equal(input.priorReport.reviewStatus, "UNDER_REVIEW");
+});
+
+test("supersession event can be appended to immutable hash chain only after confirmed publication", () => {
+  const input = fixture();
+  const confirmation = confirm(input);
+  const prepared = prepareGoldReportSupersessionEvent({
+    publicationConfirmation: confirmation,
+    priorReport: input.priorReport,
+    replacementReport: input.replacementReport,
+    eventId: "event-supersede-ledger-01",
+    occurredAtUtc: "2026-12-08T12:02:00Z",
+  });
+  const first = appendMt5ReportReconciliationEvent({ ledger: [], event: prepared.event });
+  assert.equal(first.state, "APPENDED_IN_MEMORY");
+  assert.equal(first.ledger[0].type, "REPORT_SUPERSEDED_AFTER_CONFIRMED_PUBLICATION");
+  assert.equal(first.ledger[0].payload.publicationDigest, confirmation.publicationDigest);
+  assert.equal(first.ledger[0].payload.replacementReportDigest, input.replacementReport.reportDigest);
+  assert.equal(input.priorReport.publicationStatus, "CURRENT_AT_PUBLICATION");
+  assert.equal(input.priorReport.reviewStatus, "UNDER_REVIEW");
+  const duplicate = appendMt5ReportReconciliationEvent({ ledger: first.ledger, event: prepared.event });
+  assert.equal(duplicate.state, "BLOCKED_DUPLICATE_EVENT_ID");
 });
