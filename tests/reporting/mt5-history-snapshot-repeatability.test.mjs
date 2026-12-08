@@ -87,7 +87,12 @@ test("mixed additions, removals and payload changes are all counted", () => {
 
 test("scope or account identity mismatch blocks comparison", () => {
   const altered = current();
-  altered.manifest.scope = { ...scope, fromEpochUtc: 99 };
+  altered.manifest.scope = { ...scope, symbol: "XAUUSD" };
+  const envelope = JSON.parse(altered.rawExports[0].content);
+  envelope.symbol.name = "XAUUSD";
+  altered.rawExports[0].content = JSON.stringify(envelope);
+  altered.manifest.exports[0].byteLength = Buffer.byteLength(altered.rawExports[0].content, "utf8");
+  altered.manifest.exports[0].sha256 = createHash("sha256").update(altered.rawExports[0].content, "utf8").digest("hex");
   assert.equal(compare(previous(), altered).state, "BLOCKED_SNAPSHOT_SCOPE_MISMATCH");
 });
 
