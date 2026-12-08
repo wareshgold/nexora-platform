@@ -123,3 +123,10 @@ Next: validate the Runner event adapter in CI, then design a durable append-only
    - Append-only evidence and conflict tables; isolated local D1 CI checks only. No Worker route, uploader, remote migration, or publication integration.
 
 - Added an opt-in Admin ingestion route at `POST /admin/api/reporting/runner-events/ingest`, registered only when `enableGoldReportingIngest: true` is explicitly set. It requires the existing Admin session/CSRF authorization, bounded payloads, D1 event evidence persistence, and a security audit write. Default Worker routing remains 404; no deployment or remote D1 changes.
+
+11. Local Runner log extraction and explicit export uploader:
+   - `scripts/reporting/extract_runner_lifecycle_events.py` parses complete event objects from mixed/pretty JSON logs and compact JSONL without connecting to MT5 or changing the input. It records source SHA-256, account namespace, and bounded malformed-record quarantine evidence.
+   - `scripts/reporting/upload_runner_lifecycle_event_export.py` sends a pre-existing export to the opt-in Admin route in bounded batches, with Access + Admin session + CSRF, no redirects and no automatic retries.
+   - Source quarantine and adapter quarantine both force PARTIAL status. Unsupported events/non-gold events are not silently accepted as complete.
+   - Added source-quarantine propagation tests and explicit audit-action authorization for `reporting.runner_lifecycle_event_ingest`.
+   - No local log was accessed, no upload was sent, no Worker deployed, no remote D1 migration/write, and no Telegram publication.
