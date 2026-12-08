@@ -67,6 +67,9 @@ export function evaluateGoldReportReadiness(input) {
   const telegramPublicationReady = numericalReportReady &&
     flags.publicationIntegrationVerified && flags.channelPermissionsVerified &&
     flags.telegramDeliveryContractVerified;
+  const vipLifecyclePublicationReady = vipLifecycleReady &&
+    flags.publicationIntegrationVerified && flags.channelPermissionsVerified &&
+    flags.telegramDeliveryContractVerified;
 
   return Object.freeze({
     status: telegramPublicationReady ? "READY_FOR_PUBLICATION" :
@@ -78,6 +81,7 @@ export function evaluateGoldReportReadiness(input) {
     vipLifecycleReady,
     numericalReportReady,
     telegramPublicationReady,
+    vipLifecyclePublicationReady,
     accountCurrency,
     blockers: Object.freeze(blockers),
     evaluatedFlags: Object.freeze(flags),
