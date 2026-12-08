@@ -1,6 +1,7 @@
 const TIME_ZONE = "Asia/Tehran";
 
 function asDate(value) {
+  if (value === null || value === undefined || value === "") throw new TypeError("invalid_as_of_instant");
   const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
   if (!Number.isFinite(date.getTime())) throw new TypeError("invalid_as_of_instant");
   return date;
