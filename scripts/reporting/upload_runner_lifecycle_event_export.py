@@ -20,6 +20,12 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ENDPOINT_PATH = "/admin/api/reporting/runner-events/ingest"
 FINGERPRINT_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
+GOLD_SYMBOL_RE = re.compile(r"^XAUUSD(?:$|[._-][A-Za-z0-9][A-Za-z0-9._-]*)$", re.IGNORECASE)
+SUPPORTED_EVENTS = {
+    "PENDING_ORDER_LIFECYCLE", "PENDING_ORDER_EXPIRED",
+    "MT5_DEAL_HISTORY_QUERY_FAILED", "POSITION_LIFECYCLE",
+    "TELEGRAM_DEAL_LIFECYCLE", "TRAIL_UPDATE", "TRAIL_DEFERRED",
+}
 MAX_EXPORT_BYTES = 64 * 1024 * 1024
 MAX_EVENTS_PER_REQUEST = 500
 MAX_BATCH_BODY_BYTES = 1_500_000
@@ -78,6 +84,13 @@ def _load_export(path: Path) -> dict[str, Any]:
         raise ValueError("invalid_source_quarantine_evidence")
     if not isinstance(envelope.get("sourceQuarantineCount", 0), int) or envelope.get("sourceQuarantineCount", 0) < len(quarantine):
         raise ValueError("source_quarantine_count_mismatch")
+    if envelope.get("sourceQuarantineCount", 0) != 0 or quarantine:
+        raise ValueError("source_export_contains_quarantined_records_require_manual_review")
+    for event in events:
+        if event.get("event") not in SUPPORTED_EVENTS:
+            raise ValueError("unsupported_runner_event_requires_manual_review")
+        if not isinstance(event.get("symbol"), str) or not GOLD_SYMBOL_RE.fullmatch(event["symbol"]):
+            raise ValueError("non_gold_runner_event_requires_manual_review")
     return envelope
 
 
