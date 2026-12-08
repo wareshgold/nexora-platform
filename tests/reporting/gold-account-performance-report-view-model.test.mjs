@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildGoldAccountPerformanceReportViewModel } from "../../src/reporting/gold-account-performance-report-view-model.mjs";
+import { renderPersianGoldDailyPublicReport } from "../../src/reporting/persian-gold-message-renderer.mjs";
+import { renderEnglishGoldDailyPublicReport } from "../../src/reporting/english-gold-message-renderer.mjs";
 
 const account = {
   serverNamespace: "OtetGroup-MT5",
@@ -57,7 +59,7 @@ test("weekly label uses the final included local date, not the exclusive boundar
   };
   assert.equal(build([], { window: weeklyWindow }).periodLabel, "2026-12-01 – 2026-12-07");
 });
-test("valid complete empty history yields a zero-position report", () => {
+test("both locale renderers disclose the exact source profit basis and exclusions", () => {\n  const model = build([position(1, 12.5)]);\n  const fa = renderPersianGoldDailyPublicReport(model).text;\n  const en = renderEnglishGoldDailyPublicReport(model).text;\n  assert.match(fa, /DEAL_PROFIT/);\n  assert.match(fa, /کمیسیون، سواپ و کارمزد را شامل نمی‌شود/);\n  assert.match(en, /DEAL_PROFIT only/);\n  assert.match(en, /excludes commission, swap, and fees/i);\n});\ntest("valid complete empty history yields a zero-position report", () => {
   assert.equal(build([]).closedPositions, "0");
   assert.equal(build([]).grossProfitBeforeCommission, "0");
 });
