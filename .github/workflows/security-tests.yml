@@ -6,6 +6,7 @@ on:
       - develop
       - feature/security-p0-20261203
       - feature/daily-weekly-gold-performance-20261207
+      - feature/english-gold-renderer-parity-20261208
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -34,6 +35,7 @@ on:
       - "test/remote-d1-worker-binding-*"
       - "feature/daily-weekly-gold-performance-*"
       - "feature/english-gold-renderer-parity-*"
+      - "test/bilingual-gold-view-model-contract-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
