@@ -134,6 +134,7 @@ export function reconcileMt5PositionDeals(batch) {
   const entryTickets = [];
   const exitTickets = [];
   const reasonEvidence = [];
+  let closeTimeMsc = null;
 
   for (const { deal, semantics } of mapped) {
     if (semantics.positionEffect === "NON_POSITION_FINANCIAL_DEAL") continue;
@@ -177,6 +178,7 @@ export function reconcileMt5PositionDeals(batch) {
       remainingUnits -= units;
       exitedUnits += units;
       exitTickets.push(deal.ticket);
+      closeTimeMsc = deal.time_msc;
       if (remainingUnits === 0) closed = true;
       continue;
     }
@@ -211,6 +213,7 @@ export function reconcileMt5PositionDeals(batch) {
     exitDealTickets: Object.freeze(exitTickets),
     dealCount: mapped.length,
     positionCompletion: closed ? "CLOSED_BY_IN_OUT_VOLUME_MATCH" : "NOT_CLOSED",
+    closeTimeMsc: closed ? closeTimeMsc : null,
     outcomeClassification: "UNCLASSIFIED",
     grossProfitBeforeCommission: grossProfit,
     commissionTotal: commissions,
