@@ -5,7 +5,7 @@
 - Repository: `wareshgold/nexora-platform`
 - Branch: `feature/daily-weekly-gold-performance-20261207`
 - Snapshot baseline commit: `bbf5eb91bddd9fba84b1ce38eca9eb55b170b8316a397ccd4eb5aa71b58ddb58`
-- Current development commit at this snapshot update: `f39cd4da4b1e6e302f2d08da64375f1c545dad52c0353fc456887b5cf0f42f9a`
+- Current development commit at this snapshot update: `1759c84fe852dd34085625e603d276fb0972e3a36ae4babec53f575c59d90499`
 - Scope: research/development-only gold performance reporting ingestion.
 - This snapshot records implementation state; it does not authorize deployment, remote migration, MT5 collection, Telegram delivery, signal publication, or production activation.
 
@@ -183,3 +183,8 @@ The code now has a report-ready per-signal evidence projection and deterministic
    - Separates account-performance, pip-metric, hypothetical USD, VIP lifecycle, numerical report, daily/weekly Telegram publication, and VIP lifecycle publication readiness.
    - Missing attestations fail closed. Non-USD accounts cannot produce a hypothetical USD label through FX conversion.
    - This is a pure evaluator only; it is not connected to a Worker route, D1, Telegram, or any production enablement.
+
+
+- Readiness-gate validation: workflow run #295, ID `47997033655`, success: https://github.com/wareshgold/nexora-platform/actions/runs/47997033655
+  - Includes the new fail-closed readiness evaluator and independent VIP lifecycle publication gate.
+  - Node security/signal/reporting tests, Python collector tests, and all isolated local D1 validation steps passed.
