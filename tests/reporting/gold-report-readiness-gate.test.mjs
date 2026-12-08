@@ -38,9 +38,22 @@ test("missing source/history/reconciliation evidence blocks numerical reporting"
   assert.equal(result.numericalReportReady, false);
   assert.equal(result.telegramPublicationReady, false);
   assert.ok(result.blockers.includes("LOCAL_RUNNER_SOURCE_ATTESTATION_MISSING"));
+  assert.ok(result.reportBlockers.includes("LOCAL_RUNNER_SOURCE_ATTESTATION_MISSING"));
   assert.ok(result.reportBlockers.includes("MT5_HISTORY_SNAPSHOT_INCOMPLETE"));
   assert.ok(result.reportBlockers.includes("MT5_HISTORY_TIME_BASIS_UNVERIFIED"));
   assert.ok(result.reportBlockers.includes("POSITION_RECONCILIATION_INCOMPLETE"));
+});
+
+test("missing source attestation alone blocks core reporting and Telegram publication", () => {
+  const result = evaluateGoldReportReadiness({
+    ...completeInput,
+    sourceAttestationVerified: false,
+  });
+  assert.equal(result.accountPerformanceReady, false);
+  assert.equal(result.numericalReportReady, false);
+  assert.equal(result.telegramPublicationReady, false);
+  assert.equal(result.status, "BLOCKED");
+  assert.ok(result.reportBlockers.includes("LOCAL_RUNNER_SOURCE_ATTESTATION_MISSING"));
 });
 
 test("non-USD account suppresses hypothetical USD but does not block gross account reporting", () => {
