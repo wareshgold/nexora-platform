@@ -113,9 +113,11 @@ export class D1RunnerLifecycleEventEvidenceRepository {
     const result = await this.db.prepare(
       `SELECT * FROM runner_lifecycle_event_evidence
        WHERE server_namespace=? AND account_fingerprint=?
-       ORDER BY source_ts_utc,id`,
+       ORDER BY source_ts_utc,id
+       LIMIT 5001`,
     ).bind(serverNamespace, accountFingerprint).all();
     const rows = result.results ?? [];
+    if (rows.length > 5000) return Object.freeze({ status: "QUERY_LIMIT_EXCEEDED", events: Object.freeze([]) });
     const adapted = adaptRunnerLifecycleEvents(rows.map((row) => JSON.parse(row.raw_event_json)));
     const correlation = correlateRunnerLifecycleEvents(adapted);
     const group = correlation.groups.find((item) => item.signalId === signalId);
