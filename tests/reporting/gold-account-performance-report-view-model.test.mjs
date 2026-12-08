@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildGoldAccountPerformanceReportViewModel } from "../../src/reporting/gold-account-performance-report-view-model.mjs";
+
+const account = {
+  serverNamespace: "OtetGroup-MT5",
+  accountFingerprint: "sha256:" + "a".repeat(64),
+  currency: "USD",
+};
+const window = {
+  kind: "DAILY",
+  timeZone: "Asia/Tehran",
+  startLocalDate: "2026-12-07",
+  endLocalDateExclusive: "2026-12-08",
+  startUtc: "2026-12-06T20:30:00.000Z",
+  endUtcExclusive: "2026-12-07T20:30:00.000Z",
+  boundary: "TEHRAN_LOCAL_MIDNIGHT",
+};
+const attestations = {
+  sourceAttestationVerified: true,
+  historySnapshotComplete: true,
+  historyTimeBasisVerified: true,
+  positionReconciliationComplete: true,
+};
+function position(positionId, profit, closeTimeMsc = Date.parse("2026-12-07T10:00:00Z")) {
+  return {
+    status: "CLOSED_RECONCILED", positionId, symbol: "XAUUSD.ecn",
+    accountCurrency: "USD", financialCurrency: "USD",
+    closeTimeMsc, grossProfitBeforeCommission: profit,
+  };
+}
+function build(positions, overrides = {}) {
+  return buildGoldAccountPerformanceReportViewModel({
+    account, window, attestations, positions, ...overrides,
+  });
+}
+
+test("builds a conservative gross account report from reconciled closed positions", () => {
+  const result = build([position(1, 0.1), position(2, 0.2)]);
+  assert.deepEqual(result, {
+    periodLabel: "2026-12-07",
+    periodTimeTehran: "Asia/Tehran · full calendar day",
+    closedPositions: "2",
+    grossProfitBeforeCommission: "0.3",
+    profitCurrency: "USD",
+  });
+  assert.equal(Object.hasOwn(result, "totalPips"), false);
+  assert.equal(Object.hasOwn(result, "winRate"), false);
+  assert.equal(Object.hasOwn(result, "winningPositions"), false);
+  assert.equal(Object.hasOwn(result, "losingPositions"), false);
+});
+test("valid complete empty history yields a zero-position report", () => {
+  assert.equal(build([]).closedPositions, "0");
+  assert.equal(build([]).grossProfitBeforeCommission, "0");
+});
+test("decimal aggregation avoids binary floating-point display artifacts", () => {
+  const result = build([position(1, 0.1), position(2, 0.2), position(3, -0.05)]);
+  assert.equal(result.grossProfitBeforeCommission, "0.25");
+});
+test("missing source, history, time, or reconciliation attestation blocks", () => {
+  for (const field of Object.keys(attestations)) {
+    assert.throws(() => build([], { attestations: { ...attestations, [field]: false } }),
+      new RegExp("gold_account_report_blocked:" + field));
+  }
+});
+test("open, ambiguous, or unreconciled position blocks the entire snapshot", () => {
+  assert.throws(() => build([{ ...position(1, 10), status: "OPEN_VOLUME_REMAINS" }]),
+    /position_not_closed_reconciled/);
+  assert.throws(() => build([{ ...position(1, 10), status: "REVIEW_REQUIRED" }]),
+    /position_not_closed_reconciled/);
+});
+test("duplicate position identity blocks instead of double counting", () => {
+  assert.throws(() => build([position(1, 10), position(1, 10)]),
+    /position_identity_invalid/);
+});
+test("non-gold, currency mismatch, and out-of-window records block", () => {
+  assert.throws(() => build([{ ...position(1, 10), symbol: "EURUSD" }]),
+    /non_gold_position/);
+  assert.throws(() => build([{ ...position(1, 10), financialCurrency: "EUR" }]),
+    /currency_mismatch/);
+  assert.throws(() => build([position(1, 10, Date.parse("2026-12-08T00:00:00Z"))]),
+    /close_time_outside_window/);
+});
+test("unsupported time-zone/window contracts and invalid money values block", () => {
+  assert.throws(() => build([], { window: { ...window, timeZone: "UTC" } }),
+    /unsupported_gold_report_window/);
+  assert.throws(() => build([position(1, Number.NaN)]), /invalid_gross_profit_0/);
+});
