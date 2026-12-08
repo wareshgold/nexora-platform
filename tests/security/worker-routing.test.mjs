@@ -273,12 +273,16 @@ test("Worker keeps gold history ingestion unavailable by default", async () => {
 });
 
 
-test("Worker keeps Runner event ingestion unavailable unless gold reporting is explicitly enabled", async () => {
+test("Worker keeps Runner event ingestion and signal query unavailable unless gold reporting is explicitly enabled", async () => {
   const { worker, env } = setup();
-  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-events/ingest", {
+  const ingest = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-events/ingest", {
     method: "POST",
   }), env);
-  assert.equal(response.status, 404);
+  const query = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-events/signal-query", {
+    method: "POST",
+  }), env);
+  assert.equal(ingest.status, 404);
+  assert.equal(query.status, 404);
 });
 
 test("Worker exposes Runner event ingestion only behind Admin session and CSRF when explicitly enabled", async () => {
@@ -309,6 +313,10 @@ test("Worker exposes Runner event ingestion only behind Admin session and CSRF w
           return { accepted: true, complete: true, inserted: batch.events.length,
             duplicates: 0, conflicts: 0, quarantined: 0 };
         },
+        async listBySignal(input) {
+          calls.push(["query", input.signalId]);
+          return { status: "NO_LINK", events: [] };
+        },
       }),
       securityRepositoryFactory: () => ({
         async writeAuditEvent(event) { calls.push(["route_audit", event.action]); },
@@ -338,5 +346,28 @@ test("Worker exposes Runner event ingestion only behind Admin session and CSRF w
   });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).ok, true);
-  assert.deepEqual(calls.map((entry) => entry[0]), ["admin", "ingest", "route_audit"]);
+  const queryResponse = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-events/signal-query", {
+    method: "POST",
+    headers: {
+      Origin: "https://admin.nexora.example",
+      Cookie: "__Host-nexora-session=" + sessionToken,
+      "X-CSRF-Token": csrfToken,
+      "Cf-Access-Jwt-Assertion": "valid-access-assertion",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      serverNamespace: "OtetGroup-MT5",
+      accountFingerprint: "sha256:" + "a".repeat(64),
+      signalId: "XAUUSD.ecn:1796649540:BUY",
+    }),
+  }), {
+    DB: { isolated: true },
+    ACCESS_TEAM_DOMAIN: "nexora.cloudflareaccess.com",
+    ACCESS_AUD: "audience-identifier",
+    ADMIN_TRUSTED_ORIGIN: "https://admin.nexora.example",
+  });
+  assert.equal(queryResponse.status, 200);
+  assert.equal((await queryResponse.json()).status, "NO_LINK");
+  assert.deepEqual(calls.map((entry) => entry[0]),
+    ["admin", "ingest", "route_audit", "admin", "query", "route_audit"]);
 });
