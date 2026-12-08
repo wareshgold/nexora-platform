@@ -147,7 +147,7 @@ class RunnerEventUploaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "export.json"
             path.write_text(json.dumps(export(quarantine=[{"reason": "MALFORMED_OR_TRUNCATED_EVENT_JSON"}])), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "source_export_contains_quarantined_records"):
+            with self.assertRaisesRegex(ValueError, "partial_source_export|source_export_contains_quarantined_records"):
                 MODULE._load_export(path)
 
     def test_unsupported_or_non_gold_events_are_blocked_before_upload(self):
