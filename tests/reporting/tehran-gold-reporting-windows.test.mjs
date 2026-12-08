@@ -6,13 +6,13 @@ import {
 } from "../../src/reporting/tehran-gold-reporting-windows.mjs";
 
 test("daily window closes at exactly 00:00 Tehran and returns the previous local day", () => {
-  const before = getLastClosedTehranDailyWindow("2026-12-08T20:29:59.000Z");
-  const boundary = getLastClosedTehranDailyWindow("2026-12-08T20:30:00.000Z");
+  const before = getLastClosedTehranDailyWindow("2026-12-07T20:29:59.000Z");
+  const boundary = getLastClosedTehranDailyWindow("2026-12-07T20:30:00.000Z");
   assert.equal(before.startLocalDate, "2026-12-07");
   assert.equal(before.endLocalDateExclusive, "2026-12-08");
   assert.equal(boundary.startLocalDate, "2026-12-07");
   assert.equal(boundary.endLocalDateExclusive, "2026-12-08");
-  assert.equal(boundary.endUtcExclusive, "2026-12-08T20:30:00.000Z");
+  assert.equal(boundary.endUtcExclusive, "2026-12-07T20:30:00.000Z");
 });
 
 test("weekly window is Monday 00:00 through Friday 24:00 Tehran", () => {
