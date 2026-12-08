@@ -24,6 +24,9 @@ function serialize(value) {
 function publicationDigest(input) {
   return sha(input.publicationDigest, "publication_digest");
 }
+function sameReceipt(row, expected) {
+  return Boolean(row) && Object.entries(expected).every(([key, value]) => String(row[key]) === String(value));
+}
 
 /**
  * Atomic D1 transaction: persist exact Telegram receipt, append the supersession
@@ -94,12 +97,12 @@ export class D1GoldReportPublicationRepository {
     ).bind(eventId).first();
     if (existing) {
       const priorReceipt = await this.db.prepare(
-        "SELECT receipt_id,publication_digest,candidate_id FROM gold_report_publication_receipts WHERE receipt_id=?"
+        "SELECT * FROM gold_report_publication_receipts WHERE receipt_id=?"
       ).bind(receiptRow.receipt_id).first();
       if (existing.receipt_id === receiptRow.receipt_id &&
           existing.publication_digest === receiptRow.publication_digest &&
           priorReceipt?.candidate_id === receiptRow.candidate_id &&
-          priorReceipt?.publication_digest === receiptRow.publication_digest) {
+          priorReceipt?.publication_digest === receiptRow.publication_digest && sameReceipt(priorReceipt, receiptRow)) {
         return { state: "ALREADY_COMMITTED_IDEMPOTENT_REPLAY", sequence: existing.sequence, eventDigest: existing.event_digest };
       }
       throw new Error("event_id_reused_with_different_publication");
@@ -157,8 +160,12 @@ export class D1GoldReportPublicationRepository {
       const replay = await this.db.prepare(
         "SELECT sequence,event_digest,receipt_id,publication_digest FROM gold_report_supersession_events WHERE event_id=?"
       ).bind(eventId).first();
+      const replayReceipt = replay ? await this.db.prepare(
+        "SELECT * FROM gold_report_publication_receipts WHERE receipt_id=?"
+      ).bind(replay.receipt_id).first() : null;
       if (replay && replay.receipt_id === receiptRow.receipt_id &&
-          replay.publication_digest === receiptRow.publication_digest) {
+          replay.publication_digest === receiptRow.publication_digest &&
+          sameReceipt(replayReceipt, receiptRow)) {
         return { state: "ALREADY_COMMITTED_IDEMPOTENT_REPLAY", sequence: replay.sequence, eventDigest: replay.event_digest };
       }
       throw error;
