@@ -96,7 +96,7 @@ function reportMetrics(input, { vip }) {
     line("🔴 معاملات منفی", text(input.losingPositions, "losingPositions", { optional: true })),
     line("نرخ موفقیت", text(input.winRate, "winRate", { optional: true })),
     line("مجموع پیپ", text(input.totalPips, "totalPips", { optional: true })),
-    line("سود ناخالص پیش از کمیسیون", input.grossProfitBeforeCommission == null ? null :
+    line(input.grossProfitBasis === "MT5_DEAL_PROFIT_ONLY_EXCLUDES_COMMISSION_SWAP_AND_FEES" ? "سود معاملات (فقط فیلد DEAL_PROFIT)" : "سود ناخالص پیش از کمیسیون", input.grossProfitBeforeCommission == null ? null :
       text(input.grossProfitBeforeCommission, "grossProfitBeforeCommission") + (input.profitCurrency ? " " + html(text(input.profitCurrency, "profitCurrency")) : "")),
     line("معادل فرضی حجم 0.01 لات", input.hypotheticalUsdAt001Lot == null ? null :
       "$" + html(text(input.hypotheticalUsdAt001Lot, "hypotheticalUsdAt001Lot"))),
@@ -122,7 +122,8 @@ function funLine(input) {
 function reportDisclaimer(input) {
   const parts = [];
   if (input.hypotheticalUsdAt001Lot != null) parts.push("معادل دلاری، فرضی و بر مبنای حجم 0.01 لات است؛ سود واقعی حساب مشتریان نیست.");
-  if (input.grossProfitBeforeCommission != null) parts.push("سود ناخالص پیش از کسر کمیسیون گزارش شده است.");
+  if (input.grossProfitBeforeCommission != null && input.grossProfitBasis === "MT5_DEAL_PROFIT_ONLY_EXCLUDES_COMMISSION_SWAP_AND_FEES") parts.push("این مقدار فقط از فیلد DEAL_PROFIT متاتریدر محاسبه شده و کمیسیون، سواپ و کارمزد را شامل نمی‌شود.");
+  else if (input.grossProfitBeforeCommission != null) parts.push("سود ناخالص پیش از کسر کمیسیون گزارش شده است.");
   return parts.length ? "⚠️ " + html(parts.join(" ")) : null;
 }
 export function renderPersianGoldDailyPublicReport(input) {

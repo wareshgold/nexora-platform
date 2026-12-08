@@ -92,7 +92,7 @@ function reportMetrics(input, { vip }) {
     line("🔴 Losing positions", text(input.losingPositions, "losingPositions", { optional: true })),
     line("Win rate", text(input.winRate, "winRate", { optional: true })),
     line("Total pips", text(input.totalPips, "totalPips", { optional: true })),
-    line("Gross profit before commission", input.grossProfitBeforeCommission == null ? null :
+    line(input.grossProfitBasis === "MT5_DEAL_PROFIT_ONLY_EXCLUDES_COMMISSION_SWAP_AND_FEES" ? "Gross trade profit (DEAL_PROFIT only)" : "Gross profit before commission", input.grossProfitBeforeCommission == null ? null :
       text(input.grossProfitBeforeCommission, "grossProfitBeforeCommission") + (input.profitCurrency ? " " + html(text(input.profitCurrency, "profitCurrency")) : "")),
     line("Hypothetical 0.01-lot equivalent", input.hypotheticalUsdAt001Lot == null ? null :
       "$" + html(text(input.hypotheticalUsdAt001Lot, "hypotheticalUsdAt001Lot"))),
@@ -118,7 +118,8 @@ function marketNote(input) {
 function reportDisclaimer(input) {
   const parts = [];
   if (input.hypotheticalUsdAt001Lot != null) parts.push("The USD equivalent is hypothetical, based on 0.01 lot, and is not the actual profit of every client account.");
-  if (input.grossProfitBeforeCommission != null) parts.push("Gross profit is reported before commission.");
+  if (input.grossProfitBeforeCommission != null && input.grossProfitBasis === "MT5_DEAL_PROFIT_ONLY_EXCLUDES_COMMISSION_SWAP_AND_FEES") parts.push("This value uses the MT5 DEAL_PROFIT field only and excludes commission, swap, and fees.");
+  else if (input.grossProfitBeforeCommission != null) parts.push("Gross profit is reported before commission.");
   return parts.length ? "⚠️ " + html(parts.join(" ")) : null;
 }
 export function renderEnglishGoldDailyPublicReport(input) {
