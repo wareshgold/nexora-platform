@@ -107,7 +107,7 @@ export class D1GoldReportPublicationRepository {
 
     const chainRows = await this.db.prepare(
       "SELECT sequence,event_id,event_type,occurred_at_utc,previous_event_digest,prior_report_id,prior_report_digest,replacement_report_id,replacement_report_digest,receipt_id,publication_digest,telegram_message_identity_key,event_digest FROM gold_report_supersession_events ORDER BY sequence"
-    ).all();
+    ).bind().all();
     const ledger = (chainRows.results ?? []).map((row) => ({
       sequence: row.sequence, eventId: row.event_id, type: row.event_type,
       occurredAtUtc: row.occurred_at_utc, previousEventDigest: row.previous_event_digest,
