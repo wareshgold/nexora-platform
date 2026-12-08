@@ -21,7 +21,9 @@ export async function ingestRunnerLifecycleEventExport(repository, input) {
   const adapted = adaptRunnerLifecycleEvents(input.events);
   const sourceQuarantined = input.sourceQuarantined ?? [];
   const quarantined = [...adapted.quarantined, ...sourceQuarantined];
-  const status = quarantined.length > 0 ? "PARTIAL" : adapted.status;
+  const status = quarantined.length > 0
+    ? (adapted.accepted > 0 ? "PARTIAL" : "QUARANTINED")
+    : adapted.status;
   const persistence = await repository.ingestBatch({
     ...adapted,
     status,
