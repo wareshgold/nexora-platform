@@ -8,6 +8,7 @@ on:
       - feature/daily-weekly-gold-performance-20261207
       - feature/english-gold-renderer-parity-20261208
       - test/bilingual-gold-view-model-contract-20261208
+      - feature/gold-account-report-view-model-20261208
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -38,6 +39,7 @@ on:
       - "feature/english-gold-renderer-parity-*"
       - "test/bilingual-gold-view-model-contract-*"
       - "feature/gold-account-report-view-model-*"
+      - "research/mt5-history-snapshot-completeness-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
