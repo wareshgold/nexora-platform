@@ -56,10 +56,12 @@ test("builds a conservative gross account report from reconciled closed position
 });
 test("weekly label uses the final included local date, not the exclusive boundary", () => {
   const weeklyWindow = {
-    ...window, kind: "WEEKLY", startLocalDate: "2026-12-01",
-    endLocalDateExclusive: "2026-12-08",
+    ...window, kind: "WEEKLY",
+    startLocalDate: "2026-11-30", endLocalDateExclusive: "2026-12-05",
+    startUtc: "2026-11-29T20:30:00.000Z",
+    endUtcExclusive: "2026-12-04T20:30:00.000Z",
   };
-  assert.equal(build([], { window: weeklyWindow }).periodLabel, "2026-12-01 – 2026-12-07");
+  assert.equal(build([], { window: weeklyWindow }).periodLabel, "2026-11-30 – 2026-12-04");
 });
 test("both locale renderers disclose the exact source profit basis and exclusions", () => {
   const model = build([position(1, 12.5)]);
