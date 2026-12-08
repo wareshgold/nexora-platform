@@ -48,8 +48,10 @@ test("locale facade preserves supplied signal values", () => {
 test("locale facade rejects unknown locale, message type, and malformed view model", () => {
   assert.throws(() => renderGoldMessage({ locale: "fr", messageType: "initialSignal", viewModel: signal }),
     /unsupported_gold_message_locale/);
-  assert.throws(() => renderGoldMessage({ locale: "en", messageType: "unknown", viewModel: signal }),
-    /unsupported_gold_message_type/);
+  for (const messageType of ["unknown", "constructor", "toString", "__proto__"]) {
+    assert.throws(() => renderGoldMessage({ locale: "en", messageType, viewModel: signal }),
+      /unsupported_gold_message_type/);
+  }
   assert.throws(() => renderGoldMessage({ locale: "en", messageType: "initialSignal", viewModel: null }),
     /invalid_gold_message_view_model/);
 });
