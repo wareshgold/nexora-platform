@@ -50,6 +50,7 @@ test("non-USD account suppresses hypothetical USD but does not block gross accou
   assert.equal(result.hypotheticalUsdReady, false);
   assert.equal(result.numericalReportReady, true);
   assert.equal(result.telegramPublicationReady, true);
+  assert.equal(result.status, "READY_FOR_PUBLICATION");
   assert.ok(result.blockers.includes("HYPOTHETICAL_USD_001_LOT_NOT_VERIFIED"));
   assert.deepEqual(result.reportBlockers, []);
 });
@@ -60,6 +61,7 @@ test("missing pip approval suppresses pip fields without blocking the core perfo
   assert.equal(result.pipMetricsReady, false);
   assert.equal(result.numericalReportReady, true);
   assert.equal(result.telegramPublicationReady, true);
+  assert.equal(result.status, "READY_FOR_PUBLICATION");
   assert.ok(result.blockers.includes("GOLD_PIP_UNIT_NOT_APPROVED"));
   assert.deepEqual(result.reportBlockers, []);
 });
