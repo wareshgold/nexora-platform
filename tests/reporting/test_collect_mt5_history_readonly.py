@@ -78,10 +78,11 @@ class FakeMT5:
     def symbol_info(self, name):
         return SimpleNamespace(name=name, digits=2, point=0.01, trade_tick_size=0.01)
 
-    def history_deals_get(self, date_from, date_to):
+    def history_deals_get(self, date_from=None, date_to=None, position=None):
         self.history_called = True
         self.date_from = date_from
         self.date_to = date_to
+        self.position_filter = position
         return self.history_result
 
     def last_error(self):
@@ -100,6 +101,7 @@ def args(**overrides):
         from_epoch_utc=1796070000,
         to_epoch_utc=1796156400,
         timeout_ms=10000,
+        position_id=None,
     )
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -139,6 +141,53 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         self.assertEqual(metadata["status"], "PARTIAL")
         self.assertIn("DEAL_ENTRY_OUT_BY", metadata["missingConstants"])
         self.assertNotIn("DEAL_ENTRY_OUT_BY", metadata["constants"])
+
+    def test_position_filter_collects_full_position_history_as_documented(self):
+        deals = [
+            FakeDeal(ticket=201, position_id=77, symbol="XAUUSD.ecn", type=0, entry=0,
+                     reason=3, volume=0.01, time=1796070000, time_msc=1796070000123),
+            FakeDeal(ticket=202, position_id=77, symbol="XAUUSD.ecn", type=1, entry=1,
+                     reason=4, volume=0.01, time=1796073600, time_msc=1796073600123),
+        ]
+        mt5 = FakeMT5(history_result=deals)
+        result = MODULE.collect_history(mt5, args(position_id=77, from_epoch_utc=None, to_epoch_utc=None))
+        self.assertEqual(mt5.position_filter, 77)
+        self.assertEqual(result["status"], "OK_WITH_ROWS")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["completeness"], "POSITION_ID_FILTERED_API_RESULT")
+        self.assertEqual(result["query"]["kind"], "POSITION_ID")
+        self.assertEqual(result["query"]["filter"], "DEAL_POSITION_ID")
+        self.assertEqual(result["sourceRowCount"], 2)
+        self.assertEqual(len(result["rows"]), 2)
+        self.assertEqual(result["rows"][0]["position_id"], 77)
+        self.assertEqual(result["quarantinedRows"], [])
+
+    def test_position_filter_quarantines_wrong_position_or_symbol_and_blocks_completeness(self):
+        deals = [
+            FakeDeal(ticket=211, position_id=77, symbol="XAUUSD.ecn", type=0, entry=0,
+                     reason=3, volume=0.01),
+            FakeDeal(ticket=212, position_id=78, symbol="XAUUSD.ecn", type=0, entry=0,
+                     reason=3, volume=0.01),
+            FakeDeal(ticket=213, position_id=77, symbol="EURUSD", type=0, entry=0,
+                     reason=3, volume=0.01),
+        ]
+        mt5 = FakeMT5(history_result=deals)
+        result = MODULE.collect_history(mt5, args(position_id=77, from_epoch_utc=None, to_epoch_utc=None))
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["sourceRowCount"], 3)
+        self.assertEqual(len(result["rows"]), 1)
+        self.assertEqual(len(result["quarantinedRows"]), 2)
+        self.assertEqual(result["completeness"], "POSITION_ID_FILTERED_WITH_QUARANTINE")
+
+    def test_position_filter_none_is_source_error(self):
+        mt5 = FakeMT5(history_result=None)
+        result = MODULE.collect_history(mt5, args(position_id=77, from_epoch_utc=None, to_epoch_utc=None))
+        self.assertEqual(result["status"], "SOURCE_ERROR")
+        self.assertEqual(result["reason"], "HISTORY_API_RETURNED_NONE")
+
+    def test_position_id_and_time_interval_cannot_be_mixed(self):
+        with self.assertRaisesRegex(ValueError, "position_id_conflicts_with_time_interval"):
+            MODULE.validate_args(args(position_id=77))
 
     def test_valid_empty_history_is_not_an_api_error(self):
         mt5 = FakeMT5(history_result=[])
