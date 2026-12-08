@@ -19,6 +19,10 @@ function isRecord(value) {
 /**
  * Fail-closed readiness evaluator. It checks explicit attestations only; it
  * does not create, infer, or approve any trading/reporting semantics.
+ *
+ * Core account reporting and optional metric families are gated separately:
+ * unavailable pip/USD/lifecycle fields must not suppress otherwise verified
+ * gross account-performance reporting. Source provenance remains mandatory.
  */
 export function evaluateGoldReportReadiness(input) {
   if (!isRecord(input)) throw new TypeError("invalid_gold_report_readiness_input");
@@ -35,7 +39,9 @@ export function evaluateGoldReportReadiness(input) {
 
   const flags = Object.fromEntries(BOOLEAN_FIELDS.map((field) => [field, input[field] === true]));
   const blockers = [];
+  const reportBlockers = [];
   const add = (condition, code) => { if (!condition) blockers.push(code); };
+  const addReport = (condition, code) => { if (!condition) reportBlockers.push(code); };
 
   add(flags.sourceAttestationVerified, "LOCAL_RUNNER_SOURCE_ATTESTATION_MISSING");
   add(flags.historySnapshotComplete, "MT5_HISTORY_SNAPSHOT_INCOMPLETE");
@@ -43,10 +49,15 @@ export function evaluateGoldReportReadiness(input) {
   add(flags.positionReconciliationComplete, "POSITION_RECONCILIATION_INCOMPLETE");
   add(accountCurrency !== null, "ACCOUNT_CURRENCY_UNVERIFIED");
 
-  const accountPerformanceReady = flags.historySnapshotComplete &&
-    flags.historyTimeBasisVerified && flags.positionReconciliationComplete &&
-    accountCurrency !== null;
+  // Source identity/provenance is part of the core report contract, not an
+  // optional capability. A report without it cannot be published.
+  addReport(flags.sourceAttestationVerified, "LOCAL_RUNNER_SOURCE_ATTESTATION_MISSING");
+  addReport(flags.historySnapshotComplete, "MT5_HISTORY_SNAPSHOT_INCOMPLETE");
+  addReport(flags.historyTimeBasisVerified, "MT5_HISTORY_TIME_BASIS_UNVERIFIED");
+  addReport(flags.positionReconciliationComplete, "POSITION_RECONCILIATION_INCOMPLETE");
+  addReport(accountCurrency !== null, "ACCOUNT_CURRENCY_UNVERIFIED");
 
+  const accountPerformanceReady = reportBlockers.length === 0;
   const pipMetricsReady = accountPerformanceReady &&
     flags.pipPolicyApproved && flags.pipAggregationApproved;
   const hypotheticalUsdReady = accountPerformanceReady &&
@@ -63,7 +74,9 @@ export function evaluateGoldReportReadiness(input) {
   add(flags.channelPermissionsVerified, "TELEGRAM_CHANNEL_PERMISSIONS_UNVERIFIED");
   add(flags.telegramDeliveryContractVerified, "TELEGRAM_DELIVERY_EVIDENCE_UNVERIFIED");
 
-  const numericalReportReady = accountPerformanceReady && pipMetricsReady;
+  // Core gross account-performance reporting does not depend on optional
+  // pip, hypothetical USD, or VIP lifecycle classifications.
+  const numericalReportReady = accountPerformanceReady;
   const telegramPublicationReady = numericalReportReady &&
     flags.publicationIntegrationVerified && flags.channelPermissionsVerified &&
     flags.telegramDeliveryContractVerified;
@@ -73,8 +86,7 @@ export function evaluateGoldReportReadiness(input) {
 
   return Object.freeze({
     status: telegramPublicationReady ? "READY_FOR_PUBLICATION" :
-      (numericalReportReady ? "NUMERICAL_REPORT_READY" :
-        (accountPerformanceReady ? "ACCOUNT_PERFORMANCE_PARTIAL" : "BLOCKED")),
+      (numericalReportReady ? "NUMERICAL_REPORT_READY" : "BLOCKED"),
     accountPerformanceReady,
     pipMetricsReady,
     hypotheticalUsdReady,
@@ -84,6 +96,7 @@ export function evaluateGoldReportReadiness(input) {
     vipLifecyclePublicationReady,
     accountCurrency,
     blockers: Object.freeze(blockers),
+    reportBlockers: Object.freeze(reportBlockers),
     evaluatedFlags: Object.freeze(flags),
   });
 }
