@@ -132,6 +132,10 @@ export function buildGoldAccountPerformanceReportViewModel(input) {
   if (localEnd - localStart !== expectedCalendarDays * 86_400_000) {
     throw new TypeError("invalid_gold_report_local_date_range");
   }
+  if (window.kind === "WEEKLY" &&
+      (new Date(localStart).getUTCDay() !== 1 || new Date(localEnd).getUTCDay() !== 6)) {
+    throw new TypeError("invalid_gold_report_weekday_boundaries");
+  }
   verifyTehranMidnight(start, startDate, "window_start_tehran_boundary");
   verifyTehranMidnight(end, endDateExclusive, "window_end_tehran_boundary");
 
