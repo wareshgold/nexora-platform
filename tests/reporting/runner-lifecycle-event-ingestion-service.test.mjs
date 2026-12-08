@@ -55,3 +55,19 @@ test("invalid source quarantine metadata is rejected before persistence", async 
   }), /invalid_source_quarantine_evidence/);
   assert.equal(called, false);
 });
+
+
+test("all-rejected event batch remains QUARANTINED and is not accepted", async () => {
+  let received;
+  const repository = { async ingestBatch(batch) {
+    received = batch;
+    return { accepted: batch.status !== "QUARANTINED", complete: false,
+      inserted: 0, duplicates: 0, conflicts: 0, quarantined: batch.quarantined.length };
+  } };
+  const result = await ingestRunnerLifecycleEventExport(repository, {
+    account, events: [{ event: "UNSUPPORTED_EVENT", symbol: "XAUUSD.ecn" }],
+  });
+  assert.equal(received.status, "QUARANTINED");
+  assert.equal(result.sourceStatus, "QUARANTINED");
+  assert.equal(result.persistence.accepted, false);
+});
