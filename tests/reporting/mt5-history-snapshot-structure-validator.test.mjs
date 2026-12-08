@@ -27,10 +27,11 @@ function query(from, to, rows, exportName = "slice.json", overrides = {}) {
   };
 }
 function fixture({ slices, manifest = {}, extra = {} } = {}) {
+  const normalizedSlices = slices ?? [{ from: 100, to: 200, rows: [] }];
   const exports = [];
   const queries = [];
-  for (let i = 0; i < (slices ?? [{ from: 100, to: 200, rows: [] }]).length; i++) {
-    const slice = slices[i];
+  for (let i = 0; i < normalizedSlices.length; i++) {
+    const slice = normalizedSlices[i];
     const name = "slice-" + i + ".json";
     exports.push(makeExport(name, slice.rows));
     queries.push(query(slice.from, slice.to, slice.rows, name, slice.overrides));
