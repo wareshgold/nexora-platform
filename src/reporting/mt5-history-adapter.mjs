@@ -79,7 +79,20 @@ export function adaptMt5HistoryDeals(input) {
     return sourceError("METADATA_NOT_JSON_SAFE", input, { detail: error instanceof Error ? error.message : "unknown_error" });
   }
 
-  const rows = [], quarantinedRows = [];
+  let upstreamQuarantinedRows = [];
+  if (input.quarantinedRows !== undefined) {
+    if (!Array.isArray(input.quarantinedRows)) {
+      return sourceError("UPSTREAM_QUARANTINE_LIST_NOT_ARRAY", input);
+    }
+    try { upstreamQuarantinedRows = cloneJsonValue(input.quarantinedRows, "quarantinedRows"); }
+    catch (error) {
+      return sourceError("UPSTREAM_QUARANTINE_NOT_JSON_SAFE", input, {
+        detail: error instanceof Error ? error.message : "unknown_error",
+      });
+    }
+  }
+
+  const rows = [], quarantinedRows = [...upstreamQuarantinedRows];
   for (let index = 0; index < result.length; index += 1) {
     const sourceRow = result[index];
     if (!isRecord(sourceRow)) { quarantinedRows.push({ index, reason: "DEAL_ROW_NOT_OBJECT", rawDeal: null }); continue; }
@@ -97,12 +110,14 @@ export function adaptMt5HistoryDeals(input) {
   }
   const sourceCompletenessVerified = input.complete !== false;
   const complete = quarantinedRows.length === 0 && sourceCompletenessVerified;
-  return freezeDeep({ status: result.length === 0 ? "OK_EMPTY" : "OK_WITH_ROWS",
+  const sourceRowCount = Number.isSafeInteger(input.sourceRowCount) && input.sourceRowCount >= 0
+    ? input.sourceRowCount : result.length;
+  return freezeDeep({ status: sourceRowCount === 0 ? "OK_EMPTY" : "OK_WITH_ROWS",
     complete,
     reason: quarantinedRows.length > 0 ? "ONE_OR_MORE_ROWS_QUARANTINED"
       : (sourceCompletenessVerified ? null : "SOURCE_COMPLETENESS_UNVERIFIED"),
     query: safeQuery, capturedAt: safeCapturedAt, terminal: safeTerminal, account: safeAccount,
-    symbol: safeSymbol, sourceRowCount: result.length, rows, quarantinedRows });
+    symbol: safeSymbol, sourceRowCount, rows, quarantinedRows });
 }
 
 /** In-memory reference store for deterministic tests; not production persistence. */
