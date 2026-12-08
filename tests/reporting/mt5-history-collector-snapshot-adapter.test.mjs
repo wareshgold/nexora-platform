@@ -19,7 +19,7 @@ function envelope({ from = 100, to = 200, rows = [], overrides = {} } = {}) {
       returned_timestamp_basis: "UNVERIFIED_PRESERVE_RAW",
     },
     account, symbol: { name: scope.symbol, digits: 2 },
-    sourceRowCount: rows.length, rows, quarantinedRows: [],
+    apiReturnedRowCount: rows.length, sourceRowCount: rows.length, rows, quarantinedRows: [],
     terminal: { build: 5500, connected: true },
     ...overrides,
   };
@@ -58,6 +58,28 @@ test("maps read-only collector envelopes into structural validation", () => {
   assert.equal(result.state, "STRUCTURALLY_COVERED_UNATTESTED");
   assert.equal(result.historySnapshotComplete, false);
   assert.equal(result.uniqueDealCount, 2);
+});
+
+test("preserves total API response count separately from exact-symbol rows", () => {
+  const source = input([{ from: 100, to: 200, rows: [deal(1, 120)] }]);
+  const parsed = JSON.parse(source.rawExports[0].content);
+  parsed.apiReturnedRowCount = 3;
+  source.rawExports[0].content = JSON.stringify(parsed);
+  source.manifest.exports[0].byteLength = Buffer.byteLength(source.rawExports[0].content, "utf8");
+  source.manifest.exports[0].sha256 = createHash("sha256").update(source.rawExports[0].content, "utf8").digest("hex");
+  const result = validateMt5CollectorSnapshot(source);
+  assert.equal(result.state, "STRUCTURALLY_COVERED_UNATTESTED");
+  assert.equal(result.historySnapshotComplete, false);
+});
+
+test("invalid API response count smaller than exact-symbol rows blocks", () => {
+  const source = input([{ from: 100, to: 200, rows: [deal(1, 120)] }]);
+  const parsed = JSON.parse(source.rawExports[0].content);
+  parsed.apiReturnedRowCount = 0;
+  source.rawExports[0].content = JSON.stringify(parsed);
+  source.manifest.exports[0].byteLength = Buffer.byteLength(source.rawExports[0].content, "utf8");
+  source.manifest.exports[0].sha256 = createHash("sha256").update(source.rawExports[0].content, "utf8").digest("hex");
+  assert.equal(validateMt5CollectorSnapshot(source).state, "BLOCKED_COLLECTOR_ENVELOPE_MISMATCH");
 });
 
 test("collector complete=true cannot override unknown interval completeness", () => {
