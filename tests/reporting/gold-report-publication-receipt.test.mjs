@@ -77,7 +77,7 @@ function fixture() {
     publicationStatus: "CURRENT_AT_PUBLICATION", reviewStatus: "UNDER_REVIEW",
   };
   const replacementReport = {
-    reportId: validation.candidateId, reportDigest: "2".repeat(64),
+    reportId: validation.candidateId, reportDigest: validation.candidateContentDigest,
     priorReportId: priorReport.reportId, priorReportDigest: priorReport.reportDigest,
     publicationStatus: "PUBLISHED",
   };
@@ -158,6 +158,12 @@ test("wrong lineage, unpublished replacement, stale report state, or missing con
   assert.equal(prepareGoldReportSupersessionEvent({
     publicationConfirmation: confirmation, priorReport: input.priorReport,
     replacementReport: wrongLineage, eventId: "event-2",
+    occurredAtUtc: "2026-12-08T12:02:00Z",
+  }).state, "BLOCKED_REPORT_LINEAGE_OR_SUPERSESSION_SCOPE_INVALID");
+  const wrongDigest = { ...input.replacementReport, reportDigest: "9".repeat(64) };
+  assert.equal(prepareGoldReportSupersessionEvent({
+    publicationConfirmation: confirmation, priorReport: input.priorReport,
+    replacementReport: wrongDigest, eventId: "event-wrong-digest",
     occurredAtUtc: "2026-12-08T12:02:00Z",
   }).state, "BLOCKED_REPORT_LINEAGE_OR_SUPERSESSION_SCOPE_INVALID");
   const unpublished = { ...input.replacementReport, publicationStatus: "UNPUBLISHED_CANDIDATE" };
