@@ -21,6 +21,20 @@ class FakeDeal:
 
 
 class FakeMT5:
+    __version__ = "5.0.0-synthetic"
+    DEAL_TYPE_BUY = 0
+    DEAL_TYPE_SELL = 1
+    DEAL_TYPE_BUY_CANCELED = 13
+    DEAL_TYPE_SELL_CANCELED = 14
+    DEAL_ENTRY_IN = 0
+    DEAL_ENTRY_OUT = 1
+    DEAL_ENTRY_INOUT = 2
+    DEAL_ENTRY_OUT_BY = 3
+    DEAL_REASON_SL = 4
+    DEAL_REASON_TP = 5
+    DEAL_REASON_SO = 6
+    DEAL_REASON_EXPERT = 3
+
     def __init__(self, deals=(), history_result=None, server="OtetGroup-MT5", connected=True):
         self.deals = deals
         self.history_result = history_result
@@ -86,6 +100,11 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         self.assertEqual(result["rows"][0]["commission"], 0.0)
         self.assertEqual(result["query"]["request_timezone"], "UTC")
         self.assertEqual(result["query"]["returned_timestamp_basis"], "UNVERIFIED_PRESERVE_RAW")
+        self.assertEqual(result["terminal"]["enumMetadata"]["status"], "COMPLETE")
+        self.assertEqual(result["terminal"]["enumMetadata"]["packageVersion"], "5.0.0-synthetic")
+        self.assertEqual(result["terminal"]["enumMetadata"]["constants"]["DEAL_ENTRY_IN"], 0)
+        self.assertEqual(result["terminal"]["enumMetadata"]["constants"]["DEAL_ENTRY_OUT_BY"], 3)
+        self.assertEqual(result["terminal"]["enumMetadata"]["missingConstants"], [])
         self.assertNotIn("login", result["account"])
         self.assertTrue(mt5.shutdown_called)
 
