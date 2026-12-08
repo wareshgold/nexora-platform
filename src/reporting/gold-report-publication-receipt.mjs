@@ -50,6 +50,7 @@ export function validateGoldReportPublicationReceipt(input = {}) {
       !text(authorization.authorizedBy) ||
       !utc(authorization.authorizedAtUtc) ||
       !text(authorization.destinationKey) ||
+      !text(authorization.deliveryId) || !text(authorization.attemptId) ||
       !sha(authorization.renderedPayloadSha256)) {
     return blocked("BLOCKED_EXPLICIT_PUBLICATION_AUTHORIZATION_INVALID");
   }
@@ -123,6 +124,7 @@ export function validateGoldReportPublicationReceipt(input = {}) {
     publicationConfirmed: true,
     maySupersedePriorReport: false,
     candidateId: validation.candidateId,
+    candidateContentDigest: validation.candidateContentDigest,
     priorReportId: validation.priorReportId,
     telegramMessageIdentityKey: messageKey,
     publicationDigest,
@@ -149,6 +151,7 @@ export function prepareGoldReportSupersessionEvent({ publicationConfirmation, pr
       priorReport.publicationStatus !== "CURRENT_AT_PUBLICATION" ||
       priorReport.reviewStatus !== "UNDER_REVIEW" ||
       replacementReport.reportId !== publicationConfirmation.candidateId ||
+      replacementReport.reportDigest !== publicationConfirmation.candidateContentDigest ||
       replacementReport.priorReportId !== priorReport.reportId ||
       replacementReport.priorReportDigest !== priorReport.reportDigest ||
       replacementReport.publicationStatus !== "PUBLISHED" ||
