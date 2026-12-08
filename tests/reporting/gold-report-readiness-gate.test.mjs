@@ -17,7 +17,7 @@ const completeInput = {
   telegramDeliveryContractVerified: true,
 };
 
-test("all explicit attestations are required before numerical and publication readiness", () => {
+test("all explicit core and optional attestations enable their respective capabilities", () => {
   const result = evaluateGoldReportReadiness(completeInput);
   assert.equal(result.status, "READY_FOR_PUBLICATION");
   assert.equal(result.accountPerformanceReady, true);
@@ -28,6 +28,7 @@ test("all explicit attestations are required before numerical and publication re
   assert.equal(result.numericalReportReady, true);
   assert.equal(result.telegramPublicationReady, true);
   assert.deepEqual(result.blockers, []);
+  assert.deepEqual(result.reportBlockers, []);
 });
 
 test("missing source/history/reconciliation evidence blocks numerical reporting", () => {
@@ -37,27 +38,33 @@ test("missing source/history/reconciliation evidence blocks numerical reporting"
   assert.equal(result.numericalReportReady, false);
   assert.equal(result.telegramPublicationReady, false);
   assert.ok(result.blockers.includes("LOCAL_RUNNER_SOURCE_ATTESTATION_MISSING"));
-  assert.ok(result.blockers.includes("MT5_HISTORY_TIME_BASIS_UNVERIFIED"));
-  assert.ok(result.blockers.includes("POSITION_RECONCILIATION_INCOMPLETE"));
+  assert.ok(result.reportBlockers.includes("MT5_HISTORY_SNAPSHOT_INCOMPLETE"));
+  assert.ok(result.reportBlockers.includes("MT5_HISTORY_TIME_BASIS_UNVERIFIED"));
+  assert.ok(result.reportBlockers.includes("POSITION_RECONCILIATION_INCOMPLETE"));
 });
 
-test("non-USD account suppresses hypothetical USD even when other attestations pass", () => {
+test("non-USD account suppresses hypothetical USD but does not block gross account reporting", () => {
   const result = evaluateGoldReportReadiness({ ...completeInput, accountCurrency: "EUR" });
   assert.equal(result.accountPerformanceReady, true);
   assert.equal(result.pipMetricsReady, true);
   assert.equal(result.hypotheticalUsdReady, false);
+  assert.equal(result.numericalReportReady, true);
+  assert.equal(result.telegramPublicationReady, true);
   assert.ok(result.blockers.includes("HYPOTHETICAL_USD_001_LOT_NOT_VERIFIED"));
+  assert.deepEqual(result.reportBlockers, []);
 });
 
-test("missing pip approval prevents complete numerical report but does not erase account evidence", () => {
+test("missing pip approval suppresses pip fields without blocking the core performance report", () => {
   const result = evaluateGoldReportReadiness({ ...completeInput, pipPolicyApproved: false });
   assert.equal(result.accountPerformanceReady, true);
   assert.equal(result.pipMetricsReady, false);
-  assert.equal(result.numericalReportReady, false);
+  assert.equal(result.numericalReportReady, true);
+  assert.equal(result.telegramPublicationReady, true);
   assert.ok(result.blockers.includes("GOLD_PIP_UNIT_NOT_APPROVED"));
+  assert.deepEqual(result.reportBlockers, []);
 });
 
-test("lifecycle and publication readiness are independent gates", () => {
+test("lifecycle and publication readiness are independent of core account reporting", () => {
   const result = evaluateGoldReportReadiness({
     ...completeInput,
     lifecycleSemanticsApproved: false,
