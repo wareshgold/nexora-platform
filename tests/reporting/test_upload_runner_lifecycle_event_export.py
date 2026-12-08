@@ -86,12 +86,12 @@ class RunnerEventUploaderTests(unittest.TestCase):
                 calls.append((len(payload["events"]), endpoint, client_id, client_secret, session, csrf, timeout))
                 partial = len(payload["events"]) == 500
                 return (207 if partial else 200), {
-                    "ok": not partial, "sourceStatus": "PARTIAL" if partial else "OK",
+                    "ok": not partial, "sourceStatus": "OK",
                     "sourceReceived": len(payload["events"]),
-                    "sourceAccepted": len(payload["events"]) - (1 if partial else 0),
-                    "sourceQuarantined": 1 if partial else 0,
-                    "inserted": len(payload["events"]) - (1 if partial else 0),
-                    "duplicates": 0, "conflicts": 0,
+                    "sourceAccepted": len(payload["events"]),
+                    "sourceQuarantined": 0,
+                    "inserted": len(payload["events"]),
+                    "duplicates": 0, "conflicts": 1 if partial else 0,
                 }
 
             env = {
@@ -110,6 +110,7 @@ class RunnerEventUploaderTests(unittest.TestCase):
             self.assertEqual(calls[0][6], 17.0)
             self.assertEqual(result["status"], "PARTIAL")
             self.assertEqual(result["batches"], 2)
+            self.assertEqual(result["conflicts"], 1)
 
     def test_transport_failure_stops_without_retry(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -140,6 +141,26 @@ class RunnerEventUploaderTests(unittest.TestCase):
                     MODULE.upload_export(Namespace(
                         input=str(path), worker_url="https://reports.example.workers.dev", timeout=10.0,
                     ))
+
+
+    def test_partial_local_extraction_is_blocked_before_network_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "export.json"
+            path.write_text(json.dumps(export(quarantine=[{"reason": "MALFORMED_OR_TRUNCATED_EVENT_JSON"}])), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "source_export_contains_quarantined_records"):
+                MODULE._load_export(path)
+
+    def test_unsupported_or_non_gold_events_are_blocked_before_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "export.json"
+            source = export([{"event": "UNKNOWN_EVENT", "symbol": "XAUUSD.ecn"}])
+            path.write_text(json.dumps(source), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unsupported_runner_event"):
+                MODULE._load_export(path)
+            source = export([{"event": "TRAIL_UPDATE", "symbol": "EURUSD"}])
+            path.write_text(json.dumps(source), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "non_gold_runner_event"):
+                MODULE._load_export(path)
 
 
 if __name__ == "__main__":
