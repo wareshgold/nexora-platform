@@ -5,7 +5,7 @@
 - Repository: `wareshgold/nexora-platform`
 - Branch: `feature/daily-weekly-gold-performance-20261207`
 - Snapshot baseline commit: `bbf5eb91bddd9fba84b1ce38eca9eb55b170b8316a397ccd4eb5aa71b58ddb58`
-- Current development commit: `9a9e93217bb8eda34cb02167f92d33d9a420818e54cc4182550408b0442dc21e`
+- Current development commit at this snapshot update: `017bac79158126dedbbf501b48dea0a9281d8aeb1f9f7d4b9c5c1ebeaff410f2`
 - Scope: research/development-only gold performance reporting ingestion.
 - This snapshot records implementation state; it does not authorize deployment, remote migration, MT5 collection, Telegram delivery, signal publication, or production activation.
 
@@ -135,3 +135,41 @@ Next: validate the Runner event adapter in CI, then design a durable append-only
 - Added explicit authorization for the Runner-ingestion audit action in the security repository; the first CI run exposed a missing allowlist entry and a test-only bind-index mismatch, both corrected. All-rejected batches remain QUARANTINED rather than appearing accepted.
 
 12. Read-only signal event query: `POST /admin/api/reporting/runner-events/signal-query` is registered alongside ingestion only under the explicit gold-reporting Worker option. It returns raw linked event evidence or an explicit ambiguous/no-link/query-limit status, with Admin session/CSRF and read-audit. Account-wide correlation is bounded at 5,000 stored events; request and response sizes are bounded. No outcome or report metrics are inferred.
+
+
+## Signal evidence snapshot and Tehran period-window milestone
+
+13. Immutable per-signal evidence snapshot:
+   - `src/reporting/gold-signal-evidence-snapshot.mjs`
+   - `src/reporting/gold-signal-evidence-snapshot-service.mjs`
+   - `tests/reporting/gold-signal-evidence-snapshot.test.mjs`
+   - `tests/reporting/gold-signal-evidence-snapshot-service.test.mjs`
+   - `docs/reporting/NEXORA_GOLD_SIGNAL_EVIDENCE_SNAPSHOT_CONTRACT.md`
+   - `docs/reporting/NEXORA_GOLD_SIGNAL_EVIDENCE_SNAPSHOT_SERVICE.md`
+   - Uses the existing scoped `listBySignal` repository lookup; does not introduce a second correlation algorithm.
+   - Preserves exact raw Runner values and separates theoretical Entry/SL/TP from broker `price_open`/`sl`/`tp` and trailing SL observations.
+   - Preserves order, position, and deal identifiers independently, plus raw source event payloads and canonical flags.
+   - Linked events connected by an explicit broker identifier may omit a repeated `signal_id`; a conflicting non-null signal ID is rejected.
+   - Ambiguous, no-link, and query-limit results never expose attributed events.
+   - Lifecycle, outcome, and report eligibility remain `UNCLASSIFIED` / `NOT_ESTABLISHED`. No TP touch/fill, Risk Free, trailing exit, SL result, position closure, pips, P/L, or totals are inferred.
+   - Snapshot construction clones source JSON and returns deeply frozen output without freezing/mutating caller-owned input.
+
+14. Deterministic Tehran reporting calendar:
+   - `src/reporting/tehran-gold-reporting-windows.mjs`
+   - `tests/reporting/tehran-gold-reporting-windows.test.mjs`
+   - `docs/reporting/NEXORA_TEHRAN_GOLD_REPORTING_WINDOWS.md`
+   - Daily helper returns the most recently completed Tehran calendar day, with the exclusive boundary at 00:00 `Asia/Tehran`.
+   - Weekly helper returns the most recently completed Monday-Friday interval, ending at Saturday 00:00 Tehran.
+   - Converts local-midnight boundaries with IANA timezone rules and returns explicit UTC boundaries.
+   - This is calendar-only. It does not interpret MT5 history timestamps, claim collection completeness, reconcile positions, calculate metrics, schedule jobs, or publish reports.
+
+15. Latest full CI validation:
+   - Workflow run #286, ID `47996638644`, success: https://github.com/wareshgold/nexora-platform/actions/runs/47996638644
+   - Node security/signal/reporting tests passed, including the new snapshot and Tehran window tests.
+   - Python read-only MT5 collector tests passed.
+   - Local isolated D1 migration, MT5 history evidence immutability, and Runner lifecycle event evidence immutability checks passed.
+   - All D1 checks were local CI only; no remote D1 operation occurred.
+
+## Current development boundary after this milestone
+
+The code now has a report-ready per-signal evidence projection and deterministic Tehran calendar windows. It still intentionally does not generate daily/weekly numerical results. The next valid engineering gate is source/semantics attestation and position-level reconciliation; raw MT5 deal timestamps, close/partial-close/reversal semantics, pip aggregation, account currency, and hypothetical 0.01-lot calculation remain unresolved. No local runner log has been extracted or uploaded, no active local Runner bytes have been attested, no remote Worker/D1 integration was enabled, and no Telegram message was sent.
