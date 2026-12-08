@@ -50,14 +50,18 @@ export function reconcileMt5PositionDeals(batch) {
       batch.query?.filter !== "DEAL_POSITION_ID" ||
       batch.query?.completeness_scope !== "ALL_DEALS_MATCHING_POSITION_ID_PER_OFFICIAL_API" ||
       batch.complete !== true || !Array.isArray(batch.rows) ||
-      !Array.isArray(batch.quarantinedRows) || batch.quarantinedRows.length !== 0) {
+      !Array.isArray(batch.quarantinedRows) || batch.quarantinedRows.length !== 0 ||
+      !Number.isSafeInteger(batch.sourceRowCount) ||
+      batch.sourceRowCount !== batch.rows.length + batch.quarantinedRows.length) {
     return blocked("BLOCKED", "POSITION_HISTORY_SCOPE_OR_COMPLETENESS_UNVERIFIED");
   }
   const positionId = batch.query.position_id;
   if (!Number.isSafeInteger(positionId) || positionId <= 0) {
     throw new TypeError("invalid_position_id");
   }
-  if (!isRecord(batch.account) || !/^[A-Z]{3}$/.test(batch.account.currency ?? "")) {
+  if (!isRecord(batch.account) || !/^[A-Z]{3}$/.test(batch.account.currency ?? "") ||
+      typeof batch.account.serverNamespace !== "string" || !batch.account.serverNamespace ||
+      !/^sha256:[a-f0-9]{64}$/.test(batch.account.accountFingerprint ?? "")) {
     return blocked("BLOCKED", "ACCOUNT_CURRENCY_UNVERIFIED", { positionId });
   }
   if (!isRecord(batch.symbol) ||
