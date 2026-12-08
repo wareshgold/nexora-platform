@@ -90,7 +90,7 @@ export function buildGoldSignalEvidenceSnapshot(queryResult, signalId) {
   const events = queryResult.events.map((event) => {
     if (!isRecord(event) || !isRecord(event.rawEvent)) throw new TypeError("invalid_signal_event_row");
     const rawSignalId = event.rawEvent.signal_id;
-    if (rawSignalId !== signalId) {
+    if (rawSignalId != null && rawSignalId !== signalId) {
       throw new TypeError("signal_event_identity_mismatch");
     }
     return event;
