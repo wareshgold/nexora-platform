@@ -18,7 +18,7 @@ Every position must have a unique positive position ID, XAUUSD-family symbol, ma
 The view model contains only:
 - Period label and Tehran reporting-window description.
 - Count of reconciled closed positions.
-- Sum of source reconciler `grossProfitBeforeCommission` values.
+- Sum of source reconciler `grossProfitBeforeCommission` values, tagged with the explicit basis `MT5_DEAL_PROFIT_ONLY_EXCLUDES_COMMISSION_SWAP_AND_FEES`.\n\nThe MT5 reconciler sums the `DEAL_PROFIT` field and separately preserves commission, swap, and fee totals. Therefore the report label and both language renderers explicitly disclose that this figure excludes commission, swap, and fees. It must not be presented as net account P/L.
 - The verified account currency.
 
 Decimal aggregation uses base-10 integer arithmetic over the source numbers' decimal representations to avoid binary floating-point display artifacts. It does not apply an inferred currency precision or round the result.
