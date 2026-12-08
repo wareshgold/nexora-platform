@@ -85,7 +85,19 @@ Run the focused tests with:
 node --test tests/reporting/persian-gold-message-renderer.test.mjs
 ```
 
-This renderer is not wired to MT5 collection, lifecycle classification, D1, Worker routes, publication Outbox, Attempt Ledger, or Telegram delivery. English localization and four-destination routing remain later work.
+This renderer is not wired to MT5 collection, lifecycle classification, D1, Worker routes, publication Outbox, Attempt Ledger, or Telegram delivery. Four-destination routing remains later work.
+
+## English Telegram presentation renderer
+
+`src/reporting/english-gold-message-renderer.mjs` mirrors the Persian renderer's six presentation functions: initial signal, lifecycle update, public/VIP daily report, and public/VIP weekly report. It uses the same view-model field names and preserves all supplied values verbatim. It does not calculate RR prices, pips, P/L, win rates, or lifecycle outcomes and does not send or enqueue Telegram messages.
+
+Focused tests:
+
+```bash
+node --test tests/reporting/english-gold-message-renderer.test.mjs
+```
+
+The English renderer is presentation-only and is not connected to MT5, D1, Worker routes, Outbox, Attempt Ledger, or Telegram delivery.
 
 
 ## RR1–RR4 source mapping
