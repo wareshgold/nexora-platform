@@ -82,6 +82,7 @@ export function validateMt5HistorySnapshotStructure(input) {
   }
 
   const intervals = [];
+  const referencedExports = new Set();
   const dealByIdentity = new Map();
   for (const query of queries) {
     if (!isRecord(query) || query.kind !== "TIME_INTERVAL" ||
@@ -113,6 +114,10 @@ export function validateMt5HistorySnapshotStructure(input) {
         !exportByName.has(query.exportName)) {
       return fail("BLOCKED_QUERY_SCOPE_OR_EXPORT_MISMATCH");
     }
+    if (referencedExports.has(query.exportName)) {
+      return fail("BLOCKED_EXPORT_QUERY_MAPPING_INVALID");
+    }
+    referencedExports.add(query.exportName);
     const rows = exportByName.get(query.exportName);
     if (query.sourceRowCount !== rows.length ||
         (query.status === "OK_EMPTY" && rows.length !== 0) ||
@@ -136,6 +141,10 @@ export function validateMt5HistorySnapshotStructure(input) {
       }
       dealByIdentity.set(identity, payload);
     }
+  }
+
+  if (referencedExports.size !== exportByName.size) {
+    return fail("BLOCKED_EXPORT_QUERY_MAPPING_INVALID");
   }
 
   intervals.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
