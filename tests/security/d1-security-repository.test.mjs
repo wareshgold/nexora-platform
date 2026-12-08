@@ -145,6 +145,6 @@ test("Runner lifecycle ingestion writes an authorized reporting audit action", a
   assert.match(db.calls[0].sql, /INSERT INTO audit_events/);
   assert.equal(db.calls[0].values[2], "reporting.runner_lifecycle_event_ingest");
   assert.equal(db.calls[0].values[3], "reporting");
-  assert.equal(db.calls[0].values[5], "success");
-  assert.equal(db.calls[0].values[7], '{"reason":"ingest_complete"}');
+  assert.equal(db.calls[0].values[4], "success");
+  assert.equal(db.calls[0].values[6], '{"reason":"ingest_complete"}');
 });
