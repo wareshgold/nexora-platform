@@ -18,7 +18,11 @@ const base = {
   status: "OK_WITH_ROWS", complete: true,
   query: { kind: "POSITION_ID", position_id: 7001, filter: "DEAL_POSITION_ID",
     completeness_scope: "ALL_DEALS_MATCHING_POSITION_ID_PER_OFFICIAL_API" },
-  account: { currency: "USD" },
+  account: {
+    serverNamespace: "OtetGroup-MT5",
+    accountFingerprint: "sha256:" + "a".repeat(64),
+    currency: "USD",
+  },
   symbol: { name: "XAUUSD.ecn", volume_step: 0.01 },
   terminal: { enumMetadata: { status: "COMPLETE", constants, packageVersion: "synthetic" } },
   quarantinedRows: [],
@@ -29,7 +33,8 @@ function deal(ticket, type, entry, volume, extra = {}) {
     profit: 0, commission: 0, swap: 0, fee: 0, ...extra };
 }
 function batch(deals, overrides = {}) {
-  return { ...base, rows: deals.map((rawDeal) => ({ rawDeal })), ...overrides };
+  return { ...base, sourceRowCount: deals.length,
+    rows: deals.map((rawDeal) => ({ rawDeal })), ...overrides };
 }
 
 test("reconciles multiple entry fills and multiple partial exits to a fully closed position", () => {
@@ -100,6 +105,14 @@ test("incomplete scope, missing metadata, and quarantined rows block reconciliat
   assert.equal(reconcileMt5PositionDeals(batch([deal(1, 0, 0, 0.01)], {
     quarantinedRows: [{ reason: "POSITION_SYMBOL_MISMATCH" }],
   })).status, "BLOCKED");
+});
+
+test("source row count must cover accepted and quarantined records exactly", () => {
+  const result = reconcileMt5PositionDeals(batch([
+    deal(1, 0, 0, 0.01),
+  ], { sourceRowCount: 2 }));
+  assert.equal(result.status, "BLOCKED");
+  assert.equal(result.reason, "POSITION_HISTORY_SCOPE_OR_COMPLETENESS_UNVERIFIED");
 });
 
 test("identity conflicts, ambiguous time order, and unaligned volumes fail closed", () => {
