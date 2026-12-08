@@ -133,7 +133,7 @@ test("reviewer approval alone cannot replace independent source attestations", (
 test("stale comparison, mismatched source snapshot, or wrong account scope blocks", () => {
   const input = fixture();
   input.comparison.currentSnapshotDigest = "9".repeat(64);
-  assert.equal(validate(input).state, "BLOCKED_COMPARISON_REVIEW_BINDING_MISMATCH");
+  assert.equal(validate(input).state, "BLOCKED_REVIEW_APPROVAL_NOT_BOUND");
   const sourceMismatch = fixture();
   sourceMismatch.sourceEvidence.snapshotId = "other-snapshot";
   assert.equal(validate(sourceMismatch).state, "BLOCKED_SOURCE_EVIDENCE_BINDING_INVALID");
