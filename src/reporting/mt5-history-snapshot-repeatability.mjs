@@ -40,15 +40,23 @@ function snapshotDigest(snapshot) {
   const entries = snapshot.manifest.exports
     .map((item) => [item.name, item.sha256])
     .sort((a, b) => a[0].localeCompare(b[0]));
-  return createHash("sha256").update(stableJson({\n    snapshotId: snapshot.manifest.snapshotId,\n    snapshotCreatedAtUtc: snapshot.manifest.snapshotCreatedAtUtc,\n    account: snapshot.manifest.account,\n    scope: snapshot.manifest.scope,\n    exports: entries,\n  }), "utf8").digest("hex");
+  const boundEvidence = {
+    snapshotId: snapshot.manifest.snapshotId,
+    snapshotCreatedAtUtc: snapshot.manifest.snapshotCreatedAtUtc,
+    account: snapshot.manifest.account,
+    scope: snapshot.manifest.scope,
+    exports: entries,
+  };
+  return createHash("sha256").update(stableJson(boundEvidence), "utf8").digest("hex");
 }
 function validUtcInstant(value) {
   if (typeof value !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) {
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) {
     return false;
   }
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) && new Date(parsed).toISOString().startsWith(value.replace(/\.\d+Z$/, "."));
+  return Number.isFinite(parsed) &&
+    new Date(parsed).toISOString().replace(/\.000Z$/, "Z") === value;
 }
 function sameScope(a, b) {
   return stableJson({
