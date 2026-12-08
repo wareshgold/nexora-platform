@@ -121,6 +121,42 @@ test("stale report state or lineage causes full rollback including receipt inser
   assert.equal(sqlite.prepare("SELECT publication_status FROM gold_report_revision_records WHERE report_id='prior-01'").get().publication_status, "CURRENT_AT_PUBLICATION");
 });
 
+test("competing revisions against one prior report serialize to one winner", async () => {
+  const { sqlite, repo, input } = fixture();
+  sqlite.prepare(`INSERT INTO gold_report_revision_records
+    (report_id,report_digest,publication_status,review_status,prior_report_id,prior_report_digest,created_at_utc)
+    VALUES (?,?,?,?,?,?,?)`).run("candidate-03",h("3"),"UNPUBLISHED_CANDIDATE","NOT_REVIEWED","prior-01",h("a"),"2026-12-08T00:02:00Z");
+  const competing = {
+    ...input,
+    publicationConfirmation: {
+      ...input.publicationConfirmation, candidateId: "candidate-03",
+      candidateContentDigest: h("3"), publicationDigest: h("4"),
+    },
+    receipt: {
+      ...input.receipt, receiptId: "receipt-03", authorizationId: "auth-03",
+      deliveryId: "delivery-03", attemptId: "attempt-03",
+      telegramMessageId: 89, responseBodySha256: h("5"),
+    },
+    replacementReport: {
+      reportId: "candidate-03", reportDigest: h("3"), priorReportId: "prior-01",
+      priorReportDigest: h("a"), publicationStatus: "PUBLISHED",
+    },
+    eventId: "supersede-03",
+  };
+  const outcomes = await Promise.allSettled([
+    repo.commitPublicationAndSupersession(input),
+    repo.commitPublicationAndSupersession(competing),
+  ]);
+  assert.equal(outcomes.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal(outcomes.filter((x) => x.status === "rejected").length, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_supersession_events").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_publication_receipts").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT publication_status FROM gold_report_revision_records WHERE report_id='prior-01'").get().publication_status, "SUPERSEDED");
+  const candidates = sqlite.prepare("SELECT publication_status FROM gold_report_revision_records WHERE report_id IN ('candidate-02','candidate-03') ORDER BY report_id").all();
+  assert.equal(candidates.filter((x) => x.publication_status === "CURRENT_AT_PUBLICATION").length, 1);
+  assert.equal(candidates.filter((x) => x.publication_status === "UNPUBLISHED_CANDIDATE").length, 1);
+});
+
 test("unique Telegram identity and append-only receipt/event constraints reject tampering", async () => {
   const { sqlite, repo, input } = fixture();
   await repo.commitPublicationAndSupersession(input);
