@@ -24,7 +24,8 @@ const attestations = {
 };
 function position(positionId, profit, closeTimeMsc = Date.parse("2026-12-07T10:00:00Z")) {
   return {
-    status: "CLOSED_RECONCILED", positionId, symbol: "XAUUSD.ecn",
+    status: "CLOSED_RECONCILED", positionCompletion: "CLOSED_BY_IN_OUT_VOLUME_MATCH",
+    outcomeClassification: "UNCLASSIFIED", positionId, symbol: "XAUUSD.ecn",
     accountCurrency: "USD", financialCurrency: "USD",
     closeTimeMsc, grossProfitBeforeCommission: profit,
   };
@@ -48,6 +49,13 @@ test("builds a conservative gross account report from reconciled closed position
   assert.equal(Object.hasOwn(result, "winRate"), false);
   assert.equal(Object.hasOwn(result, "winningPositions"), false);
   assert.equal(Object.hasOwn(result, "losingPositions"), false);
+});
+test("weekly label uses the final included local date, not the exclusive boundary", () => {
+  const weeklyWindow = {
+    ...window, kind: "WEEKLY", startLocalDate: "2026-12-01",
+    endLocalDateExclusive: "2026-12-08",
+  };
+  assert.equal(build([], { window: weeklyWindow }).periodLabel, "2026-12-01 – 2026-12-07");
 });
 test("valid complete empty history yields a zero-position report", () => {
   assert.equal(build([]).closedPositions, "0");
@@ -80,6 +88,16 @@ test("non-gold, currency mismatch, and out-of-window records block", () => {
     /currency_mismatch/);
   assert.throws(() => build([position(1, 10, Date.parse("2026-12-08T00:00:00Z"))]),
     /close_time_outside_window/);
+});
+test("non-UTC or non-ISO time bounds are rejected", () => {
+  assert.throws(() => build([], { window: { ...window, startUtc: "2026-12-06T20:30:00+00:00" } }),
+    /invalid_window_start_utc/);
+  assert.throws(() => build([], { window: { ...window, startLocalDate: "December 7, 2026" } }),
+    /invalid_window_start_local_date/);
+});
+test("a forged closed status without reconciler completion evidence is rejected", () => {
+  assert.throws(() => build([{ ...position(1, 10), positionCompletion: "NOT_DETERMINED" }]),
+    /position_not_closed_reconciled/);
 });
 test("unsupported time-zone/window contracts and invalid money values block", () => {
   assert.throws(() => build([], { window: { ...window, timeZone: "UTC" } }),
