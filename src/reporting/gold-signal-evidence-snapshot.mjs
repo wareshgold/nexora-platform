@@ -38,8 +38,8 @@ function collectPriceEvidence(events, category, fields) {
   for (let index = 0; index < events.length; index += 1) {
     const event = events[index];
     const raw = event.rawEvent;
-    for (const field of fields) {
-      if (!Object.hasOwn(raw, field) || raw[field] === null || raw[field] === undefined) continue;
+    for (const field of Object.keys(raw)) {
+      if (!fields.includes(field) || raw[field] === null || raw[field] === undefined) continue;
       evidence.push({
         ...sourceIdentity(event, index),
         category,
