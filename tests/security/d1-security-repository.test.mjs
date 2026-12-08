@@ -148,3 +148,20 @@ test("Runner lifecycle ingestion writes an authorized reporting audit action", a
   assert.equal(db.calls[0].values[4], "success");
   assert.equal(db.calls[0].values[6], '{"reason":"ingest_complete"}');
 });
+
+
+test("Runner signal query writes an authorized reporting read audit action", async () => {
+  const db = fakeD1(1);
+  const repo = new D1SecurityRepository(db, { now: () => "2026-12-08T08:00:00.000Z" });
+  await repo.writeAuditEvent({
+    action: "reporting.runner_lifecycle_event_read",
+    outcome: "success",
+    resourceType: "reporting",
+    actorPrincipalId: "owner-1",
+    correlationId: "runner-query-correlation-01",
+    metadata: { reason: "signal_events_linked" },
+  });
+  assert.equal(db.calls[0].values[2], "reporting.runner_lifecycle_event_read");
+  assert.equal(db.calls[0].values[4], "success");
+  assert.equal(db.calls[0].values[6], '{"reason":"signal_events_linked"}');
+});
