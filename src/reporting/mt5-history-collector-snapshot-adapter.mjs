@@ -65,6 +65,8 @@ export function validateMt5CollectorSnapshot(input) {
         envelope.account.serverNamespace !== input.manifest.account?.serverNamespace ||
         envelope.account.accountFingerprint !== input.manifest.account?.accountFingerprint ||
         envelope.symbol.name !== input.manifest.scope?.symbol ||
+        !Number.isSafeInteger(envelope.apiReturnedRowCount) ||
+        envelope.apiReturnedRowCount < envelope.rows.length ||
         !Number.isSafeInteger(envelope.sourceRowCount) ||
         envelope.sourceRowCount !== envelope.rows.length ||
         !Array.isArray(envelope.quarantinedRows)) {
@@ -85,6 +87,7 @@ export function validateMt5CollectorSnapshot(input) {
       accountFingerprint: envelope.account.accountFingerprint,
       symbol: envelope.symbol.name,
       sourceRowCount: envelope.sourceRowCount,
+      apiReturnedRowCount: envelope.apiReturnedRowCount,
       quarantinedRowCount: envelope.quarantinedRows.length,
       quarantinedRows: envelope.quarantinedRows,
       potentiallyTruncated: envelope.query.potentially_truncated === true,
