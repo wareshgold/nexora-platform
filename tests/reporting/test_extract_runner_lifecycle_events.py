@@ -122,5 +122,20 @@ class RunnerEventExtractorTests(unittest.TestCase):
         self.assertTrue(all("rawEvent" in item for item in quarantined))
 
 
+    def test_existing_export_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "runner.log"
+            output = Path(directory) / "runner-events.json"
+            source.write_text(json.dumps({"event": "TRAIL_UPDATE", "symbol": "XAUUSD.ecn"}), encoding="utf-8")
+            output.write_text("KEEP-ME", encoding="utf-8")
+            code = MODULE.main([
+                "--input", str(source), "--output", str(output),
+                "--server-namespace", "OtetGroup-MT5",
+                "--account-fingerprint", FINGERPRINT,
+            ])
+            self.assertEqual(code, 2)
+            self.assertEqual(output.read_text(encoding="utf-8"), "KEEP-ME")
+
+
 if __name__ == "__main__":
     unittest.main()
