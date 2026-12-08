@@ -7,14 +7,35 @@ const ENTRY_CONSTANTS = Object.freeze({
 const TYPE_CONSTANTS = Object.freeze({
   DEAL_TYPE_BUY: "BUY",
   DEAL_TYPE_SELL: "SELL",
+  DEAL_TYPE_BALANCE: "BALANCE",
+  DEAL_TYPE_CREDIT: "CREDIT",
+  DEAL_TYPE_CHARGE: "CHARGE",
+  DEAL_TYPE_CORRECTION: "CORRECTION",
+  DEAL_TYPE_BONUS: "BONUS",
+  DEAL_TYPE_COMMISSION: "COMMISSION",
+  DEAL_TYPE_COMMISSION_DAILY: "COMMISSION_DAILY",
+  DEAL_TYPE_COMMISSION_MONTHLY: "COMMISSION_MONTHLY",
+  DEAL_TYPE_COMMISSION_AGENT_DAILY: "COMMISSION_AGENT_DAILY",
+  DEAL_TYPE_COMMISSION_AGENT_MONTHLY: "COMMISSION_AGENT_MONTHLY",
+  DEAL_TYPE_INTEREST: "INTEREST",
   DEAL_TYPE_BUY_CANCELED: "BUY_CANCELED",
   DEAL_TYPE_SELL_CANCELED: "SELL_CANCELED",
+  DEAL_TYPE_DIVIDEND: "DIVIDEND",
+  DEAL_TYPE_DIVIDEND_FRANKED: "DIVIDEND_FRANKED",
+  DEAL_TYPE_TAX: "TAX",
 });
 const REASON_CONSTANTS = Object.freeze({
+  DEAL_REASON_CLIENT: "CLIENT_EXECUTION_REASON",
+  DEAL_REASON_MOBILE: "MOBILE_EXECUTION_REASON",
+  DEAL_REASON_WEB: "WEB_EXECUTION_REASON",
+  DEAL_REASON_EXPERT: "EXPERT_ADVISOR_EXECUTION_REASON",
   DEAL_REASON_SL: "STOP_LOSS_ACTIVATION_REASON",
   DEAL_REASON_TP: "TAKE_PROFIT_ACTIVATION_REASON",
   DEAL_REASON_SO: "STOP_OUT_REASON",
-  DEAL_REASON_EXPERT: "EXPERT_ADVISOR_EXECUTION_REASON",
+  DEAL_REASON_ROLLOVER: "ROLLOVER_REASON",
+  DEAL_REASON_VMARGIN: "VARIATION_MARGIN_REASON",
+  DEAL_REASON_SPLIT: "SPLIT_REASON",
+  DEAL_REASON_CORPORATE_ACTION: "CORPORATE_ACTION_REASON",
 });
 
 function isRecord(value) {
@@ -76,11 +97,13 @@ export function mapMt5DealSemantics(rawDeal, enumMetadata) {
     });
   }
 
+  const isTradeDeal = dealType === "BUY" || dealType === "SELL";
+  const isCancelledTradeDeal = dealType === "BUY_CANCELED" || dealType === "SELL_CANCELED";
   const positionId = Number.isSafeInteger(rawDeal.position_id) && rawDeal.position_id > 0
     ? rawDeal.position_id : null;
   const volume = typeof rawDeal.volume === "number" && Number.isFinite(rawDeal.volume) && rawDeal.volume > 0
     ? rawDeal.volume : null;
-  if (positionId === null || volume === null) {
+  if ((isTradeDeal || isCancelledTradeDeal) && (positionId === null || volume === null)) {
     return Object.freeze({
       status: "UNCLASSIFIED",
       reason: "POSITION_ID_OR_VOLUME_INVALID",
@@ -94,8 +117,9 @@ export function mapMt5DealSemantics(rawDeal, enumMetadata) {
     status: "MAPPED_SOURCE_ENUMS",
     dealType,
     dealEntry,
-    positionEffect: ENTRY_CONSTANTS[Object.keys(ENTRY_CONSTANTS)
-      .find((name) => constants[name] === rawDeal.entry)],
+    positionEffect: isTradeDeal
+      ? ENTRY_CONSTANTS[Object.keys(ENTRY_CONSTANTS).find((name) => constants[name] === rawDeal.entry)]
+      : (isCancelledTradeDeal ? "CANCELLED_TRADE_DEAL" : "NON_POSITION_FINANCIAL_DEAL"),
     dealReason,
     positionId,
     volume,
