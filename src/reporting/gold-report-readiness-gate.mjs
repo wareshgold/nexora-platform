@@ -22,7 +22,7 @@ function isRecord(value) {
  *
  * Core account reporting and optional metric families are gated separately:
  * unavailable pip/USD/lifecycle fields must not suppress otherwise verified
- * gross account-performance reporting.
+ * gross account-performance reporting. Source provenance remains mandatory.
  */
 export function evaluateGoldReportReadiness(input) {
   if (!isRecord(input)) throw new TypeError("invalid_gold_report_readiness_input");
@@ -49,6 +49,9 @@ export function evaluateGoldReportReadiness(input) {
   add(flags.positionReconciliationComplete, "POSITION_RECONCILIATION_INCOMPLETE");
   add(accountCurrency !== null, "ACCOUNT_CURRENCY_UNVERIFIED");
 
+  // Source identity/provenance is part of the core report contract, not an
+  // optional capability. A report without it cannot be published.
+  addReport(flags.sourceAttestationVerified, "LOCAL_RUNNER_SOURCE_ATTESTATION_MISSING");
   addReport(flags.historySnapshotComplete, "MT5_HISTORY_SNAPSHOT_INCOMPLETE");
   addReport(flags.historyTimeBasisVerified, "MT5_HISTORY_TIME_BASIS_UNVERIFIED");
   addReport(flags.positionReconciliationComplete, "POSITION_RECONCILIATION_INCOMPLETE");
