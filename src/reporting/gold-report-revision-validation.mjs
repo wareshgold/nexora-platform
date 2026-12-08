@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { authorizeMt5ReportRebuild } from "./mt5-report-reconciliation-policy.mjs";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const SOURCE_FLAGS = Object.freeze([
@@ -7,6 +8,7 @@ const SOURCE_FLAGS = Object.freeze([
   "historyTimeBasisVerified",
   "positionReconciliationComplete",
 ]);
+const CHANGE_CLASSES = new Set(["ADDITIONS_OBSERVED", "REMOVALS_OBSERVED", "PAYLOAD_CHANGES_OBSERVED", "MIXED_CHANGES_OBSERVED"]);
 const PUBLICATION_FLAGS = Object.freeze([
   "publicationIntegrationVerified",
   "channelPermissionsVerified",
@@ -59,7 +61,7 @@ function validUtc(value) {
  */
 export function validateGoldReportRevisionCandidate(input = {}) {
   if (!isRecord(input) || !isRecord(input.priorReport) ||
-      !isRecord(input.comparison) || !isRecord(input.reviewApproval) ||
+      !isRecord(input.comparison) || !isRecord(input.reviewApproval) || !isRecord(input.decision) || !isRecord(input.reviewerAttestation) ||
       !isRecord(input.candidate) || !isRecord(input.sourceEvidence) ||
       !isRecord(input.attestations) || !isRecord(input.reportModel)) {
     return blocked("BLOCKED_REVISION_VALIDATION_INPUT_INVALID");
@@ -67,21 +69,26 @@ export function validateGoldReportRevisionCandidate(input = {}) {
 
   const { priorReport, comparison, reviewApproval, candidate, sourceEvidence, attestations, reportModel } = input;
   if (!exactText(priorReport.reportId) || !exactDigest(priorReport.reportDigest) ||
-      priorReport.publicationStatus !== "UNDER_REVIEW") {
+      priorReport.publicationStatus !== "CURRENT_AT_PUBLICATION" || priorReport.reviewStatus !== "UNDER_REVIEW") {
     return blocked("BLOCKED_PRIOR_REPORT_NOT_UNDER_REVIEW");
   }
-  if (reviewApproval.state !== "REBUILD_PREPARATION_AUTHORIZED" ||
-      reviewApproval.action !== "CREATE_NEW_UNPUBLISHED_REPORT_CANDIDATE" ||
-      reviewApproval.priorReportId !== priorReport.reportId ||
-      reviewApproval.priorReportDigest !== priorReport.reportDigest ||
+  const independentlyAuthorized = authorizeMt5ReportRebuild({
+    comparison, priorReport, decision: input.decision,
+    reviewerAttestation: input.reviewerAttestation,
+  });
+  if (independentlyAuthorized.state !== "REBUILD_PREPARATION_AUTHORIZED" ||
+      reviewApproval.state !== independentlyAuthorized.state ||
+      reviewApproval.action !== independentlyAuthorized.action ||
+      reviewApproval.priorReportId !== independentlyAuthorized.priorReportId ||
+      reviewApproval.priorReportDigest !== independentlyAuthorized.priorReportDigest ||
+      reviewApproval.decisionDigest !== independentlyAuthorized.decisionDigest ||
+      reviewApproval.reviewerAttestationDigest !== independentlyAuthorized.reviewerAttestationDigest ||
       reviewApproval.mayPublish !== false ||
-      reviewApproval.maySupersedePriorReport !== false ||
-      !exactDigest(reviewApproval.decisionDigest) ||
-      !exactDigest(reviewApproval.reviewerAttestationDigest)) {
+      reviewApproval.maySupersedePriorReport !== false) {
     return blocked("BLOCKED_REVIEW_APPROVAL_NOT_BOUND");
   }
   if (comparison.state !== "REPEATED_SNAPSHOT_COMPARISON_UNATTESTED" ||
-      comparison.classification === "UNCHANGED_OBSERVED_POPULATION" ||
+      !CHANGE_CLASSES.has(comparison.classification) ||
       comparison.historySnapshotComplete !== false ||
       comparison.timestampBasisVerified !== false ||
       comparison.previousSnapshotId !== reviewApproval.previousSnapshotId ||
