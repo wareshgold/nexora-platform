@@ -145,7 +145,7 @@ The report builder must continue to reject missing/false attestations. No report
 Before implementing a validator, tests must cover at least:
 
 1. contiguous intervals covering the exact period;
-2. a one-second or one-millisecond gap at a boundary;
+2. a one-second gap at a boundary; fractional epoch-second query bounds are rejected rather than rounded. The current collector contract uses integer epoch seconds, so sub-second query-boundary coverage is not claimed;
 3. overlapping intervals with identical duplicate rows;
 4. overlapping intervals with conflicting payloads for one namespaced deal key;
 5. a failed query among otherwise successful queries;
@@ -178,6 +178,21 @@ This contract does not:
 
 ## 12. Exit criteria for the next implementation step
 
-The next implementation may add a pure manifest/query-plan validator and synthetic tests. It must return a structural state only. It must not mint source attestations or turn structurally covered data into report-ready data.
+The pure structural validator is implemented in `src/reporting/mt5-history-snapshot-structure-validator.mjs`, with synthetic tests in `tests/reporting/mt5-history-snapshot-structure-validator.test.mjs`. It validates UTF-8 export byte length and SHA-256, JSON row counts, exact account/server/symbol binding, integer epoch-second query bounds, query-to-export one-to-one mapping, half-open interval coverage, in-slice row timestamps, and duplicate/conflicting namespaced deal tickets. It returns `STRUCTURALLY_COVERED_UNATTESTED` at best. It always returns `historySnapshotComplete: false` and cannot mint source or timestamp attestations. Query bounds are integer epoch seconds; the validator does not claim sub-second query-boundary coverage.
 
 Local collection remains a separate operator-authorized step after runtime attestation and a safe collection plan. No action against the active MT5 terminal or Runner is implied by this contract.
+
+
+## 13. Structural validator input contract
+
+The validator accepts a JSON-compatible object:
+
+- `manifest.snapshotId`: non-empty immutable snapshot identifier;
+- `manifest.account.serverNamespace` and `accountFingerprint`;
+- `manifest.scope.symbol`, `fromEpochUtc`, and exclusive `toEpochUtc`;
+- `exports[]`: unique `name`, exact UTF-8 `content`, `byteLength`, SHA-256 hex digest, and parsed `rowCount`;
+- `queries[]`: one `TIME_INTERVAL` query per export, exact account/server/symbol identity, integer epoch-second bounds, status, source row count, quarantine count, and export name.
+
+Each export must be referenced exactly once by one query. Each deal row must include a positive integer `ticket`, exact scoped symbol, and integer epoch-second `time` within that query's half-open interval. Identical duplicate ticket payloads across intentional overlaps are counted once; conflicting payloads are blocked.
+
+This is a structural input contract, not an assertion that the current collector already emits this envelope. An adapter from actual collector output must be a separate reviewed change. The validator does not infer a manifest from collector output, perform source collection, or consume a boolean attestation as proof.
