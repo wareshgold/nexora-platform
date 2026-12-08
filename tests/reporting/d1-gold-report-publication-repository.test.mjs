@@ -223,7 +223,8 @@ test("crash after database commit but before response is recovered as exact idem
     },
   };
   const faultRepo = new D1GoldReportPublicationRepository(faultDb);
-  await assert.rejects(() => faultRepo.commitPublicationAndSupersession(input), /simulated_process_crash_after_commit_before_ack/);
+  const recoveredInsideCall = await faultRepo.commitPublicationAndSupersession(input);
+  assert.equal(recoveredInsideCall.state, "ALREADY_COMMITTED_IDEMPOTENT_REPLAY");
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_publication_receipts").get().n, 1);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_supersession_events").get().n, 1);
   assert.equal(sqlite.prepare("SELECT publication_status FROM gold_report_revision_records WHERE report_id='prior-01'").get().publication_status, "SUPERSEDED");
