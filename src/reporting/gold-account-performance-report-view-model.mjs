@@ -44,7 +44,14 @@ function asInstant(value, field) {
       !Number.isFinite(Date.parse(value))) {
     throw new TypeError("invalid_" + field);
   }
-  return Date.parse(value);
+  const timestamp = Date.parse(value);
+  const expectedIso = value.includes(".")
+    ? value.replace(/\.(\d)Z$/, ".$10Z").replace(/\.(\d{2})Z$/, ".$100Z")
+    : value.replace(/Z$/, ".000Z");
+  if (new Date(timestamp).toISOString() !== expectedIso) {
+    throw new TypeError("invalid_" + field);
+  }
+  return timestamp;
 }
 function localDate(value, field) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
@@ -59,6 +66,22 @@ function previousLocalDate(value) {
   date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
 }
+
+function verifyTehranMidnight(timestamp, expectedDate, field) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Tehran",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(timestamp));
+  const values = Object.fromEntries(parts.filter((part) => part.type !== "literal")
+    .map((part) => [part.type, part.value]));
+  const actualDate = values.year + "-" + values.month + "-" + values.day;
+  if (actualDate !== expectedDate || values.hour !== "00" ||
+      values.minute !== "00" || values.second !== "00") {
+    throw new TypeError("invalid_" + field);
+  }
+}
+
 
 /**
  * Build a conservative gross account-performance report view model from
@@ -102,9 +125,14 @@ export function buildGoldAccountPerformanceReportViewModel(input) {
   if (end <= start) throw new TypeError("invalid_gold_report_window_range");
   const startDate = localDate(window.startLocalDate, "window_start_local_date");
   const endDateExclusive = localDate(window.endLocalDateExclusive, "window_end_local_date_exclusive");
-  if (Date.parse(endDateExclusive + "T00:00:00Z") <= Date.parse(startDate + "T00:00:00Z")) {
+  const localStart = Date.parse(startDate + "T00:00:00Z");
+  const localEnd = Date.parse(endDateExclusive + "T00:00:00Z");
+  const expectedCalendarDays = window.kind === "DAILY" ? 1 : 5;
+  if (localEnd - localStart !== expectedCalendarDays * 86_400_000) {
     throw new TypeError("invalid_gold_report_local_date_range");
   }
+  verifyTehranMidnight(start, startDate, "window_start_tehran_boundary");
+  verifyTehranMidnight(end, endDateExclusive, "window_end_tehran_boundary");
 
   const seen = new Set();
   const profits = [];
