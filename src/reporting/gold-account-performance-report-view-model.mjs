@@ -39,10 +39,25 @@ function sumDecimalNumbers(values) {
   return (negative ? "-" : "") + whole + (fraction ? "." + fraction : "");
 }
 function asInstant(value, field) {
-  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) {
+  if (typeof value !== "string" ||
+      !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(value) ||
+      !Number.isFinite(Date.parse(value))) {
     throw new TypeError("invalid_" + field);
   }
   return Date.parse(value);
+}
+function localDate(value, field) {
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value) ||
+      !Number.isFinite(Date.parse(value + "T00:00:00Z")) ||
+      new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value) {
+    throw new TypeError("invalid_" + field);
+  }
+  return value;
+}
+function previousLocalDate(value) {
+  const date = new Date(value + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
 }
 
 /**
@@ -85,13 +100,18 @@ export function buildGoldAccountPerformanceReportViewModel(input) {
   const start = asInstant(window.startUtc, "window_start_utc");
   const end = asInstant(window.endUtcExclusive, "window_end_utc_exclusive");
   if (end <= start) throw new TypeError("invalid_gold_report_window_range");
-  const startDate = requiredText(window.startLocalDate, "window_start_local_date");
-  const endDateExclusive = requiredText(window.endLocalDateExclusive, "window_end_local_date_exclusive");
+  const startDate = localDate(window.startLocalDate, "window_start_local_date");
+  const endDateExclusive = localDate(window.endLocalDateExclusive, "window_end_local_date_exclusive");
+  if (Date.parse(endDateExclusive + "T00:00:00Z") <= Date.parse(startDate + "T00:00:00Z")) {
+    throw new TypeError("invalid_gold_report_local_date_range");
+  }
 
   const seen = new Set();
   const profits = [];
   for (const [index, position] of input.positions.entries()) {
-    if (!isRecord(position) || position.status !== "CLOSED_RECONCILED") {
+    if (!isRecord(position) || position.status !== "CLOSED_RECONCILED" ||
+        position.positionCompletion !== "CLOSED_BY_IN_OUT_VOLUME_MATCH" ||
+        position.outcomeClassification !== "UNCLASSIFIED") {
       throw new Error("gold_account_report_position_not_closed_reconciled:" + index);
     }
     if (!Number.isSafeInteger(position.positionId) || position.positionId <= 0 ||
@@ -114,7 +134,7 @@ export function buildGoldAccountPerformanceReportViewModel(input) {
 
   const periodLabel = window.kind === "DAILY"
     ? startDate
-    : startDate + " – " + endDateExclusive;
+    : startDate + " – " + previousLocalDate(endDateExclusive);
   const periodTimeTehran = window.kind === "DAILY"
     ? "Asia/Tehran · full calendar day"
     : "Asia/Tehran · end boundary exclusive";
