@@ -5,7 +5,7 @@
 - Repository: `wareshgold/nexora-platform`
 - Branch: `feature/daily-weekly-gold-performance-20261207`
 - Snapshot baseline commit: `bbf5eb91bddd9fba84b1ce38eca9eb55b170b8316a397ccd4eb5aa71b58ddb58`
-- Current development commit at this snapshot update: `1759c84fe852dd34085625e603d276fb0972e3a36ae4babec53f575c59d90499`
+- Current development commit at this snapshot update: `ad42a7af6394e161f0b0c7cce0343b2fd1c6e7b7dbec4ed6385d92f9d5385f3e`
 - Scope: research/development-only gold performance reporting ingestion.
 - This snapshot records implementation state; it does not authorize deployment, remote migration, MT5 collection, Telegram delivery, signal publication, or production activation.
 
@@ -188,3 +188,39 @@ The code now has a report-ready per-signal evidence projection and deterministic
 - Readiness-gate validation: workflow run #295, ID `47997033655`, success: https://github.com/wareshgold/nexora-platform/actions/runs/47997033655
   - Includes the new fail-closed readiness evaluator and independent VIP lifecycle publication gate.
   - Node security/signal/reporting tests, Python collector tests, and all isolated local D1 validation steps passed.
+
+
+## MT5 deal semantics and first-pass position reconciliation milestone
+
+17. Runtime enum capture and source mapping:
+   - `scripts/reporting/collect_mt5_history_readonly.py` now captures the installed MetaTrader5 Python package version and runtime constants for the documented deal-type, deal-entry, and deal-reason families.
+   - Missing or non-integer constants make enum metadata `PARTIAL`; the semantic mapper refuses incomplete, colliding, or unmapped enum values.
+   - `src/reporting/mt5-deal-semantics.mjs` maps numeric deal values only through those captured constants; it does not hardcode enum integers.
+   - `tests/reporting/mt5-deal-semantics.test.mjs` covers entry-in, exit, reversal, close-by, SL/TP/Stop Out reason evidence, non-position financial deal types, incomplete metadata, and collisions.
+   - `docs/reporting/NEXORA_MT5_DEAL_ENUM_SEMANTICS_SOURCE_MAP.md` records official MQL5 references and the semantic boundary.
+
+18. Full position-scoped history collection:
+   - The read-only collector accepts `--position-id` as a separate mode, mutually exclusive with time bounds.
+   - It uses the official `history_deals_get(position=...)` API filter to request all deals carrying that `DEAL_POSITION_ID`, so an entry outside the original daily/weekly time slice is not silently omitted.
+   - It verifies the returned position ID and exact XAUUSD-family symbol; mismatches are preserved in quarantine and block completeness.
+   - Position-query source scope and completeness are explicit in the envelope. The existing adapter now preserves upstream quarantine and original source-row count.
+   - No MT5 action other than read-only history/metadata calls is added.
+
+19. Constrained first-pass position reconciliation:
+   - `src/reporting/mt5-position-reconciliation.mjs`
+   - `tests/reporting/mt5-position-reconciliation.test.mjs`
+   - `docs/reporting/NEXORA_MT5_POSITION_RECONCILIATION_CONTRACT.md`
+   - Accepts only a complete position-filtered export with exact account/symbol/position identity, complete runtime enum metadata, broker volume step, and no quarantine.
+   - Supports ordinary `DEAL_ENTRY_IN` additions plus opposite-direction `DEAL_ENTRY_OUT` partial exits; reconciles volume in broker volume-step units.
+   - Only when remaining volume reaches zero does it expose `CLOSED_RECONCILED` and gross `profit` sum. Commission, swap and fee remain separate; commission is not subtracted from gross.
+   - Open residual volume is not counted as a completed position.
+   - Reversal, close-by, cancelled deals, same-millisecond ordering ambiguity, missing metadata, identity conflict, and volume mismatch remain blocked/review-required.
+   - `outcomeClassification` stays `UNCLASSIFIED`; no TP1/TP4, Risk Free, trailing exit, or customer-facing SL/TP outcome is inferred.
+   - This is a research-only reconciliation candidate, not an owner-approved partial-close/position aggregation policy or a daily/weekly report generator.
+
+20. Latest full CI:
+   - Workflow run #314, ID `47998264281`, success: https://github.com/wareshgold/nexora-platform/actions/runs/47998264281
+   - Node security/signal/reporting tests passed, including runtime enum mapping and constrained position reconciliation.
+   - Python collector tests passed, including position-filter mode, enum metadata capture, quarantine and source-error behavior.
+   - Local isolated D1 migration, MT5 history evidence immutability, and Runner lifecycle event evidence immutability checks passed.
+   - No remote D1 operation or deployment occurred.
