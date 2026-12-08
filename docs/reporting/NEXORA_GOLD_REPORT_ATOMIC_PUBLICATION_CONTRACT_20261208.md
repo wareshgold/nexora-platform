@@ -31,3 +31,13 @@ Success requires the event row to exist and both status projections to show the 
 ## Limits
 
 This repository does not create report state records, attest source completeness, calculate report values, render messages, authorize a publication, call Telegram, or select production D1. The revision records must be inserted by a separately reviewed workflow. The migration is synthetic-first and must not be applied to a shared/production database without explicit approval. Local SQLite tests and isolated CI D1 migration tests are not production readiness.
+
+## Crash recovery fault model
+
+Synthetic SQLite-backed repository tests inject process-failure outcomes at three boundaries:
+
+1. **Before batch dispatch:** no statement has run; retry performs the normal atomic commit.
+2. **After the receipt statement starts but before the event statement completes:** the local transaction is rolled back; neither receipt nor event survives, and prior/replacement projections remain unchanged. Retry commits once.
+3. **After the database batch commits but before the caller receives acknowledgement:** both receipt and event already exist and both projections have transitioned. An exact retry is recognized by event ID plus the complete immutable receipt evidence and returns `ALREADY_COMMITTED_IDEMPOTENT_REPLAY`; no second event or receipt is created.
+
+The tests use an in-memory SQLite transaction adapter to exercise rollback and lost-ack behavior deterministically. They do not simulate a real Cloudflare Worker process kill, network partition, D1 regional failover, or platform durability guarantees. Those require a separately approved isolated staging exercise. A timeout or lost acknowledgement must be treated as an unknown outcome and resolved by retrying the exact same event/receipt identity, never by inventing a new publication attempt or Telegram send.
