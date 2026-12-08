@@ -40,14 +40,14 @@ function sumDecimalNumbers(values) {
 }
 function asInstant(value, field) {
   if (typeof value !== "string" ||
-      !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(value) ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\\.\d{1,3})?Z$/.test(value) ||
       !Number.isFinite(Date.parse(value))) {
     throw new TypeError("invalid_" + field);
   }
   return Date.parse(value);
 }
 function localDate(value, field) {
-  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value) ||
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
       !Number.isFinite(Date.parse(value + "T00:00:00Z")) ||
       new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value) {
     throw new TypeError("invalid_" + field);
