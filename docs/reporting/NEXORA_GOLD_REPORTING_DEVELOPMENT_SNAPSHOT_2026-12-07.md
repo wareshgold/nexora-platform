@@ -5,7 +5,7 @@
 - Repository: `wareshgold/nexora-platform`
 - Branch: `feature/daily-weekly-gold-performance-20261207`
 - Snapshot baseline commit: `bbf5eb91bddd9fba84b1ce38eca9eb55b170b8316a397ccd4eb5aa71b58ddb58`
-- Current development commit at this snapshot update: `017bac79158126dedbbf501b48dea0a9281d8aeb1f9f7d4b9c5c1ebeaff410f2`
+- Current development commit at this snapshot update: `f39cd4da4b1e6e302f2d08da64375f1c545dad52c0353fc456887b5cf0f42f9a`
 - Scope: research/development-only gold performance reporting ingestion.
 - This snapshot records implementation state; it does not authorize deployment, remote migration, MT5 collection, Telegram delivery, signal publication, or production activation.
 
@@ -173,3 +173,13 @@ Next: validate the Runner event adapter in CI, then design a durable append-only
 ## Current development boundary after this milestone
 
 The code now has a report-ready per-signal evidence projection and deterministic Tehran calendar windows. It still intentionally does not generate daily/weekly numerical results. The next valid engineering gate is source/semantics attestation and position-level reconciliation; raw MT5 deal timestamps, close/partial-close/reversal semantics, pip aggregation, account currency, and hypothetical 0.01-lot calculation remain unresolved. No local runner log has been extracted or uploaded, no active local Runner bytes have been attested, no remote Worker/D1 integration was enabled, and no Telegram message was sent.
+
+
+16. Fail-closed report readiness gate:
+   - `src/reporting/gold-report-readiness-gate.mjs`
+   - `tests/reporting/gold-report-readiness-gate.test.mjs`
+   - `docs/reporting/NEXORA_GOLD_REPORT_READINESS_GATE.md`
+   - Requires explicit attestations for complete MT5 history, verified timestamp basis, completed position reconciliation, account currency, pip unit/aggregation, source attestation, and approved lifecycle semantics.
+   - Separates account-performance, pip-metric, hypothetical USD, VIP lifecycle, numerical report, daily/weekly Telegram publication, and VIP lifecycle publication readiness.
+   - Missing attestations fail closed. Non-USD accounts cannot produce a hypothetical USD label through FX conversion.
+   - This is a pure evaluator only; it is not connected to a Worker route, D1, Telegram, or any production enablement.
