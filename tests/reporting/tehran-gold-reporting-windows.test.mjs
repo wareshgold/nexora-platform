@@ -19,9 +19,9 @@ test("daily window closes at exactly 00:00 Tehran and returns the previous local
 test("weekly window is Monday 00:00 through Friday 24:00 Tehran", () => {
   const afterClose = getLastClosedTehranWeeklyWindow("2026-12-12T00:00:00+03:30");
   assert.equal(afterClose.startLocalDate, "2026-12-07");
-  assert.equal(afterClose.endLocalDateExclusive, "2026-12-13");
+  assert.equal(afterClose.endLocalDateExclusive, "2026-12-12");
   assert.equal(afterClose.startUtc, "2026-12-06T20:30:00.000Z");
-  assert.equal(afterClose.endUtcExclusive, "2026-12-12T20:30:00.000Z");
+  assert.equal(afterClose.endUtcExclusive, "2026-12-11T20:30:00.000Z");
   assert.equal(afterClose.durationMilliseconds, 5 * 24 * 60 * 60 * 1000);
 });
 
