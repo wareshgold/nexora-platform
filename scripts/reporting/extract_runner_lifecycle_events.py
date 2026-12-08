@@ -22,15 +22,29 @@ MAX_INPUT_BYTES = 128 * 1024 * 1024
 MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 MAX_QUARANTINE_ITEMS = 100
 MAX_QUARANTINE_EXCERPT = 1200
+GOLD_SYMBOL_RE = re.compile(r"^XAUUSD(?:$|[._-][A-Za-z0-9][A-Za-z0-9._-]*)$", re.IGNORECASE)
+SUPPORTED_EVENTS = {
+    "PENDING_ORDER_LIFECYCLE",
+    "PENDING_ORDER_EXPIRED",
+    "MT5_DEAL_HISTORY_QUERY_FAILED",
+    "POSITION_LIFECYCLE",
+    "TELEGRAM_DEAL_LIFECYCLE",
+    "TRAIL_UPDATE",
+    "TRAIL_DEFERRED",
+}
 
 
-def _quarantine(reason: str, offset: int, event_type: str | None, excerpt: str) -> dict[str, Any]:
-    return {
+def _quarantine(reason: str, offset: int, event_type: str | None, excerpt: str,
+                raw_event: dict[str, Any] | None = None) -> dict[str, Any]:
+    item = {
         "reason": reason,
         "sourceOffset": offset,
         "eventType": event_type,
         "excerpt": excerpt[:MAX_QUARANTINE_EXCERPT],
     }
+    if raw_event is not None:
+        item["rawEvent"] = raw_event
+    return item
 
 
 def extract_events(source_text: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
@@ -68,6 +82,22 @@ def extract_events(source_text: str) -> tuple[list[dict[str, Any]], list[dict[st
             if len(quarantined) < MAX_QUARANTINE_ITEMS:
                 quarantined.append(_quarantine("EVENT_ROOT_OBJECT_MISMATCH", object_start, event_type,
                                                source_text[object_start:min(end, object_start + MAX_QUARANTINE_EXCERPT)]))
+            cursor = end
+            continue
+
+        if event_type not in SUPPORTED_EVENTS:
+            quarantine_total += 1
+            if len(quarantined) < MAX_QUARANTINE_ITEMS:
+                quarantined.append(_quarantine("UNSUPPORTED_EVENT_TYPE", object_start, event_type,
+                                               source_text[object_start:min(end, object_start + MAX_QUARANTINE_EXCERPT)], value))
+            cursor = end
+            continue
+        symbol_name = value.get("symbol")
+        if not isinstance(symbol_name, str) or not GOLD_SYMBOL_RE.fullmatch(symbol_name):
+            quarantine_total += 1
+            if len(quarantined) < MAX_QUARANTINE_ITEMS:
+                quarantined.append(_quarantine("EXACT_XAUUSD_SYMBOL_REQUIRED", object_start, event_type,
+                                               source_text[object_start:min(end, object_start + MAX_QUARANTINE_EXCERPT)], value))
             cursor = end
             continue
 
@@ -112,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         raw = source_path.read_bytes()
         source_text = raw.decode("utf-8-sig")
         events, quarantined, quarantine_total = extract_events(source_text)
-        if not events:
+        if not events and not quarantined:
             raise ValueError("no_runner_event_objects_found")
         envelope = {
             "schemaVersion": 1,
