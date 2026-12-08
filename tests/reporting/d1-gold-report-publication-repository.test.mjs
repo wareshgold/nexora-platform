@@ -105,6 +105,13 @@ test("event ID reuse for a different receipt is rejected", async () => {
   await assert.rejects(() => repo.commitPublicationAndSupersession(changed), /event_id_reused_with_different_publication/);
 });
 
+test("same event and receipt IDs with altered receipt evidence are not treated as an idempotent replay", async () => {
+  const { repo, input } = fixture();
+  await repo.commitPublicationAndSupersession(input);
+  const tampered = { ...input, receipt: { ...input.receipt, responseBodySha256: h("9") } };
+  await assert.rejects(() => repo.commitPublicationAndSupersession(tampered), /event_id_reused_with_different_publication/);
+});
+
 test("stale report state or lineage causes full rollback including receipt insert", async () => {
   const { sqlite, repo, input } = fixture();
   sqlite.prepare("UPDATE gold_report_revision_records SET review_status='CLEAR' WHERE report_id='prior-01'").run();
