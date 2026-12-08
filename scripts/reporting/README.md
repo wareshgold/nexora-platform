@@ -116,3 +116,35 @@ node --test tests/reporting/runner-lifecycle-event-adapter.test.mjs
 The Runner event adapter now has an append-only D1 evidence layer: migration `0008_runner_lifecycle_event_evidence.sql`, `D1RunnerLifecycleEventEvidenceRepository`, and `ingestRunnerLifecycleEventExport()`. Exact replay is deduplicated by deterministic raw-event SHA-256 within the broker/server and account namespace; new snapshots remain separate rows. Explicit identifier graph lookup returns all linked raw events for a signal, or an ambiguous/no-link status without guessing. Local D1 immutability is validated in CI only. This repository is not yet exposed through a Worker route or connected to an uploader.
 
 An Admin route for exported Runner events is implemented at `POST /admin/api/reporting/runner-events/ingest`. It is included only when `enableGoldReportingIngest: true` is explicitly supplied to the Worker factory and remains unavailable by default. The route requires the existing Admin authorization/session/CSRF middleware, bounded JSON input, D1 persistence, and an audit write. No deployment or remote D1 action has been performed.
+
+## Extract an existing Runner log (no MT5 connection)
+
+`extract_runner_lifecycle_events.py` reads an existing local Runner log and extracts complete JSON objects that carry a root `event` field. It supports concatenated pretty-printed JSON objects and compact JSONL embedded among ordinary log lines. The input file is never modified. The output is a separate JSON envelope containing the source file SHA-256, server/account namespace, raw event objects, and bounded quarantine evidence for malformed/truncated event objects.
+
+The account fingerprint must be supplied as an already-created privacy-safe `sha256:<64 lowercase hex>` value. The extractor does not read an MT5 account login or derive an identity from it. Unknown event families and non-gold symbols are passed to the existing adapter and quarantined there; malformed event JSON makes the export partial. A partial extraction is never silently upgraded to complete.
+
+PowerShell 5.1 example (use a real, previously established fingerprint; do not paste it into shared logs):
+
+```powershell
+$log = 'F:\Mirzaei\Private\1\xauusd-strategy-a-v3-1-trailing-retry-20261103\artifacts\forward-test\runner.log'
+$out = Join-Path $PWD 'runner-lifecycle-events.json'
+python .\scripts\reporting\extract_runner_lifecycle_events.py --input $log --output $out --server-namespace 'OtetGroup-MT5' --account-fingerprint 'sha256:<64-lowercase-hex>'
+```
+
+The example path is illustrative; point it at the actual structured event log. Do not assume every operational log contains a complete event stream. A nonzero exit code 3 means events were extracted but source records were quarantined; inspect the export before any upload. Exit code 2 means extraction failed and no usable export was produced.
+
+## Upload an existing Runner event export (separate explicit action)
+
+`upload_runner_lifecycle_event_export.py` reads only the separate JSON export and posts bounded batches to `POST /admin/api/reporting/runner-events/ingest`. It never opens MT5 or reads the source log. It uses Cloudflare Access service-token headers plus the Admin session cookie and CSRF token from the process environment. Redirects and automatic retries are disabled. HTTP 207 or any quarantine/conflict leaves the overall result PARTIAL; transport ambiguity stops the run without retry.
+
+The route requires the Worker to be explicitly configured with `enableGoldReportingIngest: true`, an enabled Cloudflare Access application, a valid owner/operations_admin Admin session, and CSRF. This code change does not deploy or enable the route on any Worker.
+
+```powershell
+$env:NEXORA_REPORTING_ACCESS_CLIENT_ID = '<service-token-client-id>'
+$env:NEXORA_REPORTING_ACCESS_CLIENT_SECRET = '<service-token-secret>'
+$env:NEXORA_REPORTING_SESSION_COOKIE = '<Admin session cookie value>'
+$env:NEXORA_REPORTING_CSRF_TOKEN = '<matching CSRF token>'
+python .\scripts\reporting\upload_runner_lifecycle_event_export.py --input .\runner-lifecycle-events.json --worker-url 'https://<configured-worker-origin>'
+```
+
+Never put credentials in command-line arguments, files, source control, or terminal transcripts. Do not run this uploader until the intended Worker route and remote D1 migration have been separately reviewed and explicitly authorized. It does not publish Telegram messages.
