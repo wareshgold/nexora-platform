@@ -8,10 +8,11 @@ import {
 test("daily window closes at exactly 00:00 Tehran and returns the previous local day", () => {
   const before = getLastClosedTehranDailyWindow("2026-12-07T20:29:59.000Z");
   const boundary = getLastClosedTehranDailyWindow("2026-12-07T20:30:00.000Z");
-  assert.equal(before.startLocalDate, "2026-12-07");
-  assert.equal(before.endLocalDateExclusive, "2026-12-08");
+  assert.equal(before.startLocalDate, "2026-12-06");
+  assert.equal(before.endLocalDateExclusive, "2026-12-07");
   assert.equal(boundary.startLocalDate, "2026-12-07");
   assert.equal(boundary.endLocalDateExclusive, "2026-12-08");
+  assert.equal(boundary.startUtc, "2026-12-06T20:30:00.000Z");
   assert.equal(boundary.endUtcExclusive, "2026-12-07T20:30:00.000Z");
 });
 
