@@ -24,6 +24,7 @@ test("all explicit attestations are required before numerical and publication re
   assert.equal(result.pipMetricsReady, true);
   assert.equal(result.hypotheticalUsdReady, true);
   assert.equal(result.vipLifecycleReady, true);
+  assert.equal(result.vipLifecyclePublicationReady, true);
   assert.equal(result.numericalReportReady, true);
   assert.equal(result.telegramPublicationReady, true);
   assert.deepEqual(result.blockers, []);
@@ -65,6 +66,7 @@ test("lifecycle and publication readiness are independent gates", () => {
   assert.equal(result.accountPerformanceReady, true);
   assert.equal(result.numericalReportReady, true);
   assert.equal(result.vipLifecycleReady, false);
+  assert.equal(result.vipLifecyclePublicationReady, false);
   assert.equal(result.telegramPublicationReady, false);
 });
 
