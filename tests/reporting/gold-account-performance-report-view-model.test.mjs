@@ -121,6 +121,16 @@ test("non-UTC or non-ISO time bounds are rejected", () => {
   assert.throws(() => build([], { window: { ...window, startLocalDate: "December 7, 2026" } }),
     /invalid_window_start_local_date/);
 });
+test("UTC boundaries must be valid instants at exact Tehran local midnight", () => {
+  assert.throws(() => build([], { window: { ...window, startUtc: "2026-12-06T20:31:00.000Z" } }),
+    /invalid_window_start_tehran_boundary/);
+  assert.throws(() => build([], { window: { ...window, startUtc: "2026-02-31T20:30:00.000Z" } }),
+    /invalid_window_start_utc/);
+  assert.throws(() => build([], { window: {
+    ...window, kind: "WEEKLY", startLocalDate: "2026-12-01",
+    endLocalDateExclusive: "2026-12-09",
+  } }), /invalid_gold_report_local_date_range/);
+});
 test("a forged closed status without reconciler completion evidence is rejected", () => {
   assert.throws(() => build([{ ...position(1, 10), positionCompletion: "NOT_DETERMINED" }]),
     /position_not_closed_reconciled/);
