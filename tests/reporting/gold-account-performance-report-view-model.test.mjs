@@ -68,7 +68,8 @@ test("both locale renderers disclose the exact source profit basis and exclusion
   assert.match(fa, /کمیسیون، سواپ و کارمزد را شامل نمی‌شود/);
   assert.match(en, /DEAL_PROFIT only/);
   assert.match(en, /excludes commission, swap, and fees/i);
-});\ntest("valid complete empty history yields a zero-position report", () => {
+});
+test("valid complete empty history yields a zero-position report", () => {
   assert.equal(build([]).closedPositions, "0");
   assert.equal(build([]).grossProfitBeforeCommission, "0");
 });
