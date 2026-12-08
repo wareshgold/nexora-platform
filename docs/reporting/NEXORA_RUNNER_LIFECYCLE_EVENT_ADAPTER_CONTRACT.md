@@ -97,3 +97,11 @@ Migration and immutability checks run only against isolated local D1 in CI. No r
 ## Opt-in Admin ingestion boundary
 
 An Admin route is implemented at `POST /admin/api/reporting/runner-events/ingest` in `src/reporting/runner-lifecycle-event-admin-route.mjs`. It accepts an exported event array or JSONL string plus server/account namespace, enforces body and event-count bounds, persists through the append-only repository, and writes an Admin audit event. The Worker registers this route only when the existing `enableGoldReportingIngest: true` option is explicitly enabled. It remains disabled in the deployed Worker and no deployment or remote D1 operation has occurred.
+
+## Local log extraction and explicit upload boundary
+
+Two local-only tools now bridge an existing Runner event log to the opt-in Admin ingestion route:
+- `scripts/reporting/extract_runner_lifecycle_events.py` extracts complete JSON event objects from concatenated pretty JSON or JSONL logs without connecting to MT5 or modifying the input. It emits source SHA-256, account namespace, raw events, and quarantine metadata.
+- `scripts/reporting/upload_runner_lifecycle_event_export.py` uploads only a previously-created export, in bounded batches, to `POST /admin/api/reporting/runner-events/ingest`. It uses the same Cloudflare Access + Admin session + CSRF environment variables as the history uploader, disables redirects/retries, and stops on transport ambiguity.
+
+Malformed/truncated source objects, unsupported event types, and non-gold records keep the batch partial/quarantined; no code path upgrades partial extraction to complete. The uploader does not connect to MT5, modify the Runner, or publish Telegram. It must not be used until the opt-in Worker route and remote D1 migration have been independently reviewed and explicitly authorized. The Worker route remains disabled unless `enableGoldReportingIngest: true` is set.
