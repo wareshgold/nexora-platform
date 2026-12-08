@@ -54,6 +54,19 @@ test("invalid rows are quarantined without becoming fake deals", () => {
   const batch = adapt([fixture.deals[0], null, { ticket: -4, profit: 0 }]);
   assert.equal(batch.status, "OK_WITH_ROWS"); assert.equal(batch.complete, false); assert.equal(batch.rows.length, 1); assert.equal(batch.quarantinedRows.length, 2);
 });
+test("upstream position-query quarantine and source row count are preserved", () => {
+  const quarantine = [{ index: 1, reason: "POSITION_SYMBOL_MISMATCH", rawDeal: { ticket: 99 } }];
+  const batch = adapt([fixture.deals[0]], {
+    complete: false, sourceRowCount: 2, quarantinedRows: quarantine,
+    terminal: { build: 5500, enumMetadata: { status: "COMPLETE", constants: { DEAL_ENTRY_IN: 0 } } },
+  });
+  assert.equal(batch.status, "OK_WITH_ROWS");
+  assert.equal(batch.sourceRowCount, 2);
+  assert.equal(batch.complete, false);
+  assert.deepEqual(batch.quarantinedRows, quarantine);
+  assert.equal(batch.terminal.enumMetadata.status, "COMPLETE");
+});
+
 test("source error batches cannot enter the raw evidence store", () => { const store = new Map(); const result = ingestMt5HistoryBatch(store, adapt(null)); assert.equal(result.accepted, false); assert.equal(store.size, 0); });
 test("overlapping history queries are idempotent for exact duplicate deals", () => {
   const store = new Map(); const first = adapt(fixture.deals); const second = adapt([fixture.deals[1]]);
