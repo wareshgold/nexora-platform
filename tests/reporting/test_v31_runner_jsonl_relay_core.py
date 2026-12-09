@@ -183,7 +183,7 @@ class JsonlRelayCoreTests(unittest.TestCase):
                 source_path="synthetic/events.jsonl", source_identity="synthetic-id")
         with self.assertRaisesRegex(RelaySafetyError, "initial_batch_must_start_at_zero"):
             checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=next_payload,
-                http_status=200, response=ack, consumed_prefix=first + second,
+                http_status=200, response=ack, consumed_prefix=gap_prefix,
                 source_path="synthetic/events.jsonl", source_identity="synthetic-id")
 
     def test_ack_transition_rejects_tampered_batch_identity_metadata(self):
