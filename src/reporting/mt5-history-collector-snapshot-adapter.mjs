@@ -63,7 +63,14 @@ export function validateMt5CollectorSnapshot(input) {
     if (countDiagnostic !== undefined) {
       if (!isRecord(countDiagnostic) ||
           !["MATCH", "MISMATCH", "SOURCE_ERROR", "CALL_EXCEPTION",
-            "INVALID_RESULT", "API_METHOD_UNAVAILABLE"].includes(countDiagnostic.status)) {
+            "INVALID_RESULT", "API_METHOD_UNAVAILABLE"].includes(countDiagnostic.status) ||
+          typeof envelope.historyDealsGetCapturedAtUtc !== "string" ||
+          !envelope.historyDealsGetCapturedAtUtc.endsWith("Z") ||
+          !Number.isFinite(Date.parse(envelope.historyDealsGetCapturedAtUtc)) ||
+          (countDiagnostic.status !== "API_METHOD_UNAVAILABLE" &&
+            (typeof countDiagnostic.capturedAtUtc !== "string" ||
+             !countDiagnostic.capturedAtUtc.endsWith("Z") ||
+             !Number.isFinite(Date.parse(countDiagnostic.capturedAtUtc))))) {
         return blocked("BLOCKED_HISTORY_DEALS_TOTAL_DIAGNOSTIC_INVALID");
       }
       if (countDiagnostic.status === "MISMATCH") {
