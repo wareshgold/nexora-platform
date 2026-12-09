@@ -75,7 +75,7 @@ Synthetic tests cover:
 - malformed JSONL;
 - deterministic signal ordering.
 
-These tests validate the adapter contract only. They are not evidence of live ingestion, delivery, source completeness, or trading performance.
+These tests validate the adapter contract only. They are not evidence of live ingestion, delivery, source completeness, or trading performance.\n\nA read-only local CLI is provided at `scripts/signals/preview_v31_runner_signal_export.mjs`. It accepts an exported Runner JSONL path, reads the file, and prints the projection JSON to stdout. It does not modify the source file or contact any service.
 
 ## 7. Next integration stage
 
