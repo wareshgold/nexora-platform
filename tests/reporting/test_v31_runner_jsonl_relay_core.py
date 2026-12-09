@@ -161,5 +161,47 @@ class JsonlRelayCoreTests(unittest.TestCase):
                 http_status=200, response=ack, consumed_prefix=raw[:-1],
                 source_path="synthetic/events.jsonl", source_identity="synthetic-id")
 
+
+    def test_checkpoint_requires_exact_contiguous_batch_start(self):
+        first = b'{"event":"A"}\\n'
+        second = b'{"event":"B"}\\n'
+        records = parse_jsonl_chunk(first, start_offset=0).records
+        payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+            framing_mode="JSONL", records=records)
+        ack = {"ok": True, "sourceStatus": "OK", "sourceReceived": 1,
+               "sourceAccepted": 1, "sourceQuarantined": 0,
+               "inserted": 1, "duplicates": 0, "conflicts": 0}
+        checkpoint = checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=payload,
+            http_status=200, response=ack, consumed_prefix=first,
+            source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+        next_payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+            framing_mode="JSONL", records=parse_jsonl_chunk(second, start_offset=len(first)).records)
+        with self.assertRaisesRegex(RelaySafetyError, "batch_start_must_match_checkpoint_offset"):
+            checkpoint_after_complete_ack(current_checkpoint=checkpoint, batch_payload=next_payload,
+                http_status=200, response=ack, consumed_prefix=first + second,
+                source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+        with self.assertRaisesRegex(RelaySafetyError, "initial_batch_must_start_at_zero"):
+            checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=next_payload,
+                http_status=200, response=ack, consumed_prefix=first + second,
+                source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+
+    def test_ack_transition_rejects_tampered_batch_identity_metadata(self):
+        raw = b'{"event":"A"}\\n'
+        payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+            framing_mode="JSONL", records=parse_jsonl_chunk(raw, start_offset=0).records)
+        ack = {"ok": True, "sourceStatus": "OK", "sourceReceived": 1,
+               "sourceAccepted": 1, "sourceQuarantined": 0,
+               "inserted": 1, "duplicates": 0, "conflicts": 0}
+        tampered = {**payload, "relay": {**payload["relay"], "endOffset": len(raw) + 1}}
+        with self.assertRaisesRegex(RelaySafetyError, "inflight_batch_id_mismatch"):
+            checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=tampered,
+                http_status=200, response=ack, consumed_prefix=raw,
+                source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+        wrong_source = {**payload, "relay": {**payload["relay"], "sourceIdentity": "other-file"}}
+        with self.assertRaisesRegex(RelaySafetyError, "inflight_batch_source_or_framing_mismatch"):
+            checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=wrong_source,
+                http_status=200, response=ack, consumed_prefix=raw,
+                source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+
 if __name__ == "__main__":
     unittest.main()
