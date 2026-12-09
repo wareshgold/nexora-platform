@@ -130,6 +130,7 @@ BEGIN
       AND a.delivery_id=NEW.delivery_id
       AND a.idempotency_key=NEW.idempotency_key
       AND a.state='ACTIVE'
+      AND a.expires_at_utc>NEW.reserved_at_utc
   ) THEN RAISE(ABORT,'publication_authorization_not_active_or_binding_mismatch') END;
 END;
 
