@@ -48,14 +48,16 @@ test("RR1 through RR4 are retained as the highest reached signal outcome", () =>
   }
 });
 
-test("a later stop loss cannot replace a verified RR outcome", () => {
+test("a later stop-loss observation is ignored after verified RR achievement", () => {
   const result = evaluateSignalPublicationFilter(signal("RR_REACHED", 45, {
     highestRrReached: 2,
     stopLossAfterRrReached: true,
   }));
-  assert.equal(result.publicIndividual.eligible, false);
-  assert.equal(result.publicIndividual.reason, "RR_OUTCOME_CANNOT_BE_REPLACED_BY_LATER_STOP_LOSS");
-  assert.equal(result.quarantine, true);
+  assert.equal(result.publicIndividual.eligible, true);
+  assert.equal(result.outcome.highestRrReached, 2);
+  assert.equal(result.outcome.kind, "RR_REACHED");
+  assert.equal(result.outcome.postRrStopLossObservationIgnored, true);
+  assert.equal(result.quarantine, false);
 });
 
 test("unverified or ambiguous outcomes fail closed for public individual publication", () => {
