@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-repository.mjs";
-import { deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
+import { createTelegramOutboxDeliveryAdminRoute, deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
 
 const migrations = await Promise.all([
   "../../db/migrations/0004_signal_publication_outbox.sql",
@@ -236,5 +236,36 @@ test("a delivery already claimed by another invocation is not sent again", async
     ));
     assert.deepEqual(result, { state: "NOT_CLAIMABLE", status: "SENDING" });
     assert.equal(calls, 0);
+  } finally { ctx.sqlite.close(); }
+});
+
+
+test("Admin route passes the authenticated principal and D1 binding to the publication authorizer", async () => {
+  const ctx = setup();
+  try {
+    const key = await reserve(ctx.repository);
+    const observed = [];
+    const route = createTelegramOutboxDeliveryAdminRoute({
+      repositoryFactory: () => ctx.repository,
+      authorizeDelivery: async (delivery, adminContext, db) => {
+        observed.push({ delivery, adminContext, db });
+        return false;
+      },
+      fetchImpl: async () => { throw new Error("must_not_send"); },
+    });
+    const response = await route.handler(new Request("https://isolated.example/admin/api/signals/outbox/deliver", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idempotencyKey: key }),
+    }), { DB: ctx.db, TELEGRAM_BOT_TOKEN: "123456789:synthetic_test_token_value", TELEGRAM_PUBLIC_FA_CHAT_ID: "-1001234567890" }, {
+      permission: "signals:delivery:execute",
+      roles: ["owner"],
+      principalId: "owner-principal-001",
+    });
+    assert.equal(response.status, 403);
+    assert.equal(observed.length, 1);
+    assert.equal(observed[0].adminContext.principalId, "owner-principal-001");
+    assert.equal(observed[0].adminContext.roles.includes("owner"), true);
+    assert.equal(observed[0].db, ctx.db);
   } finally { ctx.sqlite.close(); }
 });
