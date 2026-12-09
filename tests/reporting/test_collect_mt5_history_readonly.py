@@ -213,7 +213,8 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         result = MODULE.collect_history(mt5, args(position_id=77, from_epoch_utc=None, to_epoch_utc=None))
         self.assertEqual(result["historyDealsTotalDiagnostic"]["status"], "NOT_APPLICABLE_POSITION_QUERY")
         self.assertFalse(mt5.history_total_called)
-\n    def test_position_filter_collects_full_position_history_as_documented(self):
+
+    def test_position_filter_collects_full_position_history_as_documented(self):
         deals = [
             FakeDeal(ticket=201, position_id=77, symbol="XAUUSD.ecn", type=0, entry=0,
                      reason=3, volume=0.01, time=1796070000, time_msc=1796070000123),
