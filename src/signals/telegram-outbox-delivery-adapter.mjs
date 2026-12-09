@@ -78,7 +78,7 @@ export async function deliverTelegramOutboxItem(options) {
 
   const { db, repository } = options;
   const idempotencyKey = options.idempotencyKey;
-  if (typeof idempotencyKey !== "string" || !/^[a-f0-9]{64,100}$/.test(idempotencyKey)) {
+  if (typeof idempotencyKey !== "string" || !/^nexora-delivery-v1:[a-f0-9]{64}$/.test(idempotencyKey)) {
     throw fail("invalid_idempotency_key");
   }
   const botToken = options.botToken;
@@ -147,7 +147,7 @@ export async function deliverTelegramOutboxItem(options) {
   const classification = classifyTelegramSendResponse({
     httpStatus: response.status,
     bodyComplete: true,
-    body,
+    body: response.status === 200 ? body : (body?.ok === true ? null : body),
     attemptContext,
   });
   const responseSha256 = await sha256Hex(responseText);
