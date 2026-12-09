@@ -412,3 +412,78 @@ test("Worker refuses Telegram Outbox opt-in without an independent publication a
     enableTelegramOutboxDelivery: true,
   }), /telegram_outbox_publication_authorizer_required/);
 });
+
+
+test("Worker keeps publication preview and approval unavailable by default", async () => {
+  const { worker, env } = setup();
+  const key = "nexora-delivery-v1:" + "a".repeat(64);
+  const preview = await worker.fetch(new Request("https://isolated.example/admin/api/signals/outbox/candidate?idempotencyKey=" + key), env);
+  const approve = await worker.fetch(new Request("https://isolated.example/admin/api/signals/outbox/authorize", {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+  }), env);
+  assert.equal(preview.status, 404);
+  assert.equal(approve.status, 404);
+});
+
+test("Worker exposes publication preview and approval only behind owner Access/session and CSRF", async () => {
+  const { sha256Hex } = await import("../../src/security/session-security.mjs");
+  const sessionToken = "publication-approval-session";
+  const csrfToken = "publication-approval-csrf";
+  const calls = [];
+  const authRepository = {
+    async findActiveAdminByEmail(email) {
+      calls.push(["admin", email]);
+      return { principalId: "owner-publication", roles: ["owner"] };
+    },
+    async findActiveSession(hash) {
+      assert.equal(hash, await sha256Hex(sessionToken));
+      return { principal_id: "owner-publication", csrf_token_hash: await sha256Hex(csrfToken) };
+    },
+    async writeAuditEvent(event) { calls.push(["denied", event.metadata.reason]); },
+  };
+  const worker = createNexoraWorker({
+    repositoryFactory: () => authRepository,
+    async dispatchTelegramUpdate() {},
+    async verifyAccessToken() { return { email: "owner@nexora.example" }; },
+    enablePublicationApproval: true,
+    publicationApprovalOptions: { now: () => "2026-12-09T10:00:00.000Z" },
+  });
+  const env = {
+    DB: { prepare() { return { bind() { return this; }, async first() { return null; } }; } },
+    ACCESS_TEAM_DOMAIN: "nexora.cloudflareaccess.com",
+    ACCESS_AUD: "audience-identifier",
+    ADMIN_TRUSTED_ORIGIN: "https://admin.nexora.example",
+  };
+  const key = "nexora-delivery-v1:" + "a".repeat(64);
+  const preview = await worker.fetch(new Request("https://isolated.example/admin/api/signals/outbox/candidate?idempotencyKey=" + key, {
+    headers: {
+      Cookie: "__Host-nexora-session=" + sessionToken,
+      "Cf-Access-Jwt-Assertion": "valid-access-assertion",
+    },
+  }), env);
+  assert.equal(preview.status, 404);
+  const csrfDenied = await worker.fetch(new Request("https://isolated.example/admin/api/signals/outbox/authorize", {
+    method: "POST",
+    headers: {
+      Origin: "https://admin.nexora.example",
+      Cookie: "__Host-nexora-session=" + sessionToken,
+      "Cf-Access-Jwt-Assertion": "valid-access-assertion",
+      "content-type": "application/json",
+    },
+    body: "{}",
+  }), env);
+  assert.equal(csrfDenied.status, 403);
+  const csrfAccepted = await worker.fetch(new Request("https://isolated.example/admin/api/signals/outbox/authorize", {
+    method: "POST",
+    headers: {
+      Origin: "https://admin.nexora.example",
+      Cookie: "__Host-nexora-session=" + sessionToken,
+      "X-CSRF-Token": csrfToken,
+      "Cf-Access-Jwt-Assertion": "valid-access-assertion",
+      "content-type": "application/json",
+    },
+    body: "{}",
+  }), env);
+  assert.equal(csrfAccepted.status, 422);
+  assert.equal(calls.filter((item) => item[0] === "denied").length, 1);
+});
