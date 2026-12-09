@@ -20,7 +20,7 @@ The route factory requires an `authorizeDelivery` callback. It must return exact
 - A separate human publication authorization exists and is bound to the same source/candidate, delivery, destination, and payload digest.
 - The authorization is current and has not been consumed, revoked, superseded, or used for another attempt.
 
-A missing callback prevents route construction. Returning anything other than `true` prevents the Outbox claim and all network I/O. This repository branch does not invent or implement the production authorization policy.
+A missing callback prevents route construction. Returning anything other than `true` prevents the Outbox claim and all network I/O. For a production implementation, the callback must atomically reserve the authorization against the exact idempotency key, source event, destination, and payload digest; repeated checks for that same key must be idempotent so a definite Telegram 429 can be retried, while the authorization cannot be reused for another delivery. The callback must not report success unless that durable reservation is proven. This repository branch does not invent or implement that production authorization store or transaction.
 
 ## Delivery behavior
 
@@ -65,7 +65,7 @@ const worker = createNexoraWorker({
 });
 ```
 
-The callback above is intentionally a named placeholder, not a ready-to-use implementation. Do not wire this route to a live Worker until the authorization evidence model is implemented and independently reviewed, destination bindings are verified, isolated D1 migration compatibility is confirmed, and a separate operator explicitly authorizes the deployment.
+The callback above is intentionally a named placeholder, not a ready-to-use implementation. The adapter and the authorization callback are not transactionally coupled by this branch; therefore this branch alone is not production-safe. Do not wire this route to a live Worker until a durable one-time authorization reservation is implemented, its concurrency/rollback behavior is independently tested, destination bindings are verified, isolated D1 migration compatibility is confirmed, and a separate operator explicitly authorizes the deployment.
 
 ## Validation boundary
 
