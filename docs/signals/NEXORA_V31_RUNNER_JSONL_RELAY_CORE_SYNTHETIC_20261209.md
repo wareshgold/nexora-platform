@@ -17,11 +17,16 @@ The existing export extractor scans mixed/pretty JSON objects and is not silentl
 - Deterministic batch ID from source identity, byte range, and ordered event hashes.
 - Batch payload compatible with the current Admin route's account, events, and sourceQuarantined fields; relay metadata is additive.
 - Strict acknowledgement predicate aligned to the existing route's flattened HTTP response.
+- Fail-closed checkpoint transition: timeout, non-2xx, 207, partial acceptance, or malformed acknowledgement yields no new checkpoint.
+- Deterministic retry identity: rebuilding the same source byte range produces the same batch ID and payload; a complete duplicate acknowledgement can safely advance the cursor.
+- Existing consumed-prefix fingerprint is re-verified before a later batch can advance the cursor.
 - Checkpoint schema validation, consumed-prefix SHA-256 mutation detection, and atomic local checkpoint writer.
 
 ## Deliberate limitations
 
 This is not an operational relay. It does not open files, discover Windows file IDs, compute a live consumed-prefix fingerprint, authenticate, issue HTTP requests, retry, watch, or schedule. The caller must not use the checkpoint writer until a complete acknowledgement has been verified.
+
+The retry/recovery tests model an ambiguous transport outcome (server may have accepted, client did not receive a usable acknowledgement): the checkpoint remains unchanged and the exact same payload is rebuilt. A subsequent complete duplicate acknowledgement is accepted only when all response counters reconcile. This is synthetic behavior validation, not proof of the deployed server's idempotency under real network faults.
 
 The current server route returns a flattened response (ok, sourceStatus, sourceReceived, sourceAccepted, sourceQuarantined, inserted, duplicates, conflicts). It does not currently echo a batch ID or source offsets. Therefore the client-side acknowledgement can only verify the exact response counters against the one in-flight batch; it cannot claim server-side batch-ID attestation.
 
