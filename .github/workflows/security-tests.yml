@@ -50,6 +50,8 @@ on:
       - "research/gold-report-repository-validator-bridge-*"
       - "research/gold-report-outbox-receipt-e2e-lab-*"
       - "research/mt5-history-deal-count-diagnostic-*"
+      - "research/telegram-outbox-delivery-adapter-*"
+      - "research/durable-publication-authorization-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"

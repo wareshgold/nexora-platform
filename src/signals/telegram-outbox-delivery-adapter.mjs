@@ -66,7 +66,7 @@ async function loadDelivery(db, idempotencyKey) {
  */
 export async function deliverTelegramOutboxItem(options) {
   if (!options?.db || typeof options.db.prepare !== "function" ||
-      !options.repository || typeof options.repository.claimDelivery !== "function" ||
+      !options.repository || typeof options.repository.claimAuthorizedDelivery !== "function" ||
       typeof options.repository.markSent !== "function" ||
       typeof options.repository.markFailed !== "function" ||
       typeof options.repository.markUnknown !== "function" ||
@@ -112,7 +112,7 @@ export async function deliverTelegramOutboxItem(options) {
   }));
   if (authorized !== true) return Object.freeze({ state: "NOT_AUTHORIZED" });
 
-  const lease = await repository.claimDelivery(idempotencyKey);
+  const lease = await repository.claimAuthorizedDelivery(idempotencyKey);
   if (!lease) return Object.freeze({ state: "NOT_CLAIMED" });
 
   const attemptContext = Object.freeze({
@@ -256,7 +256,7 @@ export function createTelegramOutboxDeliveryAdminRoute(options = {}) {
             VIP_EN: env.TELEGRAM_VIP_EN_CHAT_ID,
           },
           fetchImpl,
-          authorizeDelivery: options.authorizeDelivery,
+          authorizeDelivery: (deliveryContext) => options.authorizeDelivery(deliveryContext, context, env.DB),
         });
         const status = ["SENT", "SENT_RECONCILED"].includes(result.state) ? 200
           : result.state === "NOT_AUTHORIZED" ? 403
