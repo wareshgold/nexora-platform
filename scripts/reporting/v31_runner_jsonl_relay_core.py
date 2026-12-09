@@ -130,6 +130,18 @@ def validate_checkpoint(checkpoint: dict[str, Any], *, source_path: str,
     if not isinstance(fingerprint, str) or len(fingerprint) != 64:
         raise RelaySafetyError("checkpoint_prefix_fingerprint_invalid")
 
+def verify_consumed_prefix(checkpoint: dict[str, Any], consumed_prefix: bytes) -> None:
+    """Fail closed when bytes already covered by the cursor have changed."""
+    if not isinstance(consumed_prefix, bytes):
+        raise TypeError("consumed_prefix_bytes_required")
+    expected_offset = checkpoint.get("consumedOffset") if isinstance(checkpoint, dict) else None
+    if not isinstance(expected_offset, int) or len(consumed_prefix) != expected_offset:
+        raise RelaySafetyError("consumed_prefix_length_mismatch")
+    actual = hashlib.sha256(consumed_prefix).hexdigest()
+    if actual != checkpoint.get("consumedPrefixSha256"):
+        raise RelaySafetyError("consumed_prefix_mutated")
+
+
 def write_checkpoint_atomic(path: str | Path, checkpoint: dict[str, Any]) -> None:
     """Atomic persistence primitive; caller must verify complete ACK first."""
     target = Path(path)
