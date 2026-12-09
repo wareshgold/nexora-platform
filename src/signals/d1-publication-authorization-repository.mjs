@@ -13,6 +13,11 @@ function validUtc(value, field) {
   return value;
 }
 
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function validSha256(value, field) {
   requiredString(value, field, 64);
   if (!/^[a-f0-9]{64}$/.test(value)) throw new TypeError(`invalid_${field}`);
@@ -57,6 +62,14 @@ export class D1PublicationAuthorizationRepository {
     const payloadSha256 = validSha256(input.payloadSha256, "payload_sha256");
     const authorizedBy = requiredString(input.authorizedByPrincipalId, "authorized_by_principal_id", 200);
     const approvalEvidenceSha256 = validSha256(input.approvalEvidenceSha256, "approval_evidence_sha256");
+    const approvalEvidenceJson = requiredString(input.approvalEvidenceJson, "approval_evidence_json", 16_384);
+    let approvalEvidence;
+    try { approvalEvidence = JSON.parse(approvalEvidenceJson); } catch { throw new TypeError("invalid_approval_evidence_json"); }
+    if (!approvalEvidence || typeof approvalEvidence !== "object" || Array.isArray(approvalEvidence) ||
+        JSON.stringify(approvalEvidence) !== approvalEvidenceJson ||
+        await sha256Hex(approvalEvidenceJson) !== approvalEvidenceSha256) {
+      throw new TypeError("approval_evidence_digest_or_canonical_json_mismatch");
+    }
     const authorizedAt = this.timestamp();
     const expiresAt = validUtc(input.expiresAtUtc, "expires_at_utc");
     if (Date.parse(expiresAt) <= Date.parse(authorizedAt)) {
@@ -66,10 +79,10 @@ export class D1PublicationAuthorizationRepository {
     const result = await this.db.prepare(
       `INSERT INTO signal_publication_authorizations
         (id,delivery_id,signal_id,idempotency_key,source_system,source_version,source_event_id,
-         destination_key,payload_sha256,authorized_by_principal_id,approval_evidence_sha256,
+         destination_key,payload_sha256,authorized_by_principal_id,approval_evidence_sha256,approval_evidence_json,
          authorized_at_utc,expires_at_utc,state,created_at_utc)
        SELECT ?,d.id,e.id,d.idempotency_key,e.source_system,e.source_version,e.source_event_id,
-              d.destination_key,e.payload_sha256,?,?,?,?,'ACTIVE',?
+              d.destination_key,e.payload_sha256,?,?,?,?,?,'ACTIVE',?
          FROM signal_publication_deliveries d
          JOIN signal_publication_events e ON e.id=d.signal_id
         WHERE d.id=? AND d.idempotency_key=? AND d.destination_key=?
@@ -78,7 +91,7 @@ export class D1PublicationAuthorizationRepository {
           AND d.status IN ('RESERVED','FAILED_RETRYABLE')
        RETURNING id`,
     ).bind(
-      this.newId(), authorizedBy, approvalEvidenceSha256, authorizedAt, expiresAt, authorizedAt,
+      this.newId(), authorizedBy, approvalEvidenceSha256, approvalEvidenceJson, authorizedAt, expiresAt, authorizedAt,
       deliveryId, idempotencyKey, destinationKey, sourceSystem, sourceVersion, sourceEventId, payloadSha256,
     ).first();
 
