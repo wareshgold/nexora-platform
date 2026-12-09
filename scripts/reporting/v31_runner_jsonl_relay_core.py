@@ -160,3 +160,42 @@ def write_checkpoint_atomic(path: str | Path, checkpoint: dict[str, Any]) -> Non
         except OSError:
             pass
         raise
+
+
+def checkpoint_after_complete_ack(*, current_checkpoint: dict[str, Any] | None,
+                                  batch_payload: dict[str, Any], http_status: int,
+                                  response: dict[str, Any], consumed_prefix: bytes,
+                                  source_path: str, source_identity: str) -> dict[str, Any]:
+    """Return the next checkpoint only after a complete ACK for this exact batch.
+
+    On timeout/transport failure callers must retain and retry the exact same
+    payload; on any incomplete response this function raises and yields no cursor.
+    """
+    events = batch_payload.get("events") if isinstance(batch_payload, dict) else None
+    relay = batch_payload.get("relay") if isinstance(batch_payload, dict) else None
+    if not isinstance(events, list) or not isinstance(relay, dict) or not events:
+        raise RelaySafetyError("invalid_inflight_batch")
+    batch_id = relay.get("batchId")
+    end_offset = relay.get("endOffset")
+    if not isinstance(batch_id, str) or len(batch_id) != 64:
+        raise RelaySafetyError("invalid_inflight_batch_id")
+    if not isinstance(end_offset, int) or isinstance(end_offset, bool) or end_offset < 0:
+        raise RelaySafetyError("invalid_inflight_batch_end_offset")
+    if len(consumed_prefix) != end_offset:
+        raise RelaySafetyError("consumed_prefix_length_mismatch")
+    if not acknowledgement_is_complete(http_status, response, len(events)):
+        raise RelaySafetyError("batch_acknowledgement_incomplete")
+    if current_checkpoint is not None:
+        validate_checkpoint(current_checkpoint, source_path=source_path,
+                            source_identity=source_identity, current_size=end_offset)
+        if current_checkpoint["consumedOffset"] > end_offset:
+            raise RelaySafetyError("checkpoint_would_move_backwards")
+        verify_consumed_prefix(current_checkpoint, consumed_prefix[:current_checkpoint["consumedOffset"]])
+    return make_checkpoint(
+        source_path=source_path,
+        source_identity=source_identity,
+        consumed_offset=end_offset,
+        consumed_prefix_sha256=hashlib.sha256(consumed_prefix).hexdigest(),
+        last_batch_id=batch_id,
+        last_batch_count=len(events),
+    )
