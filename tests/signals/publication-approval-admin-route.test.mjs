@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-repository.mjs";
 import { createPublicationApprovalAdminRoutes } from "../../src/signals/publication-approval-admin-route.mjs";
+import { D1PublicationAuthorizationRepository as AuthorizationRepository } from "../../src/signals/d1-publication-authorization-repository.mjs";
 
 const migrations = await Promise.all([
   "../../db/migrations/0004_signal_publication_outbox.sql",
@@ -23,7 +24,7 @@ function makeD1() {
       let values = [];
       const statement = {
         bind(...args) { values = args; return statement; },
-        run() { const result = sqlite.prepare(sql).run(...values); return { meta: { changes: Number(result.changes) }; },
+        run() { const result = sqlite.prepare(sql).run(...values); return { meta: { changes: Number(result.changes) } };
         first() { return sqlite.prepare(sql).get(...values) ?? null; },
         all() { return { results: sqlite.prepare(sql).all(...values) }; },
       };
@@ -54,23 +55,14 @@ async function setup() {
   const idempotencyKey = reserved.deliveries[0].idempotency_key;
   const routes = createPublicationApprovalAdminRoutes({
     now: () => "2026-12-09T10:00:00.000Z",
-    authorizationRepositoryFactory: (binding) => new (class {
-      constructor() {
-        this.repository = new (requireAuthorizationRepository())(binding, {
-          now: () => "2026-12-09T10:00:00.000Z",
-          newId: () => "approval-route-authorization-1",
-        });
-      }
-      createAuthorization(input) { return this.repository.createAuthorization(input); }
-    })(),
+    authorizationRepositoryFactory: (binding) => new AuthorizationRepository(binding, {
+      now: () => "2026-12-09T10:00:00.000Z",
+      newId: () => "approval-route-authorization-1",
+    }),
   });
   return { sqlite, db, routes, idempotencyKey };
 }
 
-function requireAuthorizationRepository() {
-  return AuthorizationRepository;
-}
-import { D1PublicationAuthorizationRepository as AuthorizationRepository } from "../../src/signals/d1-publication-authorization-repository.mjs";
 
 const ownerPreview = { permission: "signals:publication:preview", roles: ["owner"], principalId: "owner-server-principal-1" };
 const ownerApprove = { permission: "signals:publication:authorize", roles: ["owner"], principalId: "owner-server-principal-1" };
