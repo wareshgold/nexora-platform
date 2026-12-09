@@ -75,12 +75,27 @@ async function reserveDelivery(ctx, eventId = "authorization-event-001") {
        JOIN signal_publication_events e ON e.id=d.signal_id
       WHERE d.idempotency_key=?`,
   ).bind(reserved.deliveries[0].idempotency_key).first();
-  return delivery;
+  return {
+    ...delivery,
+    deliveryId: delivery.id,
+    idempotencyKey: delivery.idempotency_key,
+    destinationKey: delivery.destination_key,
+    sourceSystem: delivery.source_system,
+    sourceVersion: delivery.source_version,
+    sourceEventId: delivery.source_event_id,
+    payloadSha256: delivery.payload_sha256,
+  };
 }
 
 async function authorize(ctx, delivery, overrides = {}) {
   return ctx.authorization.createAuthorization({
-    ...delivery,
+    deliveryId: delivery.id,
+    idempotencyKey: delivery.idempotency_key,
+    destinationKey: delivery.destination_key,
+    sourceSystem: delivery.source_system,
+    sourceVersion: delivery.source_version,
+    sourceEventId: delivery.source_event_id,
+    payloadSha256: delivery.payload_sha256,
     authorizedByPrincipalId: "owner-principal-001",
     approvalEvidenceSha256: "a".repeat(64),
     expiresAtUtc: "2026-12-09T11:00:00.000Z",
