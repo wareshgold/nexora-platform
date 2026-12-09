@@ -62,9 +62,9 @@ class JsonlRelayCoreTests(unittest.TestCase):
             last_batch_id="b" * 64, last_batch_count=2)
         validate_checkpoint(checkpoint, source_path="synthetic/events.jsonl",
                             source_identity="file-1", current_size=6)
-        verify_consumed_prefix(checkpoint, b"prefix" + b"\x00" * 6)
+        verify_consumed_prefix(checkpoint, b"prefix")
         with self.assertRaisesRegex(RelaySafetyError, "consumed_prefix_mutated"):
-            verify_consumed_prefix(checkpoint, b"mutated" + b"\x00" * 5)
+            verify_consumed_prefix(checkpoint, b"mutate")
         with self.assertRaisesRegex(RelaySafetyError, "source_identity_changed"):
             validate_checkpoint(checkpoint, source_path="synthetic/events.jsonl",
                                 source_identity="file-2", current_size=20)
