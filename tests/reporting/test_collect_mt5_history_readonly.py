@@ -10,6 +10,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 FINGERPRINT = "sha256:" + ("a" * 64)
+AUTO_TOTAL = object()
 
 
 class FakeDeal:
@@ -56,12 +57,15 @@ class FakeMT5:
     DEAL_REASON_SPLIT = 9
     DEAL_REASON_CORPORATE_ACTION = 10
 
-    def __init__(self, deals=(), history_result=None, server="OtetGroup-MT5", connected=True):
+    def __init__(self, deals=(), history_result=None, history_total_result=AUTO_TOTAL,
+                 server="OtetGroup-MT5", connected=True):
         self.deals = deals
         self.history_result = history_result
+        self.history_total_result = history_total_result
         self.server = server
         self.connected = connected
         self.history_called = False
+        self.history_total_called = False
         self.shutdown_called = False
         self.initialized = True
 
@@ -84,6 +88,16 @@ class FakeMT5:
         self.date_to = date_to
         self.position_filter = position
         return self.history_result
+
+    def history_deals_total(self, date_from=None, date_to=None):
+        self.history_total_called = True
+        self.total_date_from = date_from
+        self.total_date_to = date_to
+        if self.history_total_result is AUTO_TOTAL:
+            return None if self.history_result is None else len(self.history_result)
+        if isinstance(self.history_total_result, Exception):
+            raise self.history_total_result
+        return self.history_total_result
 
     def last_error(self):
         return (-2, "synthetic error")
@@ -124,6 +138,13 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         self.assertEqual(result["rows"][0]["commission"], 0.0)
         self.assertEqual(result["query"]["request_timezone"], "UTC")
         self.assertEqual(result["query"]["returned_timestamp_basis"], "UNVERIFIED_PRESERVE_RAW")
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["status"], "MATCH")
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["apiTotal"], 2)
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["historyDealsGetReturnedCount"], 2)
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["difference"], 0)
+        self.assertEqual(mt5.total_date_from, mt5.date_from)
+        self.assertEqual(mt5.total_date_to, mt5.date_to)
+        self.assertEqual(mt5.total_date_from.tzinfo, timezone.utc)
         self.assertEqual(result["terminal"]["enumMetadata"]["status"], "COMPLETE")
         self.assertEqual(result["terminal"]["enumMetadata"]["packageVersion"], "5.0.0-synthetic")
         self.assertEqual(result["terminal"]["enumMetadata"]["constants"]["DEAL_ENTRY_IN"], 0)
@@ -143,7 +164,55 @@ class ReadOnlyCollectorTests(unittest.TestCase):
         self.assertIn("DEAL_ENTRY_OUT_BY", metadata["missingConstants"])
         self.assertNotIn("DEAL_ENTRY_OUT_BY", metadata["constants"])
 
-    def test_position_filter_collects_full_position_history_as_documented(self):
+
+    def test_history_deals_total_mismatch_is_diagnostic_and_never_attests_completeness(self):
+        deal = FakeDeal(ticket=301, position_id=9, symbol="XAUUSD.ecn", time=1796070600)
+        mt5 = FakeMT5(history_result=[deal], history_total_result=2)
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["status"], "OK_WITH_ROWS")
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["completeness"], "UNVERIFIED_SOURCE_QUERY_LIMITS")
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["status"], "MISMATCH")
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["apiTotal"], 2)
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["historyDealsGetReturnedCount"], 1)
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["difference"], 1)
+
+    def test_history_deals_total_none_preserves_immediate_last_error_without_collapsing_rows(self):
+        mt5 = FakeMT5(history_result=[], history_total_result=None)
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["status"], "OK_EMPTY")
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["status"], "SOURCE_ERROR")
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["lastError"], [-2, "synthetic error"])
+        self.assertFalse(result["complete"])
+
+    def test_history_deals_total_invalid_values_are_not_coerced(self):
+        for invalid in (True, -1, 1.5, "2"):
+            with self.subTest(invalid=invalid):
+                mt5 = FakeMT5(history_result=[], history_total_result=invalid)
+                result = MODULE.collect_history(mt5, args())
+                self.assertEqual(result["historyDealsTotalDiagnostic"]["status"], "INVALID_RESULT")
+                self.assertIsNone(result["historyDealsTotalDiagnostic"]["difference"])
+
+    def test_history_deals_total_exception_is_diagnostic_not_a_completeness_attestation(self):
+        mt5 = FakeMT5(history_result=[], history_total_result=RuntimeError("synthetic"))
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["status"], "CALL_EXCEPTION")
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["errorType"], "RuntimeError")
+        self.assertFalse(result["complete"])
+
+    def test_missing_history_deals_total_method_is_explicitly_unavailable(self):
+        mt5 = FakeMT5(history_result=[])
+        mt5.history_deals_total = None
+        result = MODULE.collect_history(mt5, args())
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["status"], "API_METHOD_UNAVAILABLE")
+        self.assertFalse(result["complete"])
+
+    def test_position_query_does_not_call_time_interval_count_api(self):
+        mt5 = FakeMT5(history_result=[])
+        result = MODULE.collect_history(mt5, args(position_id=77, from_epoch_utc=None, to_epoch_utc=None))
+        self.assertEqual(result["historyDealsTotalDiagnostic"]["status"], "NOT_APPLICABLE_POSITION_QUERY")
+        self.assertFalse(mt5.history_total_called)
+\n    def test_position_filter_collects_full_position_history_as_documented(self):
         deals = [
             FakeDeal(ticket=201, position_id=77, symbol="XAUUSD.ecn", type=0, entry=0,
                      reason=3, volume=0.01, time=1796070000, time_msc=1796070000123),
