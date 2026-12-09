@@ -58,6 +58,8 @@ function fixture() {
     telegramMessageId: telegramAcceptance.identity.messageId,
     telegramMessageIdentityKey: "-1001234567890:501",
     telegramDate: telegramAcceptance.identity.date,
+    responseBodySha256: "e".repeat(64),
+    responseReceivedAtUtc: "2026-12-08T12:01:00Z",
   };
   const receipt = {
     state: "TELEGRAM_PUBLICATION_RECEIPT", receiptId: "receipt-01",
@@ -121,6 +123,22 @@ test("wrong payload, delivery, attempt, destination, or Telegram chat identity b
     const input = fixture(); mutate(input);
     assert.equal(confirm(input).state, "BLOCKED_TELEGRAM_ACCEPTANCE_NOT_BOUND_TO_AUTHORIZED_SEND");
   }
+});
+
+test("response body hash and receive timestamp are cryptographically bound into the receipt", () => {
+  const changedHash = fixture(); changedHash.receipt.responseBodySha256 = "9".repeat(64);
+  assert.equal(confirm(changedHash).state, "BLOCKED_PUBLICATION_RECEIPT_BINDING_INVALID");
+  const changedTime = fixture(); changedTime.receipt.responseReceivedAtUtc = "2026-12-08T12:01:02Z";
+  assert.equal(confirm(changedTime).state, "BLOCKED_PUBLICATION_RECEIPT_BINDING_INVALID");
+});
+
+test("candidate content and validation digests are explicitly bound to the receipt", () => {
+  const changedCandidate = fixture(); changedCandidate.receipt.candidateContentDigest = "9".repeat(64);
+  assert.equal(confirm(changedCandidate).state, "BLOCKED_PUBLICATION_RECEIPT_BINDING_INVALID");
+  const changedValidation = fixture(); changedValidation.receipt.validationDigest = "9".repeat(64);
+  assert.equal(confirm(changedValidation).state, "BLOCKED_PUBLICATION_RECEIPT_BINDING_INVALID");
+  const invalidCandidateDigest = fixture(); invalidCandidateDigest.validation.candidateContentDigest = "not-a-sha256";
+  assert.equal(confirm(invalidCandidateDigest).state, "BLOCKED_CANDIDATE_OR_PUBLICATION_ELIGIBILITY_INVALID");
 });
 
 test("tampered or mismatched receipt and storage evidence cannot confirm publication", () => {

@@ -9,6 +9,8 @@ on:
       - feature/english-gold-renderer-parity-20261208
       - test/bilingual-gold-view-model-contract-20261208
       - feature/gold-account-report-view-model-20261208
+      - research/mt5-history-snapshot-completeness-contract-20261208
+      - research/gold-report-repository-validator-bridge-20261209
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -40,6 +42,7 @@ on:
       - "test/bilingual-gold-view-model-contract-*"
       - "feature/gold-account-report-view-model-*"
       - "research/mt5-history-snapshot-completeness-*"
+      - "research/gold-report-repository-validator-bridge-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -198,9 +201,6 @@ jobs:
           echo "D1_LOCAL_GOLD_REPORT_ATOMIC_SUPERSESSION=PASS"
           echo "D1_LOCAL_GOLD_REPORT_STATUS_GUARD=PASS"
 
-          # Exercise the actual Workers D1 binding .batch() API against the same
-          # isolated local database. The second statement deliberately violates
-          # the lineage trigger after the receipt INSERT has been queued.
           WORKER_LOG="${RUNNER_TEMP}/gold-report-d1-batch-worker.log"
           WORKER_BODY="${RUNNER_TEMP}/gold-report-d1-batch-worker.json"
           npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8788 \

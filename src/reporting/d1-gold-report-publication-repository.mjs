@@ -1,4 +1,5 @@
 import { appendMt5ReportReconciliationEvent } from "./mt5-report-reconciliation-policy.mjs";
+import { validateGoldReportPublicationReceipt } from "./gold-report-publication-receipt.mjs";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 function required(value, name) {
@@ -29,7 +30,8 @@ function sameReceipt(row, expected) {
 }
 
 /**
- * Atomic D1 transaction: persist exact Telegram receipt, append the supersession
+ * Atomic D1 transaction: persist the exact receipt only after this repository
+ * independently validates the complete evidence bundle, append the supersession
  * event, and transition both report projections in one db.batch(). Database
  * triggers validate lineage and the current hash-chain head. No Telegram send,
  * source collection, report calculation, or remote environment selection.
@@ -42,12 +44,15 @@ export class D1GoldReportPublicationRepository {
     this.db = db;
   }
 
-  async commitPublicationAndSupersession({ publicationConfirmation, receipt, priorReport, replacementReport, eventId, occurredAtUtc } = {}) {
-    if (!publicationConfirmation || publicationConfirmation.state !== "REPORT_PUBLICATION_CONFIRMED_BY_SUPPLIED_DURABLE_EVIDENCE" ||
+  async commitPublicationAndSupersession({ publicationEvidence, priorReport, replacementReport, eventId, occurredAtUtc } = {}) {
+    const publicationConfirmation = validateGoldReportPublicationReceipt(publicationEvidence);
+    if (publicationConfirmation.state !== "REPORT_PUBLICATION_CONFIRMED_BY_SUPPLIED_DURABLE_EVIDENCE" ||
         publicationConfirmation.publicationConfirmed !== true ||
         publicationConfirmation.maySupersedePriorReport !== false) {
-      throw new Error("durable_publication_confirmation_required");
+      throw new Error("publication_receipt_validation_failed:" + publicationConfirmation.state);
     }
+    const receipt = publicationEvidence.receipt;
+    const durabilityAttestation = publicationEvidence.durabilityAttestation;
     required(receipt?.receiptId, "receipt_id");
     required(publicationConfirmation.candidateId, "candidate_id");
     sha(publicationConfirmation.candidateContentDigest, "candidate_content_digest");
@@ -69,8 +74,8 @@ export class D1GoldReportPublicationRepository {
       receipt_id: required(receipt.receiptId, "receipt_id"),
       candidate_id: required(publicationConfirmation.candidateId, "candidate_id"),
       candidate_content_digest: sha(publicationConfirmation.candidateContentDigest, "candidate_content_digest"),
-      validation_digest: sha(receipt.validationDigest, "validation_digest"),
-      authorization_id: required(receipt.authorizationId, "authorization_id"),
+      validation_digest: sha(publicationEvidence.validation.validationDigest, "validation_digest"),
+      authorization_id: required(publicationEvidence.authorization.authorizationId, "authorization_id"),
       delivery_id: required(receipt.deliveryId, "delivery_id"),
       attempt_id: required(receipt.attemptId, "attempt_id"),
       destination_key: required(receipt.destinationKey, "destination_key"),
@@ -81,10 +86,10 @@ export class D1GoldReportPublicationRepository {
       response_body_sha256: sha(receipt.responseBodySha256, "response_body_sha256"),
       response_received_at_utc: utc(receipt.responseReceivedAtUtc, "response_received_at_utc"),
       receipt_binding_digest: sha(receipt.bindingDigest, "receipt_binding_digest"),
-      storage_record_id: required(receipt.storageRecordId, "storage_record_id"),
-      storage_commit_id: required(receipt.storageCommitId, "storage_commit_id"),
-      storage_evidence_digest: sha(receipt.storageEvidenceDigest, "storage_evidence_digest"),
-      stored_at_utc: utc(receipt.storedAtUtc, "stored_at_utc"),
+      storage_record_id: required(durabilityAttestation.storageRecordId, "storage_record_id"),
+      storage_commit_id: required(durabilityAttestation.commitId, "storage_commit_id"),
+      storage_evidence_digest: sha(durabilityAttestation.storageEvidenceDigest, "storage_evidence_digest"),
+      stored_at_utc: utc(durabilityAttestation.storedAtUtc, "stored_at_utc"),
       publication_digest: publicationDigest(publicationConfirmation),
     };
     if (!Number.isSafeInteger(receiptRow.telegram_message_id) || receiptRow.telegram_message_id <= 0 ||

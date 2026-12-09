@@ -32,6 +32,9 @@ export function validateGoldReportPublicationReceipt(input = {}) {
   }
   if (validation.state !== "REVISION_CANDIDATE_VALIDATED_NOT_PUBLISHABLE" ||
       validation.candidateValidated !== true ||
+      !text(validation.candidateId) ||
+      !sha(validation.candidateContentDigest) ||
+      !text(validation.priorReportId) ||
       !sha(validation.validationDigest) ||
       eligibility.state !== "ELIGIBLE_FOR_SEPARATE_PUBLICATION_AUTHORIZATION" ||
       eligibility.publicationReady !== true ||
@@ -50,7 +53,8 @@ export function validateGoldReportPublicationReceipt(input = {}) {
       !text(authorization.authorizedBy) ||
       !utc(authorization.authorizedAtUtc) ||
       !text(authorization.destinationKey) ||
-      !text(authorization.deliveryId) || !text(authorization.attemptId) ||
+      !text(authorization.deliveryId) ||
+      !text(authorization.attemptId) ||
       !sha(authorization.renderedPayloadSha256)) {
     return blocked("BLOCKED_EXPLICIT_PUBLICATION_AUTHORIZATION_INVALID");
   }
@@ -81,12 +85,16 @@ export function validateGoldReportPublicationReceipt(input = {}) {
     telegramMessageId: identity.messageId,
     telegramMessageIdentityKey: messageKey,
     telegramDate: identity.date,
+    responseBodySha256: receipt.responseBodySha256,
+    responseReceivedAtUtc: receipt.responseReceivedAtUtc,
   };
   if (receipt.state !== "TELEGRAM_PUBLICATION_RECEIPT" ||
       !text(receipt.receiptId) ||
       !utc(receipt.responseReceivedAtUtc) ||
       !sha(receipt.responseBodySha256) ||
       receipt.candidateId !== validation.candidateId ||
+      receipt.candidateContentDigest !== validation.candidateContentDigest ||
+      receipt.validationDigest !== validation.validationDigest ||
       receipt.authorizationId !== authorization.authorizationId ||
       receipt.deliveryId !== identity.deliveryId ||
       receipt.attemptId !== identity.attemptId ||

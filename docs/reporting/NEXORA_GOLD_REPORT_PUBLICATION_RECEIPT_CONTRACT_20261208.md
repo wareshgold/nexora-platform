@@ -1,11 +1,11 @@
 # Gold Report Publication Receipt and Supersession Contract
 
-Date: 2026-12-08  
+Date: 2026-12-09  
 Status: SYNTHETIC RESEARCH ONLY — NO SEND, PERSISTENCE, OR CUSTOMER PUBLICATION
 
 ## Purpose
 
-Define the evidence boundary between a validated report candidate, a real Telegram publication, and superseding the prior report. This module is a pure evidence validator and event preparer; it does not call Telegram, persist a receipt, publish a report, or update report status.
+Define the evidence boundary between a validated report candidate, a real Telegram publication, and superseding the prior report. The pure evidence validator and event preparer do not call Telegram, persist a receipt, publish a report, or update report status. The D1 publication repository must invoke the validator itself from the complete evidence bundle; callers cannot supply a precomputed confirmation as authority.
 
 ## Publication confirmation requires all four layers
 
@@ -16,7 +16,11 @@ Define the evidence boundary between a validated report candidate, a real Telegr
 
 Telegram message identity is composite `(chat_id, message_id)`; message ID alone is not globally unique. The normalized receipt must not contain bot tokens or unnecessary message text.
 
-A valid result means only that the supplied evidence is internally consistent: `REPORT_PUBLICATION_CONFIRMED_BY_SUPPLIED_DURABLE_EVIDENCE`. It does not independently prove that an external storage adapter told the truth; the adapter and its transaction contract require their own audit and tests.
+The receipt binding digest now covers the exact Telegram identity, response-body SHA-256, and response-received timestamp. A valid result means only that the supplied evidence is internally consistent: `REPORT_PUBLICATION_CONFIRMED_BY_SUPPLIED_DURABLE_EVIDENCE`. It does not independently prove that an external storage adapter told the truth; the adapter and its transaction contract require their own audit and tests.
+
+## Repository enforcement
+
+`D1GoldReportPublicationRepository.commitPublicationAndSupersession` accepts the complete evidence bundle and invokes `validateGoldReportPublicationReceipt` internally before any database reads or writes. A caller-supplied `publicationConfirmation` object is not accepted as an authority input. Blocked evidence fails before receipt insertion, event append, or report status transition.
 
 ## Supersession requires a distinct event
 
