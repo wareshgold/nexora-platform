@@ -112,12 +112,13 @@ test("explicit owner approval persists canonical server-derived evidence bound t
     assert.equal(body.authorization.deliveryId, candidate.deliveryId);
     assert.equal(body.authorization.destinationKey, "PUBLIC_FA");
     const row = await ctx.db.prepare(
-      "SELECT authorized_by_principal_id,approval_evidence_sha256,approval_evidence_json FROM signal_publication_authorizations",
+      "SELECT authorized_by_principal_id,authorized_at_utc,approval_evidence_sha256,approval_evidence_json FROM signal_publication_authorizations",
     ).first();
     assert.equal(row.authorized_by_principal_id, "owner-server-principal-1");
     assert.equal(createHash("sha256").update(row.approval_evidence_json).digest("hex"), row.approval_evidence_sha256);
     const evidence = JSON.parse(row.approval_evidence_json);
     assert.equal(evidence.authenticatedPrincipalId, "owner-server-principal-1");
+    assert.equal(evidence.approvedAtUtc, row.authorized_at_utc);
     assert.equal(evidence.candidate.payload.text, "Exact synthetic preview content");
     assert.equal(evidence.candidate.destinationKey, "PUBLIC_FA");
     assert.equal(evidence.operatorConfirmed, true);
