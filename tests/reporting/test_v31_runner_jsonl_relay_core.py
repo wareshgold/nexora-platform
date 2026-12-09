@@ -163,8 +163,8 @@ class JsonlRelayCoreTests(unittest.TestCase):
 
 
     def test_checkpoint_requires_exact_contiguous_batch_start(self):
-        first = b'{"event":"A"}\\n'
-        second = b'{"event":"B"}\\n'
+        first = b'{"event":"A"}\n'
+        second = b'{"event":"B"}\n'
         records = parse_jsonl_chunk(first, start_offset=0).records
         payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
             framing_mode="JSONL", records=records)
@@ -186,7 +186,7 @@ class JsonlRelayCoreTests(unittest.TestCase):
                 source_path="synthetic/events.jsonl", source_identity="synthetic-id")
 
     def test_ack_transition_rejects_tampered_batch_identity_metadata(self):
-        raw = b'{"event":"A"}\\n'
+        raw = b'{"event":"A"}\n'
         payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
             framing_mode="JSONL", records=parse_jsonl_chunk(raw, start_offset=0).records)
         ack = {"ok": True, "sourceStatus": "OK", "sourceReceived": 1,
