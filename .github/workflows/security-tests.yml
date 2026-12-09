@@ -20,6 +20,7 @@ on:
       - research/admin-publication-approval-workflow-20261209
       - research/signal-publication-filter-policy-20261209
       - research/signal-publication-preview-harness-20261209
+      - research/v31-runner-signal-adapter-20261209
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -60,6 +61,7 @@ on:
       - "research/admin-publication-approval-evidence-*"
       - "research/admin-publication-approval-workflow-*"
       - "research/signal-publication-filter-policy-*"
+      - "research/v31-runner-signal-adapter-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
