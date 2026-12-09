@@ -35,7 +35,22 @@ The filter does not issue BUY/SELL decisions, change strategy rules, calculate e
 - If RR2 is verified, record RR2; likewise for RR3 and RR4.
 - This is the informational signal outcome policy. It does not prescribe how a subscriber should manage their personal trade and does not assert that a connected Runner account achieved the same result.
 
-## 3. Deterministic filter contract
+## 3. Per-signal best-outcome resolution
+
+Implementation: `src/signals/signal-best-outcome-resolver.mjs`
+
+- Events are grouped strictly by their own `signalId`; interleaved events for another signal cannot change this signal's result.
+- Interim favorable excursions (for example, +10 pips) are not final outcomes and do not outrank a verified TP milestone.
+- The highest verified RR level (RR1–RR4) is retained, independent of event arrival order.
+- A later verified stop-loss observation never downgrades an already verified RR result.
+- If no RR milestone exists, a verified stop-loss event may establish the loss result.
+- Conflicting evidence at the same highest RR or conflicting stop-loss evidence is marked `AMBIGUOUS`.
+- Missing terminal evidence remains `UNCLASSIFIED`; no result is invented.
+- The resolver consumes already-verified event facts and does not establish source semantics, infer fills, calculate pips, or derive RR reach.
+
+Example: signal `3000` reaches +10 pips, then RR1, then RR4. Signal `3001` may independently hit stop loss between those events. Final records remain `3000 = RR4` and `3001 = LOSS`; neither signal changes the other's outcome.
+
+## 4. Deterministic filter contract
 
 Implementation: `src/signals/signal-publication-filter.mjs`
 
@@ -55,7 +70,7 @@ The filter returns independent decisions for:
 
 This module consumes verified outcome facts. It does not detect RR reach, infer a fill from price touch, calculate pip results, choose an authoritative Entry/SL/TP, or reconcile broker deals. The caller must not set `status: VERIFIED` without an independently validated source/evidence resolver.
 
-## 4. Explicit unresolved source gates
+## 5. Explicit unresolved source gates
 
 The repository's existing RR price projection derives RR1–RR3 display levels from Entry/Risk and preserves source TP as RR4. It does not prove that any RR level was reached. The existing evidence snapshot intentionally leaves lifecycle and outcome classifications unclassified.
 
@@ -69,7 +84,7 @@ Before connecting this filter to real signal events, separately resolve and test
 
 The filter must fail closed for individual public result posts when these gates are unresolved. VIP signal registration and daily aggregate completeness must retain the underlying record without inventing an outcome.
 
-## 5. Non-goals and safety
+## 6. Non-goals and safety
 
 - No Telegram send, Outbox insertion, delivery attempt, Worker route, or Admin approval call.
 - No remote or production D1 migration.
@@ -78,7 +93,15 @@ The filter must fail closed for individual public result posts when these gates 
 - No strategy, RR geometry, order, fill, or execution semantics are changed.
 - No customer managed-account performance is inferred from signal outcomes.
 
-## 6. Synthetic validation
+## 7. Synthetic validation
+
+`tests/signals/signal-best-outcome-resolver.test.mjs` covers:
+- interleaved events grouped by independent signal ID;
+- highest RR selection independent of event order;
+- later stop-loss observation not downgrading RR1/RR4;
+- interim favorable excursion not becoming a final outcome;
+- verified loss when no RR milestone exists;
+- conflicting or unverified evidence fail-closed.
 
 `tests/signals/signal-publication-filter.test.mjs` covers:
 - VIP-all and daily-report-all retention;
