@@ -50,7 +50,8 @@ export function validateGoldReportPublicationReceipt(input = {}) {
       !text(authorization.authorizedBy) ||
       !utc(authorization.authorizedAtUtc) ||
       !text(authorization.destinationKey) ||
-      !text(authorization.deliveryId) || !text(authorization.attemptId) ||
+      !text(authorization.deliveryId) ||
+      !text(authorization.attemptId) ||
       !sha(authorization.renderedPayloadSha256)) {
     return blocked("BLOCKED_EXPLICIT_PUBLICATION_AUTHORIZATION_INVALID");
   }
@@ -81,6 +82,8 @@ export function validateGoldReportPublicationReceipt(input = {}) {
     telegramMessageId: identity.messageId,
     telegramMessageIdentityKey: messageKey,
     telegramDate: identity.date,
+    responseBodySha256: receipt.responseBodySha256,
+    responseReceivedAtUtc: receipt.responseReceivedAtUtc,
   };
   if (receipt.state !== "TELEGRAM_PUBLICATION_RECEIPT" ||
       !text(receipt.receiptId) ||
