@@ -4,6 +4,7 @@ import { createAdminAuthHandler } from "../security/admin-auth-handler.mjs";
 import { createAdminAuthorizationMiddleware } from "../security/admin-authorization-middleware.mjs";
 import { createGoldReportingAdminRoutes } from "../reporting/mt5-history-admin-route.mjs";
 import { createRunnerLifecycleEventAdminRoutes } from "../reporting/runner-lifecycle-event-admin-route.mjs";
+import { createTelegramOutboxDeliveryAdminRoutes } from "../signals/telegram-outbox-delivery-adapter.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -25,9 +26,13 @@ export function createNexoraWorker(options) {
     throw new TypeError("dispatchTelegramUpdate function required");
   }
   const repositoryFactory = options.repositoryFactory ?? ((db) => new D1SecurityRepository(db));
-  const adminRoutes = options.enableGoldReportingIngest === true
-    ? { ...createGoldReportingAdminRoutes(options.goldReportingOptions), ...createRunnerLifecycleEventAdminRoutes(options.runnerLifecycleEventOptions), ...(options.adminRoutes ?? {}) }
-    : (options.adminRoutes ?? {});
+  const reportingRoutes = options.enableGoldReportingIngest === true
+    ? { ...createGoldReportingAdminRoutes(options.goldReportingOptions), ...createRunnerLifecycleEventAdminRoutes(options.runnerLifecycleEventOptions) }
+    : {};
+  const telegramOutboxRoutes = options.enableTelegramOutboxDelivery === true
+    ? createTelegramOutboxDeliveryAdminRoutes(options.telegramOutboxDeliveryOptions)
+    : {};
+  const adminRoutes = { ...reportingRoutes, ...telegramOutboxRoutes, ...(options.adminRoutes ?? {}) };
 
   return {
     async fetch(request, env) {

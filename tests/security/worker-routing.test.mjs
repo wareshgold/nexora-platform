@@ -371,3 +371,44 @@ test("Worker exposes Runner event ingestion only behind Admin session and CSRF w
   assert.deepEqual(calls.map((entry) => entry[0]),
     ["admin", "ingest", "route_audit", "admin", "query", "route_audit"]);
 });
+
+
+test("Worker keeps Telegram Outbox delivery unavailable unless explicitly enabled", async () => {
+  const { worker, env } = setup();
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/signals/outbox/deliver", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ idempotencyKey: "nexora-delivery-v1:" + "a".repeat(64) }),
+  }), env);
+  assert.equal(response.status, 404);
+});
+
+test("Worker exposes Telegram Outbox delivery only behind explicit opt-in and Admin authorization", async () => {
+  const calls = [];
+  const worker = createNexoraWorker({
+    repositoryFactory: () => ({
+      async writeAuditEvent(event) { calls.push(["audit", event.action, event.metadata.reason]); },
+    }),
+    async dispatchTelegramUpdate() {},
+    enableTelegramOutboxDelivery: true,
+    telegramOutboxDeliveryOptions: {
+      async authorizeDelivery() { calls.push(["authorize"]); return true; },
+      async fetchImpl() { calls.push(["telegram_send"]); throw new Error("must_not_send"); },
+    },
+  });
+  const env = { DB: { isolated: true } };
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/signals/outbox/deliver", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ idempotencyKey: "nexora-delivery-v1:" + "a".repeat(64) }),
+  }), env);
+  assert.equal(response.status, 401);
+  assert.deepEqual(calls, [["audit", "admin.authorization_denied", "access_assertion_missing"]]);
+});
+
+test("Worker refuses Telegram Outbox opt-in without an independent publication authorizer", async () => {
+  assert.throws(() => createNexoraWorker({
+    async dispatchTelegramUpdate() {},
+    enableTelegramOutboxDelivery: true,
+  }), /telegram_outbox_publication_authorizer_required/);
+});
