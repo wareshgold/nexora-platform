@@ -59,13 +59,7 @@ The comparison uses the raw API row count, not the filtered XAUUSD count. Equal 
 
 ## 4. Additional limitations and independent count semantics
 
-MetaQuotes also documents `history_deals_total(date_from, date_to)`, which returns a deal count for a specified interval. This creates a possible independent consistency check against the raw length returned by `history_deals_get` for the exact same request bounds:
-
-- preserve the exact request values and timezone-aware representation;
-- call both APIs with identical bounds;
-- compare `history_deals_total` with the raw API row count before symbol filtering;
-- preserve both results and their retrieval timestamps in the immutable evidence bundle;
-- block on any mismatch, API error, or inconsistent repeat.
+MetaQuotes also documents `history_deals_total(date_from, date_to)`, which returns a deal count for a specified interval. The collector now compares this value with the raw length returned by `history_deals_get` for the exact same request bounds. The adapter blocks a count mismatch or malformed/internally inconsistent count evidence. API errors and an unavailable method remain explicit diagnostic states; they do not become a successful count comparison.
 
 Official source: https://www.mql5.com/en/docs/python_metatrader5/mt5historydealstotal_py
 
@@ -88,7 +82,7 @@ Before any empirical test, the evidence manifest must bind:
 
 Do not record raw account login, passwords, API keys, bot tokens, or other credentials.
 
-The current collector records terminal build but does not yet include the Python package version in its output envelope. That is a prerequisite gap for a version-pinned empirical result; it is not permission to connect to the active terminal.
+The current collector records terminal build and `mt5.__version__` under `terminal.enumMetadata.packageVersion`. The exact executable path/hash and Python interpreter version are not currently emitted and must be captured by the separately authorized empirical harness. This is not permission to connect to the active terminal.
 
 ## 6. Empirical protocol — requires separate operator authorization
 
@@ -113,7 +107,7 @@ If an independent event-time reference, exact boundary fixture, source-side comp
 | Returned deal `time` / `time_msc` basis | No explicit official Python deal-field definition; moderator says broker-server time | Unverified; preserve raw values |
 | Upper boundary | No official precision/inclusivity statement found | Unresolved; do not assume half-open source semantics |
 | Response cap / pagination / truncation | No documented cap, cursor, or truncation signal found | Unverified; no completeness attestation |
-| Independent count comparison | Official `history_deals_total` exists | Candidate diagnostic only; equal counts are not proof |
+| Independent count comparison | Both APIs called with identical bounds; collector records count diagnostic | Mismatch blocks adapter; match remains non-attesting |
 | Late corrections / history refresh | Not ruled out by reviewed docs | Repeat snapshots and correction policy required |
 | Full position discovery | Cannot be proven by per-position queries alone | Requires account-period population discovery evidence |
 
