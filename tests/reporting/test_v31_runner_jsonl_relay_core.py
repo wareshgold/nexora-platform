@@ -5,7 +5,7 @@ from pathlib import Path
 from scripts.reporting.v31_runner_jsonl_relay_core import (
     RelaySafetyError, acknowledgement_is_complete, build_batch_payload,
     deterministic_batch_id, make_checkpoint, parse_jsonl_chunk,
-    validate_checkpoint, verify_consumed_prefix, write_checkpoint_atomic)
+    checkpoint_after_complete_ack, validate_checkpoint, verify_consumed_prefix, write_checkpoint_atomic)
 
 ACCOUNT = {"serverNamespace": "OtetGroup-MT5", "accountFingerprint": "sha256:" + "a" * 64}
 
@@ -81,6 +81,71 @@ class JsonlRelayCoreTests(unittest.TestCase):
             write_checkpoint_atomic(target, checkpoint)
             self.assertEqual(json.loads(target.read_text()), checkpoint)
             self.assertEqual(list(Path(directory).glob("*.tmp")), [])
+
+    
+    def test_timeout_or_incomplete_ack_never_returns_advanced_checkpoint(self):
+        raw = b'{"event":"A"}\\n{"event":"B"}\\n'
+        parsed = parse_jsonl_chunk(raw, start_offset=0)
+        payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+                                      framing_mode="JSONL", records=parsed.records)
+        incomplete = {"ok": True, "sourceStatus": "OK", "sourceReceived": 2,
+                      "sourceAccepted": 2, "sourceQuarantined": 0,
+                      "inserted": 1, "duplicates": 0, "conflicts": 0}
+        for status, response in ((599, incomplete), (500, incomplete), (207, incomplete),
+                                 (200, {**incomplete, "sourceAccepted": 1})):
+            with self.subTest(status=status, response=response):
+                with self.assertRaisesRegex(RelaySafetyError, "batch_acknowledgement_incomplete"):
+                    checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=payload,
+                        http_status=status, response=response, consumed_prefix=raw,
+                        source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+        # Rebuilding after an uncertain result must reproduce the identical retry identity/body.
+        rebuilt = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+                                       framing_mode="JSONL", records=parse_jsonl_chunk(raw, start_offset=0).records)
+        self.assertEqual(payload, rebuilt)
+        self.assertEqual(payload["relay"]["batchId"], rebuilt["relay"]["batchId"])
+
+    def test_complete_duplicate_ack_advances_checkpoint_once(self):
+        raw = b'{"event":"A"}\\n{"event":"B"}\\n'
+        records = parse_jsonl_chunk(raw, start_offset=0).records
+        payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+                                      framing_mode="JSONL", records=records)
+        duplicate_ack = {"ok": True, "sourceStatus": "OK", "sourceReceived": 2,
+                         "sourceAccepted": 2, "sourceQuarantined": 0,
+                         "inserted": 0, "duplicates": 2, "conflicts": 0}
+        checkpoint = checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=payload,
+            http_status=200, response=duplicate_ack, consumed_prefix=raw,
+            source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+        self.assertEqual(checkpoint["consumedOffset"], len(raw))
+        self.assertEqual(checkpoint["lastAcknowledgedBatchId"], payload["relay"]["batchId"])
+        self.assertEqual(checkpoint["lastAcknowledgedBatchCount"], 2)
+        verify_consumed_prefix(checkpoint, raw)
+
+    def test_ack_cannot_move_checkpoint_backwards_or_accept_mutated_prefix(self):
+        first = b'{"event":"A"}\\n'
+        all_bytes = first + b'{"event":"B"}\\n'
+        first_records = parse_jsonl_chunk(first, start_offset=0).records
+        first_payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+            framing_mode="JSONL", records=first_records)
+        ack_one = {"ok": True, "sourceStatus": "OK", "sourceReceived": 1,
+                   "sourceAccepted": 1, "sourceQuarantined": 0, "inserted": 1,
+                   "duplicates": 0, "conflicts": 0}
+        current = checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=first_payload,
+            http_status=200, response=ack_one, consumed_prefix=first,
+            source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+        second_records = parse_jsonl_chunk(all_bytes[len(first):], start_offset=len(first)).records
+        second_payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+            framing_mode="JSONL", records=second_records)
+        ack_two = {"ok": True, "sourceStatus": "OK", "sourceReceived": 1,
+                   "sourceAccepted": 1, "sourceQuarantined": 0, "inserted": 1,
+                   "duplicates": 0, "conflicts": 0}
+        advanced = checkpoint_after_complete_ack(current_checkpoint=current, batch_payload=second_payload,
+            http_status=200, response=ack_two, consumed_prefix=all_bytes,
+            source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+        self.assertEqual(advanced["consumedOffset"], len(all_bytes))
+        with self.assertRaisesRegex(RelaySafetyError, "consumed_prefix_mutated"):
+            checkpoint_after_complete_ack(current_checkpoint=current, batch_payload=second_payload,
+                http_status=200, response=ack_two, consumed_prefix=b'X' + all_bytes[1:],
+                source_path="synthetic/events.jsonl", source_identity="synthetic-id")
 
 if __name__ == "__main__":
     unittest.main()
