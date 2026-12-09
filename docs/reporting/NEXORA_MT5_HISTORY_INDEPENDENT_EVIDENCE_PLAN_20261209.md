@@ -42,7 +42,22 @@ Source: https://www.mql5.com/en/forum/516958
 
 Conclusion: the community evidence makes broker-server output a credible hypothesis, but it is not enough to change the collector's `UNVERIFIED_PRESERVE_RAW` label or to convert `time` / `time_msc`.
 
-## 3. Additional independent count check worth evaluating
+## 3. Diagnostic cross-check now implemented
+
+The read-only collector now calls `history_deals_total(date_from, date_to)` for the exact same UTC-aware datetime objects supplied to `history_deals_get(date_from, date_to)`. It compares the returned integer with the raw length of the unfiltered `history_deals_get` result, before exact-symbol filtering.
+
+The immutable collector envelope records:
+- raw `apiReturnedRowCount`;
+- `historyDealsGetCapturedAtUtc`;
+- `historyDealsTotalDiagnostic.status` (`MATCH`, `MISMATCH`, `SOURCE_ERROR`, `CALL_EXCEPTION`, `INVALID_RESULT`, or `API_METHOD_UNAVAILABLE`);
+- `apiTotal`, raw `historyDealsGetReturnedCount`, and signed `difference` when available;
+- the count observation timestamp and immediate `last_error()` evidence when the count API returns `None`.
+
+This is deliberately diagnostic-only at the collector boundary: it does not change the collector's `OK_EMPTY` / `OK_WITH_ROWS` status and never sets `complete=true` or a source-completeness attestation. The downstream collector snapshot adapter blocks a `MISMATCH`, an invalid count result, or internally inconsistent count evidence. A count API error or unavailable method remains explicitly visible and cannot establish completeness.
+
+The comparison uses the raw API row count, not the filtered XAUUSD count. Equal counts are only an internal consistency observation because both functions may share the same terminal history state and omission behavior.
+
+## 4. Additional limitations and independent count semantics
 
 MetaQuotes also documents `history_deals_total(date_from, date_to)`, which returns a deal count for a specified interval. This creates a possible independent consistency check against the raw length returned by `history_deals_get` for the exact same request bounds:
 
@@ -56,9 +71,9 @@ Official source: https://www.mql5.com/en/docs/python_metatrader5/mt5historydeals
 
 Important limitation: the two functions may share underlying terminal history state and implementation. Equal counts do not prove that the terminal has every eligible source deal, that both functions are free of the same omission, or that late corrections cannot occur. The count check can detect some mismatches; it cannot mint `SOURCE_COMPLETENESS_ATTESTED`.
 
-The current collector does not yet perform this cross-check. This is a research candidate only, not an implemented or accepted completeness rule.
+The cross-check is implemented as a diagnostic observation only; it is not an accepted completeness rule.
 
-## 4. Required exact-runtime evidence
+## 5. Required exact-runtime evidence
 
 Before any empirical test, the evidence manifest must bind:
 - exact broker server namespace and privacy-safe account fingerprint;
@@ -75,7 +90,7 @@ Do not record raw account login, passwords, API keys, bot tokens, or other crede
 
 The current collector records terminal build but does not yet include the Python package version in its output envelope. That is a prerequisite gap for a version-pinned empirical result; it is not permission to connect to the active terminal.
 
-## 5. Empirical protocol — requires separate operator authorization
+## 6. Empirical protocol — requires separate operator authorization
 
 No live collection or terminal observation is authorized by this plan. If separately approved later, perform the following in an isolated read-only session, with the active Runner and locked history files left untouched:
 
@@ -90,7 +105,7 @@ No live collection or terminal observation is authorized by this plan. If separa
 
 If an independent event-time reference, exact boundary fixture, source-side completeness guarantee, or truncation rule cannot be obtained, the corresponding attestation remains false.
 
-## 6. Deterministic acceptance matrix
+## 7. Deterministic acceptance matrix
 
 | Question | Current evidence | Current disposition |
 |---|---|---|
@@ -102,7 +117,7 @@ If an independent event-time reference, exact boundary fixture, source-side comp
 | Late corrections / history refresh | Not ruled out by reviewed docs | Repeat snapshots and correction policy required |
 | Full position discovery | Cannot be proven by per-position queries alone | Requires account-period population discovery evidence |
 
-## 7. Gate decision
+## 8. Gate decision
 
 - Keep `returned_timestamp_basis=UNVERIFIED_PRESERVE_RAW`.
 - Keep `historyTimeBasisVerified=false`.
