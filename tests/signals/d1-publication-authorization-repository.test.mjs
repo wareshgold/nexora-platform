@@ -260,3 +260,46 @@ test("expired and malformed authorization inputs fail closed", async () => {
     await assert.rejects(() => ctx.authorization.reserveForDelivery(delivery, " "));
   } finally { ctx.sqlite.close(); }
 });
+
+
+test("Outbox authorized claim requires a reserved ACTIVE approval in the same SQL transition", async () => {
+  const ctx = setup();
+  try {
+    const delivery = await reserveDelivery(ctx);
+    assert.equal(await ctx.outbox.claimAuthorizedDelivery(delivery.idempotency_key), null);
+    const created = await authorize(ctx, delivery);
+    assert.equal(await ctx.outbox.claimAuthorizedDelivery(delivery.idempotency_key), null);
+    assert.equal(await ctx.authorization.reserveForDelivery(delivery, "owner-principal-001"), true);
+    assert.ok(await ctx.outbox.claimAuthorizedDelivery(delivery.idempotency_key));
+    const row = await ctx.db.prepare(
+      "SELECT status,attempts FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(delivery.idempotency_key).first();
+    assert.equal(row.status, "SENDING");
+    assert.equal(row.attempts, 1);
+    assert.equal(await ctx.authorization.revokeAuthorization({
+      authorizationId: created.authorizationId,
+      revokedByPrincipalId: "owner-principal-001",
+      reason: "too_late_after_claim",
+    }), true);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("revocation committed before the atomic authorized claim prevents an Outbox attempt", async () => {
+  const ctx = setup();
+  try {
+    const delivery = await reserveDelivery(ctx);
+    const created = await authorize(ctx, delivery);
+    assert.equal(await ctx.authorization.reserveForDelivery(delivery, "owner-principal-001"), true);
+    assert.equal(await ctx.authorization.revokeAuthorization({
+      authorizationId: created.authorizationId,
+      revokedByPrincipalId: "owner-principal-001",
+      reason: "operator_cancelled",
+    }), true);
+    assert.equal(await ctx.outbox.claimAuthorizedDelivery(delivery.idempotency_key), null);
+    const row = await ctx.db.prepare(
+      "SELECT status,attempts FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(delivery.idempotency_key).first();
+    assert.equal(row.status, "RESERVED");
+    assert.equal(row.attempts, 0);
+  } finally { ctx.sqlite.close(); }
+});
