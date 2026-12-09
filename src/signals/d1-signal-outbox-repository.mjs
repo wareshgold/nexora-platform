@@ -171,6 +171,48 @@ export class D1SignalOutboxRepository {
       : null;
   }
 
+  /**
+   * Claim a delivery only while its exact durable publication authorization
+   * remains ACTIVE and is reserved for this exact delivery/idempotency key.
+   * The authorization check and Outbox state transition are one SQL statement,
+   * so revocation committed before this claim prevents the send.
+   */
+  async claimAuthorizedDelivery(idempotencyKey) {
+    requiredString(idempotencyKey, "idempotency_key", 100);
+    const now = this.timestamp();
+    const nowMs = Date.parse(now);
+    const token = this.newId();
+    const attemptId = this.newId();
+    const invocationId = this.newId();
+    const expires = new Date(nowMs + this.leaseMs).toISOString();
+    const result = await this.db.prepare(
+      `UPDATE signal_publication_deliveries
+       SET status='SENDING', attempts=attempts+1, lease_token=?, lease_expires_at=?,
+           current_attempt_id=?, current_attempt_started_at=?, current_invocation_id=?,
+           next_retry_at=NULL, last_error_code=NULL, updated_at=?
+       WHERE idempotency_key=? AND attempts < ?
+         AND (
+           status='RESERVED'
+           OR (status='FAILED_RETRYABLE' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+         )
+         AND EXISTS (
+           SELECT 1
+             FROM signal_publication_authorization_reservations r
+             JOIN signal_publication_authorizations a ON a.id=r.authorization_id
+            WHERE r.delivery_id=signal_publication_deliveries.id
+              AND r.idempotency_key=signal_publication_deliveries.idempotency_key
+              AND a.delivery_id=signal_publication_deliveries.id
+              AND a.idempotency_key=signal_publication_deliveries.idempotency_key
+              AND a.state='ACTIVE'
+         )
+       RETURNING id`,
+    ).bind(token, expires, attemptId, now, invocationId, now, idempotencyKey, this.maxAttempts, now).first();
+
+    return result
+      ? Object.freeze({ leaseToken: token, leaseExpiresAt: expires, attemptId, invocationId })
+      : null;
+  }
+
   async markSent(idempotencyKey, leaseToken, telegramMessageId, telegramChatId, responseHttpStatus, responseSha256) {
     requiredString(leaseToken, "lease_token", 200);
     const messageId = String(telegramMessageId);
