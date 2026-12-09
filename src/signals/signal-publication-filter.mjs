@@ -79,7 +79,7 @@ export function evaluateSignalPublicationFilter(signal) {
     publicDailyReport: Object.freeze({ include: true, reason: "ALL_RESULTS_RETAINED" }),
     quarantine: false,
     outcome: Object.freeze({
-      postRrStopLossObservationIgnored: outcome.kind === "RR_REACHED" && outcome.stopLossAfterRrReached === true,
+      postRrStopLossObservationIgnored: outcome.kind === "RR_REACHED" && outcome.ignoredLaterStopLoss === true,
       kind: outcome.kind,
       highestRrReached: outcome.kind === "RR_REACHED" ? outcome.highestRrReached : null,
       resultPips: outcome.resultPips,
