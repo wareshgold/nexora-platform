@@ -18,7 +18,7 @@ function fail(code) {
 function parseChatId(value) {
   if (typeof value !== "string" || !/^-?[1-9][0-9]*$/.test(value)) return null;
   const number = Number(value);
-  return Number.isSafeInteger(number) ? number : null;
+  return Number.isSafeInteger(number) && number < 0 ? number : null;
 }
 
 async function sha256Hex(value) {
@@ -224,8 +224,18 @@ export function createTelegramOutboxDeliveryAdminRoute(options = {}) {
         return new Response(JSON.stringify({ ok: false, error: "application_json_required" }), { status: 415 });
       }
 
+      const declaredLength = Number(request.headers.get("content-length") ?? 0);
+      if (Number.isFinite(declaredLength) && declaredLength > 512) {
+        return new Response(JSON.stringify({ ok: false, error: "request_too_large" }), { status: 413 });
+      }
+      let rawBody;
+      try { rawBody = await request.text(); }
+      catch { return new Response(JSON.stringify({ ok: false, error: "request_body_unreadable" }), { status: 400 }); }
+      if (new TextEncoder().encode(rawBody).byteLength > 512) {
+        return new Response(JSON.stringify({ ok: false, error: "request_too_large" }), { status: 413 });
+      }
       let input;
-      try { input = await request.json(); }
+      try { input = JSON.parse(rawBody); }
       catch { return new Response(JSON.stringify({ ok: false, error: "invalid_json" }), { status: 400 }); }
       if (!input || typeof input !== "object" || Array.isArray(input) ||
           Object.keys(input).some((key) => key !== "idempotencyKey") ||
