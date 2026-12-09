@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-repository.mjs";
 import { createD1PublicationAuthorizationGuard, D1PublicationAuthorizationRepository } from "../../src/signals/d1-publication-authorization-repository.mjs";
 import { createTelegramOutboxDeliveryAdminRoute, deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
@@ -11,6 +12,7 @@ const migrations = await Promise.all([
   "../../db/migrations/0005_signal_publication_attempt_ledger.sql",
   "../../db/migrations/0006_attempt_ledger_evidence_transition_guard.sql",
   "../../db/migrations/0010_durable_publication_authorization.sql",
+  "../../db/migrations/0011_publication_approval_evidence.sql",
 ].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
 
 function makeD1() {
@@ -70,6 +72,26 @@ async function reserve(repository, eventId = "adapter-event-1") {
   return result.deliveries[0].idempotency_key;
 }
 
+function evidenceFor(context) {
+  return JSON.stringify({
+    schema: "nexora-publication-approval-evidence-v1",
+    operatorConfirmed: true,
+    confirmationPhrase: "APPROVE EXACT PUBLICATION",
+    reason: "Synthetic adapter approval",
+    approvedAtUtc: "2026-12-09T09:00:00.000Z",
+    candidate: {
+      deliveryId: context.deliveryId,
+      idempotencyKey: context.idempotencyKey,
+      destinationKey: context.destinationKey,
+      sourceSystem: context.sourceSystem,
+      sourceVersion: context.sourceVersion,
+      sourceEventId: context.sourceEventId,
+      payloadSha256: context.payloadSha256,
+    },
+  });
+}
+const evidenceDigest = (json) => createHash("sha256").update(json).digest("hex");
+
 function acceptedResponse(chatId = -1001234567890, messageId = 78123) {
   return new Response(JSON.stringify({
     ok: true,
@@ -96,7 +118,8 @@ const common = (db, repository, idempotencyKey, fetchImpl, authorizeDelivery = n
     await authorization.createAuthorization({
       ...context,
       authorizedByPrincipalId: "owner-principal-001",
-      approvalEvidenceSha256: "a".repeat(64),
+      approvalEvidenceJson: evidenceFor(context),
+      approvalEvidenceSha256: evidenceDigest(evidenceFor(context)),
       expiresAtUtc: "2026-12-09T10:00:00.000Z",
     });
     return authorization.reserveForDelivery(context, "owner-principal-001");
@@ -301,7 +324,8 @@ test("authorization revoked after reservation but before Outbox claim prevents n
         const created = await authorization.createAuthorization({
           ...deliveryContext,
           authorizedByPrincipalId: "owner-principal-001",
-          approvalEvidenceSha256: "b".repeat(64),
+          approvalEvidenceJson: evidenceFor(deliveryContext),
+          approvalEvidenceSha256: evidenceDigest(evidenceFor(deliveryContext)),
           expiresAtUtc: "2026-12-09T10:00:00.000Z",
         });
         assert.equal(await authorization.reserveForDelivery(deliveryContext, "owner-principal-001"), true);
@@ -344,7 +368,8 @@ test("isolated Admin route completes Outbox-to-mock-Telegram delivery using dura
     await approvals.createAuthorization({
       ...delivery,
       authorizedByPrincipalId: "owner-principal-001",
-      approvalEvidenceSha256: "c".repeat(64),
+      approvalEvidenceJson: evidenceFor(delivery),
+      approvalEvidenceSha256: evidenceDigest(evidenceFor(delivery)),
       expiresAtUtc: "2026-12-09T10:00:00.000Z",
     });
 

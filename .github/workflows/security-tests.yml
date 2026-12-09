@@ -16,6 +16,8 @@ on:
       - research/mt5-history-deal-count-diagnostic-20261209
       - research/telegram-outbox-delivery-adapter-20261209
       - research/durable-publication-authorization-20261209
+      - research/admin-publication-approval-evidence-20261209
+      - research/admin-publication-approval-workflow-20261209
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -52,6 +54,8 @@ on:
       - "research/mt5-history-deal-count-diagnostic-*"
       - "research/telegram-outbox-delivery-adapter-*"
       - "research/durable-publication-authorization-*"
+      - "research/admin-publication-approval-evidence-*"
+      - "research/admin-publication-approval-workflow-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
