@@ -63,6 +63,7 @@ async function loadCandidate(db, idempotencyKey) {
     deliveryId: candidate.deliveryId,
     idempotencyKey: candidate.idempotencyKey,
     destinationKey: candidate.destinationKey,
+    status: candidate.status,
     sourceSystem: candidate.sourceSystem,
     sourceVersion: candidate.sourceVersion,
     sourceEventId: candidate.sourceEventId,
