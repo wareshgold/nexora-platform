@@ -7,6 +7,8 @@ import { D1PublicationAuthorizationRepository } from "../../src/signals/d1-publi
 
 const migrations = await Promise.all([
   "../../db/migrations/0004_signal_publication_outbox.sql",
+  "../../db/migrations/0005_signal_publication_attempt_ledger.sql",
+  "../../db/migrations/0006_attempt_ledger_evidence_transition_guard.sql",
   "../../db/migrations/0010_durable_publication_authorization.sql",
 ].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
 
