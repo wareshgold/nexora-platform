@@ -59,6 +59,19 @@ export function validateMt5CollectorSnapshot(input) {
     if (envelope.status === "SOURCE_ERROR") {
       return blocked("BLOCKED_SOURCE_ERROR");
     }
+    if (envelope.query.kind !== "TIME_INTERVAL" ||
+        envelope.query.request_timezone !== "UTC" ||
+        envelope.query.returned_timestamp_basis !== "UNVERIFIED_PRESERVE_RAW" ||
+        envelope.account.serverNamespace !== input.manifest.account?.serverNamespace ||
+        envelope.account.accountFingerprint !== input.manifest.account?.accountFingerprint ||
+        envelope.symbol.name !== input.manifest.scope?.symbol ||
+        !Number.isSafeInteger(envelope.apiReturnedRowCount) ||
+        envelope.apiReturnedRowCount < envelope.rows.length ||
+        !Number.isSafeInteger(envelope.sourceRowCount) ||
+        envelope.sourceRowCount !== envelope.rows.length ||
+        !Array.isArray(envelope.quarantinedRows)) {
+      return blocked("BLOCKED_COLLECTOR_ENVELOPE_MISMATCH");
+    }
     const countDiagnostic = envelope.historyDealsTotalDiagnostic;
     if (countDiagnostic !== undefined) {
       if (!isRecord(countDiagnostic) ||
@@ -86,19 +99,6 @@ export function validateMt5CollectorSnapshot(input) {
            countDiagnostic.difference !== 0)) {
         return blocked("BLOCKED_HISTORY_DEALS_TOTAL_DIAGNOSTIC_INCONSISTENT");
       }
-    }
-    if (envelope.query.kind !== "TIME_INTERVAL" ||
-        envelope.query.request_timezone !== "UTC" ||
-        envelope.query.returned_timestamp_basis !== "UNVERIFIED_PRESERVE_RAW" ||
-        envelope.account.serverNamespace !== input.manifest.account?.serverNamespace ||
-        envelope.account.accountFingerprint !== input.manifest.account?.accountFingerprint ||
-        envelope.symbol.name !== input.manifest.scope?.symbol ||
-        !Number.isSafeInteger(envelope.apiReturnedRowCount) ||
-        envelope.apiReturnedRowCount < envelope.rows.length ||
-        !Number.isSafeInteger(envelope.sourceRowCount) ||
-        envelope.sourceRowCount !== envelope.rows.length ||
-        !Array.isArray(envelope.quarantinedRows)) {
-      return blocked("BLOCKED_COLLECTOR_ENVELOPE_MISMATCH");
     }
 
     const rowCount = envelope.rows.length;
