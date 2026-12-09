@@ -5,7 +5,7 @@ from pathlib import Path
 from scripts.reporting.v31_runner_jsonl_relay_core import (
     RelaySafetyError, acknowledgement_is_complete, build_batch_payload,
     deterministic_batch_id, make_checkpoint, parse_jsonl_chunk,
-    validate_checkpoint, write_checkpoint_atomic)
+    validate_checkpoint, verify_consumed_prefix, write_checkpoint_atomic)
 
 ACCOUNT = {"serverNamespace": "OtetGroup-MT5", "accountFingerprint": "sha256:" + "a" * 64}
 
@@ -62,6 +62,9 @@ class JsonlRelayCoreTests(unittest.TestCase):
             last_batch_id="b" * 64, last_batch_count=2)
         validate_checkpoint(checkpoint, source_path="synthetic/events.jsonl",
                             source_identity="file-1", current_size=12)
+        verify_consumed_prefix(checkpoint, b"prefix" + b"\x00" * 6)
+        with self.assertRaisesRegex(RelaySafetyError, "consumed_prefix_mutated"):
+            verify_consumed_prefix(checkpoint, b"mutated" + b"\x00" * 5)
         with self.assertRaisesRegex(RelaySafetyError, "source_identity_changed"):
             validate_checkpoint(checkpoint, source_path="synthetic/events.jsonl",
                                 source_identity="file-2", current_size=20)
