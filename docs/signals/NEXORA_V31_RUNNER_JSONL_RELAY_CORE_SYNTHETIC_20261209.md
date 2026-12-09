@@ -1,0 +1,34 @@
+# V3.1 Runner JSONL Relay Core — Synthetic Stage
+
+**Status:** research-only implementation primitives. No watcher, network client, live source access, Worker activation, D1 write, or Telegram delivery.
+
+## Evidence boundary
+
+A read-only aligned tail sample of the active event file was reported as 176 valid JSON objects, 0 invalid records, newline-terminated. The sample began mid-record, so only the aligned complete records support JSONL framing. This does not establish whole-file integrity or source immutability.
+
+The existing export extractor scans mixed/pretty JSON objects and is not silently repurposed. This isolated module pins JSONL mode and treats each newline-terminated line as one JSON object.
+
+## Implemented synthetic primitives
+
+- Strict UTF-8 JSONL parser; only newline-terminated objects are complete.
+- Incomplete tail is deferred without advancing its bytes.
+- Malformed complete line or non-object JSON halts at its byte offset; no skip-and-continue behavior.
+- Byte offsets and per-line SHA-256 evidence.
+- Deterministic batch ID from source identity, byte range, and ordered event hashes.
+- Batch payload compatible with the current Admin route's account, events, and sourceQuarantined fields; relay metadata is additive.
+- Strict acknowledgement predicate aligned to the existing route's flattened HTTP response.
+- Checkpoint schema validation and atomic local checkpoint writer.
+
+## Deliberate limitations
+
+This is not an operational relay. It does not open files, discover Windows file IDs, compute a live consumed-prefix fingerprint, authenticate, issue HTTP requests, retry, watch, or schedule. The caller must not use the checkpoint writer until a complete acknowledgement has been verified.
+
+The current server route returns a flattened response (ok, sourceStatus, sourceReceived, sourceAccepted, sourceQuarantined, inserted, duplicates, conflicts). It does not currently echo a batch ID or source offsets. Therefore the client-side acknowledgement can only verify the exact response counters against the one in-flight batch; it cannot claim server-side batch-ID attestation.
+
+## Synthetic validation
+
+Run only with the repository's Python test environment:
+
+    python -m unittest tests.reporting.test_v31_runner_jsonl_relay_core -v
+
+No active Runner event path, credentials, or deployed Worker is referenced by these tests.
