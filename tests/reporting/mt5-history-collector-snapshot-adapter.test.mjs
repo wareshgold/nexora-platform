@@ -68,6 +68,8 @@ test("preserves total API response count separately from exact-symbol rows", () 
   const source = input([{ from: 100, to: 200, rows: [deal(1, 120)] }]);
   const parsed = JSON.parse(source.rawExports[0].content);
   parsed.apiReturnedRowCount = 3;
+  parsed.historyDealsTotalDiagnostic.apiTotal = 3;
+  parsed.historyDealsTotalDiagnostic.historyDealsGetReturnedCount = 3;
   source.rawExports[0].content = JSON.stringify(parsed);
   source.manifest.exports[0].byteLength = Buffer.byteLength(source.rawExports[0].content, "utf8");
   source.manifest.exports[0].sha256 = createHash("sha256").update(source.rawExports[0].content, "utf8").digest("hex");
