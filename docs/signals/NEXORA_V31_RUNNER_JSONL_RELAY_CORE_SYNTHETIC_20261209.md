@@ -17,7 +17,7 @@ The existing export extractor scans mixed/pretty JSON objects and is not silentl
 - Deterministic batch ID from source identity, byte range, and ordered event hashes.
 - Batch payload compatible with the current Admin route's account, events, and sourceQuarantined fields; relay metadata is additive.
 - Strict acknowledgement predicate aligned to the existing route's flattened HTTP response.
-- Checkpoint schema validation and atomic local checkpoint writer.
+- Checkpoint schema validation, consumed-prefix SHA-256 mutation detection, and atomic local checkpoint writer.
 
 ## Deliberate limitations
 
