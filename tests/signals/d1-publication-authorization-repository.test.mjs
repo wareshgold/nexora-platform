@@ -303,3 +303,18 @@ test("revocation committed before the atomic authorized claim prevents an Outbox
     assert.equal(row.attempts, 0);
   } finally { ctx.sqlite.close(); }
 });
+
+
+test("database trigger rejects a direct reservation timestamp after approval expiry", async () => {
+  const ctx = setup();
+  try {
+    const delivery = await reserveDelivery(ctx);
+    const created = await authorize(ctx, delivery);
+    assert.throws(() => ctx.db.prepare(
+      `INSERT INTO signal_publication_authorization_reservations
+        (authorization_id,delivery_id,idempotency_key,reserved_by_principal_id,reserved_at_utc)
+       SELECT id,delivery_id,idempotency_key,'owner-principal-001','2026-12-09T11:01:00.000Z'
+         FROM signal_publication_authorizations WHERE id=?`,
+    ).bind(created.authorizationId).run(), /publication_authorization_not_active_or_binding_mismatch/);
+  } finally { ctx.sqlite.close(); }
+});
