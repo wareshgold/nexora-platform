@@ -174,11 +174,12 @@ class JsonlRelayCoreTests(unittest.TestCase):
         checkpoint = checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=payload,
             http_status=200, response=ack, consumed_prefix=first,
             source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+        gap_prefix = first + b" " + second
         next_payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
-            framing_mode="JSONL", records=parse_jsonl_chunk(second, start_offset=len(first)).records)
+            framing_mode="JSONL", records=parse_jsonl_chunk(second, start_offset=len(first) + 1).records)
         with self.assertRaisesRegex(RelaySafetyError, "batch_start_must_match_checkpoint_offset"):
             checkpoint_after_complete_ack(current_checkpoint=checkpoint, batch_payload=next_payload,
-                http_status=200, response=ack, consumed_prefix=first + second,
+                http_status=200, response=ack, consumed_prefix=gap_prefix,
                 source_path="synthetic/events.jsonl", source_identity="synthetic-id")
         with self.assertRaisesRegex(RelaySafetyError, "initial_batch_must_start_at_zero"):
             checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=next_payload,
