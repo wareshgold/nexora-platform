@@ -122,11 +122,9 @@ test("creates an immutable approval record bound to the exact delivery, source, 
     const audit = await ctx.db.prepare(
       "SELECT event_type,actor_principal_id,evidence_sha256 FROM signal_publication_authorization_audit WHERE authorization_id=?",
     ).bind(created.authorizationId).first();
-    assert.deepEqual(audit, {
-      event_type: "AUTHORIZED",
-      actor_principal_id: "owner-principal-001",
-      evidence_sha256: "a".repeat(64),
-    });
+    assert.equal(audit.event_type, "AUTHORIZED");
+    assert.equal(audit.actor_principal_id, "owner-principal-001");
+    assert.equal(audit.evidence_sha256, "a".repeat(64));
   } finally { ctx.sqlite.close(); }
 });
 
@@ -202,8 +200,8 @@ test("an unreserved expired approval cannot be used, but an already reserved bin
     assert.equal(await ctx.authorization.reserveForDelivery(delivery, "owner-principal-001"), false);
 
     const second = await reserveDelivery(ctx, "authorization-event-002");
+    ctx.setNow("2026-12-09T10:00:00.000Z");
     await authorize(ctx, second);
-    ctx.setNow("2026-12-09T10:30:00.000Z");
     assert.equal(await ctx.authorization.reserveForDelivery(second, "owner-principal-001"), true);
     ctx.setNow("2026-12-09T12:00:00.000Z");
     assert.equal(await ctx.authorization.reserveForDelivery(second, "owner-principal-002"), true);
@@ -241,13 +239,13 @@ test("authorization and reservation records are append-only except the one-way r
     const delivery = await reserveDelivery(ctx);
     const created = await authorize(ctx, delivery);
     await ctx.authorization.reserveForDelivery(delivery, "owner-principal-001");
-    await assert.rejects(() => ctx.db.prepare(
+    assert.throws(() => ctx.db.prepare(
       "UPDATE signal_publication_authorizations SET payload_sha256=? WHERE id=?",
     ).bind("b".repeat(64), created.authorizationId).run(), /publication_authorization_immutable/);
-    await assert.rejects(() => ctx.db.prepare(
+    assert.throws(() => ctx.db.prepare(
       "UPDATE signal_publication_authorization_reservations SET reserved_by_principal_id='tampered' WHERE delivery_id=?",
     ).bind(delivery.id).run(), /publication_authorization_reservation_immutable/);
-    await assert.rejects(() => ctx.db.prepare(
+    assert.throws(() => ctx.db.prepare(
       "DELETE FROM signal_publication_authorization_audit",
     ).run(), /publication_authorization_audit_append_only/);
   } finally { ctx.sqlite.close(); }
