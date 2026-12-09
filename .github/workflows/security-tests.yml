@@ -1,4 +1,5 @@
 name: Security and signal safety tests
+# Research E2E lab branch: full suite remains synthetic and local-D1 only.
 
 on:
   pull_request:
