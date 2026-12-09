@@ -24,7 +24,7 @@ function makeD1() {
       let values = [];
       const statement = {
         bind(...args) { values = args; return statement; },
-        run() { const result = sqlite.prepare(sql).run(...values); return { meta: { changes: Number(result.changes) } }; }
+        run() { const result = sqlite.prepare(sql).run(...values); return { meta: { changes: Number(result.changes) } }; } }
         first() { return sqlite.prepare(sql).get(...values) ?? null; },
         all() { return { results: sqlite.prepare(sql).all(...values) }; },
       };
