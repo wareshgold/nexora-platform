@@ -31,7 +31,7 @@ The filter does not issue BUY/SELL decisions, change strategy rules, calculate e
 
 - RR1, RR2, RR3, and RR4 are the signal's achieved outcome levels.
 - Preserve the highest verified RR level reached.
-- Once RR1 has been verified as reached, a later return to the original stop-loss price must not replace the signal result with a stop-loss outcome.
+- Once RR1 has been verified as reached, a later return to the original stop-loss price or a later stop-loss observation must not replace the signal result with a stop-loss outcome. The later observation may remain in raw evidence, but it does not rewrite the signal result.
 - If RR2 is verified, record RR2; likewise for RR3 and RR4.
 - This is the informational signal outcome policy. It does not prescribe how a subscriber should manage their personal trade and does not assert that a connected Runner account achieved the same result.
 
