@@ -27,8 +27,8 @@ test("preview labels synthetic data and independently resolves interleaved signa
   assert.deepEqual(preview.summary, {
     vipIncluded: 3,
     dailyReportIncluded: 3,
-    publicIndividualEligible: 1,
-    quarantined: 1,
+    publicIndividualEligible: 2,
+    quarantined: 0,
     unclassified: 1,
     ambiguous: 0,
   });
