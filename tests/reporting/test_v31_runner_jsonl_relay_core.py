@@ -84,7 +84,7 @@ class JsonlRelayCoreTests(unittest.TestCase):
 
     
     def test_timeout_or_incomplete_ack_never_returns_advanced_checkpoint(self):
-        raw = b'{"event":"A"}\\n{"event":"B"}\\n'
+        raw = b'{"event":"A"}\n{"event":"B"}\n'
         parsed = parse_jsonl_chunk(raw, start_offset=0)
         payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
                                       framing_mode="JSONL", records=parsed.records)
@@ -105,7 +105,7 @@ class JsonlRelayCoreTests(unittest.TestCase):
         self.assertEqual(payload["relay"]["batchId"], rebuilt["relay"]["batchId"])
 
     def test_complete_duplicate_ack_advances_checkpoint_once(self):
-        raw = b'{"event":"A"}\\n{"event":"B"}\\n'
+        raw = b'{"event":"A"}\n{"event":"B"}\n'
         records = parse_jsonl_chunk(raw, start_offset=0).records
         payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
                                       framing_mode="JSONL", records=records)
@@ -121,8 +121,8 @@ class JsonlRelayCoreTests(unittest.TestCase):
         verify_consumed_prefix(checkpoint, raw)
 
     def test_ack_cannot_move_checkpoint_backwards_or_accept_mutated_prefix(self):
-        first = b'{"event":"A"}\\n'
-        all_bytes = first + b'{"event":"B"}\\n'
+        first = b'{"event":"A"}\n'
+        all_bytes = first + b'{"event":"B"}\n'
         first_records = parse_jsonl_chunk(first, start_offset=0).records
         first_payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
             framing_mode="JSONL", records=first_records)
@@ -149,7 +149,7 @@ class JsonlRelayCoreTests(unittest.TestCase):
 
 
     def test_complete_ack_with_wrong_prefix_length_is_rejected(self):
-        raw = b'{"event":"A"}\\n'
+        raw = b'{"event":"A"}\n'
         records = parse_jsonl_chunk(raw, start_offset=0).records
         payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
             framing_mode="JSONL", records=records)
