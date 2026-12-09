@@ -165,6 +165,64 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
             # Capture last_error immediately; do not collapse None into [].
             return _error("HISTORY_API_RETURNED_NONE", mt5.last_error())
 
+        # Diagnostic only: compare the raw API result population before symbol
+        # filtering. This does not prove source completeness and never upgrades
+        # the snapshot's completeness state.
+        history_deals_total_diagnostic: dict[str, Any]
+        if position_id is not None:
+            history_deals_total_diagnostic = {
+                "status": "NOT_APPLICABLE_POSITION_QUERY",
+                "apiTotal": None,
+                "historyDealsGetReturnedCount": len(deals),
+                "difference": None,
+            }
+        else:
+            total_fn = getattr(mt5, "history_deals_total", None)
+            if not callable(total_fn):
+                history_deals_total_diagnostic = {
+                    "status": "API_METHOD_UNAVAILABLE",
+                    "apiTotal": None,
+                    "historyDealsGetReturnedCount": len(deals),
+                    "difference": None,
+                }
+            else:
+                try:
+                    api_total = total_fn(date_from, date_to)
+                    if api_total is None:
+                        # Capture last_error immediately after the API returns None.
+                        total_error = _plain(mt5.last_error())
+                        history_deals_total_diagnostic = {
+                            "status": "SOURCE_ERROR",
+                            "apiTotal": None,
+                            "historyDealsGetReturnedCount": len(deals),
+                            "difference": None,
+                            "lastError": total_error,
+                        }
+                    elif (isinstance(api_total, bool) or not isinstance(api_total, int)
+                          or api_total < 0):
+                        history_deals_total_diagnostic = {
+                            "status": "INVALID_RESULT",
+                            "apiTotal": _plain(api_total),
+                            "historyDealsGetReturnedCount": len(deals),
+                            "difference": None,
+                        }
+                    else:
+                        difference = api_total - len(deals)
+                        history_deals_total_diagnostic = {
+                            "status": "MATCH" if difference == 0 else "MISMATCH",
+                            "apiTotal": api_total,
+                            "historyDealsGetReturnedCount": len(deals),
+                            "difference": difference,
+                        }
+                except Exception as exc:
+                    history_deals_total_diagnostic = {
+                        "status": "CALL_EXCEPTION",
+                        "apiTotal": None,
+                        "historyDealsGetReturnedCount": len(deals),
+                        "difference": None,
+                        "errorType": type(exc).__name__,
+                    }
+
         rows = []
         quarantined_rows = []
         for index, deal in enumerate(deals):
@@ -228,6 +286,7 @@ def collect_history(mt5: Any, args: argparse.Namespace) -> dict[str, Any]:
             },
             "symbol": symbol_metadata,
             "apiReturnedRowCount": len(deals),
+            "historyDealsTotalDiagnostic": history_deals_total_diagnostic,
             "sourceRowCount": len(deals) if position_id is not None else len(rows),
             "rows": rows,
             "quarantinedRows": quarantined_rows,
