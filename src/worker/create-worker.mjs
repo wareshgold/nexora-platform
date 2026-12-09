@@ -5,6 +5,7 @@ import { createAdminAuthorizationMiddleware } from "../security/admin-authorizat
 import { createGoldReportingAdminRoutes } from "../reporting/mt5-history-admin-route.mjs";
 import { createRunnerLifecycleEventAdminRoutes } from "../reporting/runner-lifecycle-event-admin-route.mjs";
 import { createTelegramOutboxDeliveryAdminRoutes } from "../signals/telegram-outbox-delivery-adapter.mjs";
+import { createPublicationApprovalAdminRoutes } from "../signals/publication-approval-admin-route.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -32,7 +33,10 @@ export function createNexoraWorker(options) {
   const telegramOutboxRoutes = options.enableTelegramOutboxDelivery === true
     ? createTelegramOutboxDeliveryAdminRoutes(options.telegramOutboxDeliveryOptions)
     : {};
-  const adminRoutes = { ...reportingRoutes, ...telegramOutboxRoutes, ...(options.adminRoutes ?? {}) };
+  const publicationApprovalRoutes = options.enablePublicationApproval === true
+    ? createPublicationApprovalAdminRoutes(options.publicationApprovalOptions)
+    : {};
+  const adminRoutes = { ...reportingRoutes, ...telegramOutboxRoutes, ...publicationApprovalRoutes, ...(options.adminRoutes ?? {}) };
 
   return {
     async fetch(request, env) {
