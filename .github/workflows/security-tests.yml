@@ -1,4 +1,5 @@
 name: Security and signal safety tests
+# Research E2E lab branch: full suite remains synthetic and local-D1 only.
 
 on:
   pull_request:
@@ -10,6 +11,7 @@ on:
       - test/bilingual-gold-view-model-contract-20261208
       - feature/gold-account-report-view-model-20261208
       - research/mt5-history-snapshot-completeness-contract-20261208
+      - research/gold-report-repository-validator-bridge-20261209
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -42,6 +44,7 @@ on:
       - "feature/gold-account-report-view-model-*"
       - "research/mt5-history-snapshot-completeness-*"
       - "research/gold-report-repository-validator-bridge-*"
+      - "research/gold-report-outbox-receipt-e2e-lab-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
