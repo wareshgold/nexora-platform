@@ -14,6 +14,8 @@ on:
       - research/gold-report-repository-validator-bridge-20261209
       - research/gold-report-outbox-receipt-e2e-lab-20261209
       - research/mt5-history-deal-count-diagnostic-20261209
+      - research/telegram-outbox-delivery-adapter-20261209
+      - research/durable-publication-authorization-20261209
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -48,6 +50,8 @@ on:
       - "research/gold-report-repository-validator-bridge-*"
       - "research/gold-report-outbox-receipt-e2e-lab-*"
       - "research/mt5-history-deal-count-diagnostic-*"
+      - "research/telegram-outbox-delivery-adapter-*"
+      - "research/durable-publication-authorization-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
