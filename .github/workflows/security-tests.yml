@@ -19,6 +19,7 @@ on:
       - research/admin-publication-approval-evidence-20261209
       - research/admin-publication-approval-workflow-20261209
       - research/signal-publication-filter-policy-20261209
+      - research/signal-publication-preview-harness-20261209
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -27,6 +28,7 @@ on:
       - "src/signals/**"
       - "src/reporting/**"
       - "scripts/reporting/**"
+      - "scripts/signals/**"
       - "db/migrations/**"
       - "tests/security/**"
       - "tests/signals/**"
