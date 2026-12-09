@@ -28,6 +28,7 @@ on:
       - "src/signals/**"
       - "src/reporting/**"
       - "scripts/reporting/**"
+      - "scripts/signals/**"
       - "db/migrations/**"
       - "tests/security/**"
       - "tests/signals/**"
