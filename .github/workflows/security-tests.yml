@@ -12,6 +12,7 @@ on:
       - feature/gold-account-report-view-model-20261208
       - research/mt5-history-snapshot-completeness-contract-20261208
       - research/gold-report-repository-validator-bridge-20261209
+      - research/mt5-history-deal-count-diagnostic-20261209
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -45,6 +46,7 @@ on:
       - "research/mt5-history-snapshot-completeness-*"
       - "research/gold-report-repository-validator-bridge-*"
       - "research/gold-report-outbox-receipt-e2e-lab-*"
+      - "research/mt5-history-deal-count-diagnostic-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
