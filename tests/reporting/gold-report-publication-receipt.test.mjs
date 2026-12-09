@@ -132,6 +132,15 @@ test("response body hash and receive timestamp are cryptographically bound into 
   assert.equal(confirm(changedTime).state, "BLOCKED_PUBLICATION_RECEIPT_BINDING_INVALID");
 });
 
+test("candidate content and validation digests are explicitly bound to the receipt", () => {
+  const changedCandidate = fixture(); changedCandidate.receipt.candidateContentDigest = "9".repeat(64);
+  assert.equal(confirm(changedCandidate).state, "BLOCKED_PUBLICATION_RECEIPT_BINDING_INVALID");
+  const changedValidation = fixture(); changedValidation.receipt.validationDigest = "9".repeat(64);
+  assert.equal(confirm(changedValidation).state, "BLOCKED_PUBLICATION_RECEIPT_BINDING_INVALID");
+  const invalidCandidateDigest = fixture(); invalidCandidateDigest.validation.candidateContentDigest = "not-a-sha256";
+  assert.equal(confirm(invalidCandidateDigest).state, "BLOCKED_CANDIDATE_OR_PUBLICATION_ELIGIBILITY_INVALID");
+});
+
 test("tampered or mismatched receipt and storage evidence cannot confirm publication", () => {
   const input = fixture();
   input.receipt.telegramMessageId = 999;

@@ -32,6 +32,9 @@ export function validateGoldReportPublicationReceipt(input = {}) {
   }
   if (validation.state !== "REVISION_CANDIDATE_VALIDATED_NOT_PUBLISHABLE" ||
       validation.candidateValidated !== true ||
+      !text(validation.candidateId) ||
+      !sha(validation.candidateContentDigest) ||
+      !text(validation.priorReportId) ||
       !sha(validation.validationDigest) ||
       eligibility.state !== "ELIGIBLE_FOR_SEPARATE_PUBLICATION_AUTHORIZATION" ||
       eligibility.publicationReady !== true ||
@@ -90,6 +93,8 @@ export function validateGoldReportPublicationReceipt(input = {}) {
       !utc(receipt.responseReceivedAtUtc) ||
       !sha(receipt.responseBodySha256) ||
       receipt.candidateId !== validation.candidateId ||
+      receipt.candidateContentDigest !== validation.candidateContentDigest ||
+      receipt.validationDigest !== validation.validationDigest ||
       receipt.authorizationId !== authorization.authorizationId ||
       receipt.deliveryId !== identity.deliveryId ||
       receipt.attemptId !== identity.attemptId ||

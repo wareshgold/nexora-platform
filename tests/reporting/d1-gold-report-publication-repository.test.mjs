@@ -241,6 +241,13 @@ test("repository revalidates Telegram identity and receipt binding before any wr
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_supersession_events").get().n, 0);
 });
 
+test("repository rejects a receipt whose candidate content digest differs from validation", async () => {
+  const { sqlite, repo, input } = fixture();
+  const changed = { ...input, publicationEvidence: { ...input.publicationEvidence, receipt: { ...input.publicationEvidence.receipt, candidateContentDigest: h("9") } } };
+  await assert.rejects(() => repo.commitPublicationAndSupersession(changed), /publication_receipt_validation_failed:BLOCKED_PUBLICATION_RECEIPT_BINDING_INVALID/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM gold_report_publication_receipts").get().n, 0);
+});
+
 test("repository rejects changed response hash when receipt binding digest is not recomputed", async () => {
   const { sqlite, repo, input } = fixture();
   const changed = { ...input, publicationEvidence: { ...input.publicationEvidence, receipt: { ...input.publicationEvidence.receipt, responseBodySha256: h("9") } } };
