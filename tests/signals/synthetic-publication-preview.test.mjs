@@ -36,6 +36,7 @@ test("preview labels synthetic data and independently resolves interleaved signa
   assert.equal(s3000.bestOutcome.highestRrReached, 4);
   assert.equal(s3000.bestOutcome.resultPips, 45);
   assert.equal(s3000.bestOutcome.ignoredLaterStopLoss, true);
+  assert.equal(s3000.publication.outcome.postRrStopLossObservationIgnored, true);
   assert.equal(s3000.publication.publicIndividual.eligible, true);
   const s3001 = preview.signals.find((item) => item.signalId === "3001");
   assert.equal(s3001.bestOutcome.kind, "LOSS");
