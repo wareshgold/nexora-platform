@@ -58,10 +58,10 @@ class JsonlRelayCoreTests(unittest.TestCase):
 
     def test_checkpoint_identity_and_truncation_guards(self):
         checkpoint = make_checkpoint(source_path="synthetic/events.jsonl", source_identity="file-1",
-            consumed_offset=12, consumed_prefix_sha256=hashlib.sha256(b"prefix").hexdigest(),
+            consumed_offset=6, consumed_prefix_sha256=hashlib.sha256(b"prefix").hexdigest(),
             last_batch_id="b" * 64, last_batch_count=2)
         validate_checkpoint(checkpoint, source_path="synthetic/events.jsonl",
-                            source_identity="file-1", current_size=12)
+                            source_identity="file-1", current_size=6)
         verify_consumed_prefix(checkpoint, b"prefix" + b"\x00" * 6)
         with self.assertRaisesRegex(RelaySafetyError, "consumed_prefix_mutated"):
             verify_consumed_prefix(checkpoint, b"mutated" + b"\x00" * 5)
@@ -70,7 +70,7 @@ class JsonlRelayCoreTests(unittest.TestCase):
                                 source_identity="file-2", current_size=20)
         with self.assertRaisesRegex(RelaySafetyError, "source_truncated"):
             validate_checkpoint(checkpoint, source_path="synthetic/events.jsonl",
-                                source_identity="file-1", current_size=11)
+                                source_identity="file-1", current_size=5)
 
     def test_checkpoint_atomic_write_round_trip(self):
         checkpoint = make_checkpoint(source_path="synthetic/events.jsonl", source_identity="file-1",
