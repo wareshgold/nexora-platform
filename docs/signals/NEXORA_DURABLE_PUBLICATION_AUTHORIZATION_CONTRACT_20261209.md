@@ -17,7 +17,7 @@ The binding covers:
 - SHA-256 digest of the independently retained human-approval evidence.
 - Authorization and expiry timestamps.
 
-A unique delivery constraint prevents the same authorization ledger from being rebound to a different delivery. A separate immutable reservation row records the first successful authorization check before the adapter claims an attempt.
+A unique delivery constraint prevents the same authorization ledger from being rebound to a different delivery. A separate immutable reservation row records the first successful authorization check. The adapter then uses `claimAuthorizedDelivery`, which checks the ACTIVE authorization and exact reservation in the same SQL statement that changes the Outbox row to `SENDING`; a revocation committed before that atomic claim blocks the send.
 
 ## Repository operations
 
@@ -25,6 +25,7 @@ A unique delivery constraint prevents the same authorization ledger from being r
 - `reserveForDelivery`: checks the complete context, requires an active authorization, and creates one durable reservation. Concurrent identical calls converge on the same reservation; a different delivery cannot reuse it.
 - `revokeAuthorization`: permits only the one-way `ACTIVE → REVOKED` transition. A revoked approval is denied on every subsequent authorization check, including after a prior reservation.
 - DB triggers make approval identity immutable, reservations append-only, and audit rows append-only.
+- The Outbox authorized-claim query requires the same delivery ID and idempotency key, and verifies the authorization is still ACTIVE at claim time. A revocation committed after the claim does not retroactively cancel an already-claimed send attempt; it blocks any later retry.
 
 An approval that expires before its first reservation cannot be used. Once bound, the same approval may authorize a later retry of that same delivery after a definite Telegram rate-limit rejection, even if its original expiry time has passed. Revocation always blocks subsequent retries. The adapter continues to send only once per invocation and does not retry UNKNOWN outcomes.
 
@@ -57,7 +58,7 @@ Do not expose `createAuthorization` as a generic API, accept an arbitrary client
 
 ## Validation boundary
 
-Synthetic tests use in-memory SQLite and the real migration/repository SQL. They cover exact binding, payload/source/destination mismatch, competing reservation calls, idempotent reservation, expiry, revocation, append-only constraints, and Admin principal handoff.
+Synthetic tests use in-memory SQLite and the real migration/repository SQL. They cover exact binding, payload/source/destination mismatch, competing reservation calls, idempotent reservation, expiry, revocation, append-only constraints, Admin principal handoff, and the atomic Outbox claim/revocation race.
 
 No Telegram API, remote D1, active Worker, production Admin account, customer channel, MT5/Runner, or deployment is accessed.
 
