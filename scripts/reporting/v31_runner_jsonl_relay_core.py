@@ -176,21 +176,42 @@ def checkpoint_after_complete_ack(*, current_checkpoint: dict[str, Any] | None,
     if not isinstance(events, list) or not isinstance(relay, dict) or not events:
         raise RelaySafetyError("invalid_inflight_batch")
     batch_id = relay.get("batchId")
+    start_offset = relay.get("startOffset")
     end_offset = relay.get("endOffset")
-    if not isinstance(batch_id, str) or len(batch_id) != 64:
+    relay_source = relay.get("sourceIdentity")
+    event_hashes = relay.get("eventSha256")
+    if not isinstance(batch_id, str) or len(batch_id) != 64 or any(c not in "0123456789abcdef" for c in batch_id):
         raise RelaySafetyError("invalid_inflight_batch_id")
-    if not isinstance(end_offset, int) or isinstance(end_offset, bool) or end_offset < 0:
+    if not isinstance(start_offset, int) or isinstance(start_offset, bool) or start_offset < 0:
+        raise RelaySafetyError("invalid_inflight_batch_start_offset")
+    if not isinstance(end_offset, int) or isinstance(end_offset, bool) or end_offset <= start_offset:
         raise RelaySafetyError("invalid_inflight_batch_end_offset")
+    if relay_source != source_identity or relay.get("framingMode") != FRAMING_MODE:
+        raise RelaySafetyError("inflight_batch_source_or_framing_mismatch")
+    if (not isinstance(event_hashes, list) or len(event_hashes) != len(events) or
+        any(not isinstance(value, str) or len(value) != 64 or
+            any(c not in "0123456789abcdef" for c in value) for value in event_hashes)):
+        raise RelaySafetyError("invalid_inflight_event_hashes")
+    batch_material = {"sourceIdentity": relay_source, "startOffset": start_offset,
+                      "endOffset": end_offset, "eventSha256": event_hashes}
+    expected_batch_id = hashlib.sha256(json.dumps(
+        batch_material, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    ).hexdigest()
+    if batch_id != expected_batch_id:
+        raise RelaySafetyError("inflight_batch_id_mismatch")
     if len(consumed_prefix) != end_offset:
         raise RelaySafetyError("consumed_prefix_length_mismatch")
     if not acknowledgement_is_complete(http_status, response, len(events)):
         raise RelaySafetyError("batch_acknowledgement_incomplete")
-    if current_checkpoint is not None:
+    if current_checkpoint is None:
+        if start_offset != 0:
+            raise RelaySafetyError("initial_batch_must_start_at_zero")
+    else:
         validate_checkpoint(current_checkpoint, source_path=source_path,
                             source_identity=source_identity, current_size=end_offset)
-        if current_checkpoint["consumedOffset"] > end_offset:
-            raise RelaySafetyError("checkpoint_would_move_backwards")
-        verify_consumed_prefix(current_checkpoint, consumed_prefix[:current_checkpoint["consumedOffset"]])
+        if current_checkpoint["consumedOffset"] != start_offset:
+            raise RelaySafetyError("batch_start_must_match_checkpoint_offset")
+        verify_consumed_prefix(current_checkpoint, consumed_prefix[:start_offset])
     return make_checkpoint(
         source_path=source_path,
         source_identity=source_identity,
