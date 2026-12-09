@@ -18,6 +18,7 @@ on:
       - research/durable-publication-authorization-20261209
       - research/admin-publication-approval-evidence-20261209
       - research/admin-publication-approval-workflow-20261209
+      - research/signal-publication-filter-policy-20261209
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -56,6 +57,7 @@ on:
       - "research/durable-publication-authorization-*"
       - "research/admin-publication-approval-evidence-*"
       - "research/admin-publication-approval-workflow-*"
+      - "research/signal-publication-filter-policy-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
