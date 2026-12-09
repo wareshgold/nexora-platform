@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-repository.mjs";
+import { D1PublicationAuthorizationRepository } from "../../src/signals/d1-publication-authorization-repository.mjs";
 import { createTelegramOutboxDeliveryAdminRoute, deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
 
 const migrations = await Promise.all([
   "../../db/migrations/0004_signal_publication_outbox.sql",
   "../../db/migrations/0005_signal_publication_attempt_ledger.sql",
   "../../db/migrations/0006_attempt_ledger_evidence_transition_guard.sql",
+  "../../db/migrations/0010_durable_publication_authorization.sql",
 ].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
 
 function makeD1() {
@@ -79,14 +81,26 @@ function acceptedResponse(chatId = -1001234567890, messageId = 78123) {
   }), { status: 200 });
 }
 
-const common = (db, repository, idempotencyKey, fetchImpl, authorizeDelivery = async () => true) => ({
+const common = (db, repository, idempotencyKey, fetchImpl, authorizeDelivery = null) => ({
   db,
   repository,
   idempotencyKey,
   botToken: "123456789:synthetic_test_token_value",
   destinationChatIds: { PUBLIC_FA: "-1001234567890" },
   fetchImpl,
-  authorizeDelivery,
+  authorizeDelivery: authorizeDelivery ?? (async (context) => {
+    const authorization = new D1PublicationAuthorizationRepository(db, {
+      now: () => "2026-12-09T09:00:00.000Z",
+      newId: (() => { let id = 0; return () => "adapter-auth-" + (++id); })(),
+    });
+    await authorization.createAuthorization({
+      ...context,
+      authorizedByPrincipalId: "owner-principal-001",
+      approvalEvidenceSha256: "a".repeat(64),
+      expiresAtUtc: "2026-12-09T10:00:00.000Z",
+    });
+    return authorization.reserveForDelivery(context, "owner-principal-001");
+  }),
 });
 
 test("authorized delivery sends once and records exact Telegram identity and response digest", async () => {
@@ -267,5 +281,44 @@ test("Admin route passes the authenticated principal and D1 binding to the publi
     assert.equal(observed[0].adminContext.principalId, "owner-principal-001");
     assert.equal(observed[0].adminContext.roles.includes("owner"), true);
     assert.equal(observed[0].db, ctx.db);
+  } finally { ctx.sqlite.close(); }
+});
+
+
+test("authorization revoked after reservation but before Outbox claim prevents network send", async () => {
+  const ctx = setup();
+  try {
+    const key = await reserve(ctx.repository);
+    let calls = 0;
+    const result = await deliverTelegramOutboxItem(common(
+      ctx.db, ctx.repository, key,
+      async () => { calls += 1; return acceptedResponse(); },
+      async (deliveryContext) => {
+        const authorization = new D1PublicationAuthorizationRepository(ctx.db, {
+          now: () => "2026-12-09T09:00:00.000Z",
+          newId: () => "revocation-race-authorization",
+        });
+        const created = await authorization.createAuthorization({
+          ...deliveryContext,
+          authorizedByPrincipalId: "owner-principal-001",
+          approvalEvidenceSha256: "b".repeat(64),
+          expiresAtUtc: "2026-12-09T10:00:00.000Z",
+        });
+        assert.equal(await authorization.reserveForDelivery(deliveryContext, "owner-principal-001"), true);
+        assert.equal(await authorization.revokeAuthorization({
+          authorizationId: created.authorizationId,
+          revokedByPrincipalId: "owner-principal-001",
+          reason: "revoked_before_atomic_claim",
+        }), true);
+        return true;
+      },
+    ));
+    assert.equal(result.state, "NOT_CLAIMED");
+    assert.equal(calls, 0);
+    const row = await ctx.db.prepare(
+      "SELECT status,attempts FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(row.status, "RESERVED");
+    assert.equal(row.attempts, 0);
   } finally { ctx.sqlite.close(); }
 });
