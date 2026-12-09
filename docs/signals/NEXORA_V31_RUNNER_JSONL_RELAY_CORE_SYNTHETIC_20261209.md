@@ -20,6 +20,8 @@ The existing export extractor scans mixed/pretty JSON objects and is not silentl
 - Fail-closed checkpoint transition: timeout, non-2xx, 207, partial acceptance, or malformed acknowledgement yields no new checkpoint.
 - Deterministic retry identity: rebuilding the same source byte range produces the same batch ID and payload; a complete duplicate acknowledgement can safely advance the cursor.
 - Existing consumed-prefix fingerprint is re-verified before a later batch can advance the cursor.
+- Cursor transitions require exact continuity: the first batch starts at byte 0, and every later batch starts exactly at the previously acknowledged offset.
+- In-flight source identity, framing mode, event-hash list, offsets, and deterministic batch ID are checked before checkpoint advancement.
 - Checkpoint schema validation, consumed-prefix SHA-256 mutation detection, and atomic local checkpoint writer.
 
 ## Deliberate limitations
