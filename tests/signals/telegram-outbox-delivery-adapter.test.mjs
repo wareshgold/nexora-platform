@@ -355,6 +355,7 @@ test("isolated Admin route completes Outbox-to-mock-Telegram delivery using dura
         createD1PublicationAuthorizationGuard({
           db,
           reservedByPrincipalId: adminContext.principalId,
+          now: () => "2026-12-09T09:00:00.000Z",
         })(deliveryContext),
       fetchImpl: async () => { sendCalls += 1; return acceptedResponse(); },
     });
