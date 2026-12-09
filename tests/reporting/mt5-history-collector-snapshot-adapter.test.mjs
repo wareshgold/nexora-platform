@@ -20,9 +20,11 @@ function envelope({ from = 100, to = 200, rows = [], overrides = {} } = {}) {
     },
     account, symbol: { name: scope.symbol, digits: 2 },
     apiReturnedRowCount: rows.length, sourceRowCount: rows.length, rows, quarantinedRows: [],
+    historyDealsGetCapturedAtUtc: "2026-12-09T00:00:00.000Z",
     historyDealsTotalDiagnostic: {
       status: "MATCH", apiTotal: rows.length,
       historyDealsGetReturnedCount: rows.length, difference: 0,
+      capturedAtUtc: "2026-12-09T00:00:00.001Z",
     },
     terminal: { build: 5500, connected: true },
     ...overrides,
