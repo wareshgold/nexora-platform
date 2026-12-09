@@ -164,7 +164,7 @@ export class D1PublicationAuthorizationRepository {
 }
 
 /** Bind an existing approval to one delivery before the adapter claims its Outbox attempt. */
-export function createD1PublicationAuthorizationGuard({ db, reservedByPrincipalId }) {
-  const repository = new D1PublicationAuthorizationRepository(db);
+export function createD1PublicationAuthorizationGuard({ db, reservedByPrincipalId, now, newId }) {
+  const repository = new D1PublicationAuthorizationRepository(db, { now, newId });
   return (deliveryContext) => repository.reserveForDelivery(deliveryContext, reservedByPrincipalId);
 }
