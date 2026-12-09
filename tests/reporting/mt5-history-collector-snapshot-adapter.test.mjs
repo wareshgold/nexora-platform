@@ -20,6 +20,10 @@ function envelope({ from = 100, to = 200, rows = [], overrides = {} } = {}) {
     },
     account, symbol: { name: scope.symbol, digits: 2 },
     apiReturnedRowCount: rows.length, sourceRowCount: rows.length, rows, quarantinedRows: [],
+    historyDealsTotalDiagnostic: {
+      status: "MATCH", apiTotal: rows.length,
+      historyDealsGetReturnedCount: rows.length, difference: 0,
+    },
     terminal: { build: 5500, connected: true },
     ...overrides,
   };
@@ -70,6 +74,31 @@ test("preserves total API response count separately from exact-symbol rows", () 
   const result = validateMt5CollectorSnapshot(source);
   assert.equal(result.state, "STRUCTURALLY_COVERED_UNATTESTED");
   assert.equal(result.historySnapshotComplete, false);
+});
+
+test("history_deals_total mismatch blocks snapshot use without claiming source completeness", () => {
+  const source = input([{ from: 100, to: 200, rows: [deal(1, 120)] }]);
+  const parsed = JSON.parse(source.rawExports[0].content);
+  parsed.historyDealsTotalDiagnostic = {
+    status: "MISMATCH", apiTotal: 2,
+    historyDealsGetReturnedCount: 1, difference: 1,
+  };
+  source.rawExports[0].content = JSON.stringify(parsed);
+  source.manifest.exports[0].byteLength = Buffer.byteLength(source.rawExports[0].content, "utf8");
+  source.manifest.exports[0].sha256 = createHash("sha256").update(source.rawExports[0].content, "utf8").digest("hex");
+  assert.equal(validateMt5CollectorSnapshot(source).state, "BLOCKED_HISTORY_DEALS_TOTAL_MISMATCH");
+});
+
+test("history_deals_total match must bind to the raw API response count", () => {
+  const source = input([{ from: 100, to: 200, rows: [deal(1, 120)] }]);
+  const parsed = JSON.parse(source.rawExports[0].content);
+  parsed.apiReturnedRowCount = 2;
+  parsed.historyDealsTotalDiagnostic.apiTotal = 1;
+  parsed.historyDealsTotalDiagnostic.historyDealsGetReturnedCount = 1;
+  source.rawExports[0].content = JSON.stringify(parsed);
+  source.manifest.exports[0].byteLength = Buffer.byteLength(source.rawExports[0].content, "utf8");
+  source.manifest.exports[0].sha256 = createHash("sha256").update(source.rawExports[0].content, "utf8").digest("hex");
+  assert.equal(validateMt5CollectorSnapshot(source).state, "BLOCKED_HISTORY_DEALS_TOTAL_DIAGNOSTIC_INCONSISTENT");
 });
 
 test("invalid API response count smaller than exact-symbol rows blocks", () => {
