@@ -70,7 +70,15 @@ export class D1PublicationAuthorizationRepository {
         await sha256Hex(approvalEvidenceJson) !== approvalEvidenceSha256) {
       throw new TypeError("approval_evidence_digest_or_canonical_json_mismatch");
     }
-    const authorizedAt = this.timestamp();
+    const expectedDeliveryStatus = input.expectedDeliveryStatus === undefined
+      ? null
+      : requiredString(input.expectedDeliveryStatus, "expected_delivery_status", 32);
+    if (expectedDeliveryStatus !== null && !["RESERVED", "FAILED_RETRYABLE"].includes(expectedDeliveryStatus)) {
+      throw new TypeError("invalid_expected_delivery_status");
+    }
+    const authorizedAt = input.authorizedAtUtc === undefined
+      ? this.timestamp()
+      : validUtc(input.authorizedAtUtc, "authorized_at_utc");
     const expiresAt = validUtc(input.expiresAtUtc, "expires_at_utc");
     if (Date.parse(expiresAt) <= Date.parse(authorizedAt)) {
       throw new TypeError("publication_authorization_expiry_must_be_future");
@@ -88,11 +96,12 @@ export class D1PublicationAuthorizationRepository {
         WHERE d.id=? AND d.idempotency_key=? AND d.destination_key=?
           AND e.source_system=? AND e.source_version=? AND e.source_event_id=?
           AND e.payload_sha256=?
-          AND d.status IN ('RESERVED','FAILED_RETRYABLE')
+          AND ((? IS NULL AND d.status IN ('RESERVED','FAILED_RETRYABLE')) OR d.status=?)
        RETURNING id`,
     ).bind(
       this.newId(), authorizedBy, approvalEvidenceSha256, approvalEvidenceJson, authorizedAt, expiresAt, authorizedAt,
       deliveryId, idempotencyKey, destinationKey, sourceSystem, sourceVersion, sourceEventId, payloadSha256,
+      expectedDeliveryStatus, expectedDeliveryStatus,
     ).first();
 
     if (!result) throw new Error("publication_authorization_delivery_mismatch_or_not_eligible");
