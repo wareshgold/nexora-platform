@@ -59,6 +59,27 @@ export function validateMt5CollectorSnapshot(input) {
     if (envelope.status === "SOURCE_ERROR") {
       return blocked("BLOCKED_SOURCE_ERROR");
     }
+    const countDiagnostic = envelope.historyDealsTotalDiagnostic;
+    if (countDiagnostic !== undefined) {
+      if (!isRecord(countDiagnostic) ||
+          !["MATCH", "MISMATCH", "SOURCE_ERROR", "CALL_EXCEPTION",
+            "INVALID_RESULT", "API_METHOD_UNAVAILABLE"].includes(countDiagnostic.status)) {
+        return blocked("BLOCKED_HISTORY_DEALS_TOTAL_DIAGNOSTIC_INVALID");
+      }
+      if (countDiagnostic.status === "MISMATCH") {
+        return blocked("BLOCKED_HISTORY_DEALS_TOTAL_MISMATCH");
+      }
+      if (countDiagnostic.status === "INVALID_RESULT") {
+        return blocked("BLOCKED_HISTORY_DEALS_TOTAL_INVALID_RESULT");
+      }
+      if (countDiagnostic.status === "MATCH" &&
+          (!Number.isSafeInteger(countDiagnostic.apiTotal) ||
+           countDiagnostic.apiTotal !== envelope.apiReturnedRowCount ||
+           countDiagnostic.historyDealsGetReturnedCount !== envelope.apiReturnedRowCount ||
+           countDiagnostic.difference !== 0)) {
+        return blocked("BLOCKED_HISTORY_DEALS_TOTAL_DIAGNOSTIC_INCONSISTENT");
+      }
+    }
     if (envelope.query.kind !== "TIME_INTERVAL" ||
         envelope.query.request_timezone !== "UTC" ||
         envelope.query.returned_timestamp_basis !== "UNVERIFIED_PRESERVE_RAW" ||
