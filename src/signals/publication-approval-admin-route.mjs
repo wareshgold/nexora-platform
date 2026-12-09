@@ -194,6 +194,8 @@ export function createPublicationApprovalAdminRoutes(options = {}) {
             sourceEventId: candidate.sourceEventId,
             payloadSha256: candidate.payloadSha256,
             authorizedByPrincipalId: context.principalId,
+            authorizedAtUtc: approvedAtUtc,
+            expectedDeliveryStatus: candidate.status,
             approvalEvidenceJson,
             approvalEvidenceSha256,
             expiresAtUtc,
