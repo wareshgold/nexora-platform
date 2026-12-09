@@ -256,7 +256,7 @@ export function createTelegramOutboxDeliveryAdminRoute(options = {}) {
             VIP_EN: env.TELEGRAM_VIP_EN_CHAT_ID,
           },
           fetchImpl,
-          authorizeDelivery: options.authorizeDelivery,
+          authorizeDelivery: (deliveryContext) => options.authorizeDelivery(deliveryContext, context, env.DB),
         });
         const status = ["SENT", "SENT_RECONCILED"].includes(result.state) ? 200
           : result.state === "NOT_AUTHORIZED" ? 403
