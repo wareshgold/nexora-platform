@@ -17,6 +17,7 @@ const migrations = migrationPaths.map((path) =>
   readFileSync(new URL(path, import.meta.url), "utf8")
 );
 const h = (char) => char.repeat(64);
+const isoUtc = (value) => value.toISOString().replace(".000Z", "Z");
 const sha256 = (value) => createHash("sha256").update(value, "utf8").digest("hex");
 function stable(value) {
   if (Array.isArray(value)) return "[" + value.map(stable).join(",") + "]";
@@ -168,7 +169,7 @@ test("synthetic report traverses Outbox, Attempt, mock Telegram acceptance, Rece
     const validationDigest = h("d");
     const authorizationId = "synthetic-authorization-02";
     const receiptId = "synthetic-receipt-02";
-    const responseReceivedAtUtc = new Date(clock).toISOString();
+    const responseReceivedAtUtc = isoUtc(new Date(clock));
     const validation = {
       state: "REVISION_CANDIDATE_VALIDATED_NOT_PUBLISHABLE",
       candidateValidated: true,
@@ -190,7 +191,7 @@ test("synthetic report traverses Outbox, Attempt, mock Telegram acceptance, Rece
       mayPublish: true,
       authorizationId,
       authorizedBy: "synthetic-test-owner",
-      authorizedAtUtc: "2026-12-09T08:00:00.000Z",
+      authorizedAtUtc: "2026-12-09T08:00:00Z",
       candidateId,
       validationDigest,
       publicationEvidenceDigest: eligibility.publicationEvidenceDigest,
@@ -227,7 +228,7 @@ test("synthetic report traverses Outbox, Attempt, mock Telegram acceptance, Rece
       storageRecordId: "synthetic-storage-record-02",
       commitId: "synthetic-storage-commit-02",
       attestorId: "synthetic-local-d1-test-adapter",
-      storedAtUtc: new Date(clock + 1_000).toISOString(),
+      storedAtUtc: isoUtc(new Date(clock + 1_000)),
       receiptId,
       receiptBindingDigest: receipt.bindingDigest,
       storageEvidenceDigest: h("2"),
@@ -261,7 +262,7 @@ test("synthetic report traverses Outbox, Attempt, mock Telegram acceptance, Rece
         publicationStatus: "PUBLISHED",
       },
       eventId: "synthetic-report-supersession-event-02",
-      occurredAtUtc: new Date(clock + 2_000).toISOString(),
+      occurredAtUtc: isoUtc(new Date(clock + 2_000)),
     });
     assert.equal(committed.state, "COMMITTED_ATOMICALLY");
     assert.equal(mockSendCalls, 1, "only the explicit mock transport was invoked");
