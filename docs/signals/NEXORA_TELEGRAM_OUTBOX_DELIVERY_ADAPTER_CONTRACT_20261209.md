@@ -8,7 +8,7 @@
 
 This change adds a dependency-injected Telegram `sendMessage` transport adapter and an optional Admin route factory. It connects the existing D1 Outbox state machine to Telegram response classification without changing the Outbox schema or the active Worker.
 
-The route is deliberately **not registered by default**. A caller must explicitly pass the returned route registry through `createNexoraWorker({ adminRoutes })`. The route requires the existing Admin Access/session/CSRF middleware and the `owner` role.
+The route is deliberately **not registered by default**. It is registered only when `createNexoraWorker` receives `enableTelegramOutboxDelivery: true` and a valid `telegramOutboxDeliveryOptions.authorizeDelivery` callback. The route requires the existing Admin Access/session/CSRF middleware and the `owner` role. Missing the callback causes Worker construction to fail closed.
 
 ## Required publication authorization
 
@@ -75,7 +75,7 @@ The earlier one-message Persian public-channel smoke test is separate evidence t
 
 ## Explicit non-goals
 
-- No active Worker route registration.
+- No active Worker route registration or deployment. The isolated Worker supports explicit opt-in only.
 - No Cloudflare deployment or environment/secret changes.
 - No remote or production D1 migration.
 - No Telegram API call from tests.
