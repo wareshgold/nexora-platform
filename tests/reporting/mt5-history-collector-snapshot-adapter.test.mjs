@@ -86,6 +86,7 @@ test("history_deals_total mismatch blocks snapshot use without claiming source c
   parsed.historyDealsTotalDiagnostic = {
     status: "MISMATCH", apiTotal: 2,
     historyDealsGetReturnedCount: 1, difference: 1,
+    capturedAtUtc: "2026-12-09T00:00:00.001Z",
   };
   source.rawExports[0].content = JSON.stringify(parsed);
   source.manifest.exports[0].byteLength = Buffer.byteLength(source.rawExports[0].content, "utf8");
