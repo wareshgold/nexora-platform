@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-repository.mjs";
-import { D1PublicationAuthorizationRepository } from "../../src/signals/d1-publication-authorization-repository.mjs";
+import { createD1PublicationAuthorizationGuard, D1PublicationAuthorizationRepository } from "../../src/signals/d1-publication-authorization-repository.mjs";
 import { createTelegramOutboxDeliveryAdminRoute, deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
 
 const migrations = await Promise.all([
@@ -320,5 +320,67 @@ test("authorization revoked after reservation but before Outbox claim prevents n
     ).bind(key).first();
     assert.equal(row.status, "RESERVED");
     assert.equal(row.attempts, 0);
+  } finally { ctx.sqlite.close(); }
+});
+
+
+test("isolated Admin route completes Outbox-to-mock-Telegram delivery using durable human-approval evidence", async () => {
+  const ctx = setup();
+  try {
+    const key = await reserve(ctx.repository);
+    const delivery = await ctx.db.prepare(
+      `SELECT d.id AS deliveryId,d.idempotency_key AS idempotencyKey,
+              d.destination_key AS destinationKey,e.source_system AS sourceSystem,
+              e.source_version AS sourceVersion,e.source_event_id AS sourceEventId,
+              e.payload_sha256 AS payloadSha256
+         FROM signal_publication_deliveries d
+         JOIN signal_publication_events e ON e.id=d.signal_id
+        WHERE d.idempotency_key=?`,
+    ).bind(key).first();
+    const approvals = new D1PublicationAuthorizationRepository(ctx.db, {
+      now: () => "2026-12-09T09:00:00.000Z",
+      newId: () => "admin-route-approval-001",
+    });
+    await approvals.createAuthorization({
+      ...delivery,
+      authorizedByPrincipalId: "owner-principal-001",
+      approvalEvidenceSha256: "c".repeat(64),
+      expiresAtUtc: "2026-12-09T10:00:00.000Z",
+    });
+
+    let sendCalls = 0;
+    const route = createTelegramOutboxDeliveryAdminRoute({
+      repositoryFactory: () => ctx.repository,
+      authorizeDelivery: (deliveryContext, adminContext, db) =>
+        createD1PublicationAuthorizationGuard({
+          db,
+          reservedByPrincipalId: adminContext.principalId,
+        })(deliveryContext),
+      fetchImpl: async () => { sendCalls += 1; return acceptedResponse(); },
+    });
+    const response = await route.handler(new Request("https://isolated.example/admin/api/signals/outbox/deliver", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idempotencyKey: key }),
+    }), {
+      DB: ctx.db,
+      TELEGRAM_BOT_TOKEN: "123456789:synthetic_test_token_value",
+      TELEGRAM_PUBLIC_FA_CHAT_ID: "-1001234567890",
+    }, {
+      permission: "signals:delivery:execute",
+      roles: ["owner"],
+      principalId: "owner-principal-001",
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(sendCalls, 1);
+    const body = await response.json();
+    assert.equal(body.state, "SENT");
+    const row = await ctx.db.prepare(
+      "SELECT status,telegram_chat_id,telegram_message_id FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(row.status, "SENT");
+    assert.equal(row.telegram_chat_id, "-1001234567890");
+    assert.equal(row.telegram_message_id, "78123");
   } finally { ctx.sqlite.close(); }
 });
