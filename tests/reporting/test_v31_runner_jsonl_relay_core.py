@@ -147,5 +147,19 @@ class JsonlRelayCoreTests(unittest.TestCase):
                 http_status=200, response=ack_two, consumed_prefix=b'X' + all_bytes[1:],
                 source_path="synthetic/events.jsonl", source_identity="synthetic-id")
 
+
+    def test_complete_ack_with_wrong_prefix_length_is_rejected(self):
+        raw = b'{"event":"A"}\\n'
+        records = parse_jsonl_chunk(raw, start_offset=0).records
+        payload = build_batch_payload(account=ACCOUNT, source_identity="synthetic-id",
+            framing_mode="JSONL", records=records)
+        ack = {"ok": True, "sourceStatus": "OK", "sourceReceived": 1,
+               "sourceAccepted": 1, "sourceQuarantined": 0,
+               "inserted": 1, "duplicates": 0, "conflicts": 0}
+        with self.assertRaisesRegex(RelaySafetyError, "consumed_prefix_length_mismatch"):
+            checkpoint_after_complete_ack(current_checkpoint=None, batch_payload=payload,
+                http_status=200, response=ack, consumed_prefix=raw[:-1],
+                source_path="synthetic/events.jsonl", source_identity="synthetic-id")
+
 if __name__ == "__main__":
     unittest.main()
