@@ -72,6 +72,34 @@ export function validateMt5CollectorSnapshot(input) {
         !Array.isArray(envelope.quarantinedRows)) {
       return blocked("BLOCKED_COLLECTOR_ENVELOPE_MISMATCH");
     }
+    const countDiagnostic = envelope.historyDealsTotalDiagnostic;
+    if (countDiagnostic !== undefined) {
+      if (!isRecord(countDiagnostic) ||
+          !["MATCH", "MISMATCH", "SOURCE_ERROR", "CALL_EXCEPTION",
+            "INVALID_RESULT", "API_METHOD_UNAVAILABLE"].includes(countDiagnostic.status) ||
+          typeof envelope.historyDealsGetCapturedAtUtc !== "string" ||
+          !envelope.historyDealsGetCapturedAtUtc.endsWith("Z") ||
+          !Number.isFinite(Date.parse(envelope.historyDealsGetCapturedAtUtc)) ||
+          (countDiagnostic.status !== "API_METHOD_UNAVAILABLE" &&
+            (typeof countDiagnostic.capturedAtUtc !== "string" ||
+             !countDiagnostic.capturedAtUtc.endsWith("Z") ||
+             !Number.isFinite(Date.parse(countDiagnostic.capturedAtUtc))))) {
+        return blocked("BLOCKED_HISTORY_DEALS_TOTAL_DIAGNOSTIC_INVALID");
+      }
+      if (countDiagnostic.status === "MISMATCH") {
+        return blocked("BLOCKED_HISTORY_DEALS_TOTAL_MISMATCH");
+      }
+      if (countDiagnostic.status === "INVALID_RESULT") {
+        return blocked("BLOCKED_HISTORY_DEALS_TOTAL_INVALID_RESULT");
+      }
+      if (countDiagnostic.status === "MATCH" &&
+          (!Number.isSafeInteger(countDiagnostic.apiTotal) ||
+           countDiagnostic.apiTotal !== envelope.apiReturnedRowCount ||
+           countDiagnostic.historyDealsGetReturnedCount !== envelope.apiReturnedRowCount ||
+           countDiagnostic.difference !== 0)) {
+        return blocked("BLOCKED_HISTORY_DEALS_TOTAL_DIAGNOSTIC_INCONSISTENT");
+      }
+    }
 
     const rowCount = envelope.rows.length;
     if (metadata.rowCount !== rowCount) {
