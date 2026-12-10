@@ -290,3 +290,67 @@ jobs:
           fi
           echo "D1_LOCAL_RUNNER_EVENT_EVIDENCE_SMOKE=PASS"
           echo "D1_LOCAL_RUNNER_EVENT_IMMUTABILITY=PASS"
+
+      - name: Validate durable Runner source records, quarantine, and complete receipts in isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-runner-source-evidence"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-evidence-local-smoke.sql
+
+          set +e
+          SOURCE_UPDATE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-record-update-reject.sql 2>&1)"
+          SOURCE_UPDATE_STATUS=$?
+          SOURCE_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-record-delete-reject.sql 2>&1)"
+          SOURCE_DELETE_STATUS=$?
+          QUARANTINE_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-quarantine-delete-reject.sql 2>&1)"
+          QUARANTINE_DELETE_STATUS=$?
+          RECEIPT_UPDATE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-batch-receipt-update-reject.sql 2>&1)"
+          RECEIPT_UPDATE_STATUS=$?
+          BATCH_CONFLICT_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-batch-conflict-delete-reject.sql 2>&1)"
+          BATCH_CONFLICT_DELETE_STATUS=$?
+          set -e
+
+          if [ "${SOURCE_UPDATE_STATUS}" -eq 0 ] || ! grep -q "runner_source_record_evidence_immutable" <<< "${SOURCE_UPDATE_OUTPUT}"; then
+            printf '%s\\n' "${SOURCE_UPDATE_OUTPUT}"
+            echo "Expected source record update rejection was not observed."
+            exit 1
+          fi
+          if [ "${SOURCE_DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_source_record_evidence_immutable" <<< "${SOURCE_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${SOURCE_DELETE_OUTPUT}"
+            echo "Expected source record delete rejection was not observed."
+            exit 1
+          fi
+          if [ "${QUARANTINE_DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_source_record_quarantine_append_only" <<< "${QUARANTINE_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${QUARANTINE_DELETE_OUTPUT}"
+            echo "Expected quarantine delete rejection was not observed."
+            exit 1
+          fi
+          if [ "${RECEIPT_UPDATE_STATUS}" -eq 0 ] || ! grep -q "runner_ingest_batch_receipts_immutable" <<< "${RECEIPT_UPDATE_OUTPUT}"; then
+            printf '%s\\n' "${RECEIPT_UPDATE_OUTPUT}"
+            echo "Expected batch receipt update rejection was not observed."
+            exit 1
+          fi
+          if [ "${BATCH_CONFLICT_DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_ingest_batch_conflicts_append_only" <<< "${BATCH_CONFLICT_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${BATCH_CONFLICT_DELETE_OUTPUT}"
+            echo "Expected batch conflict delete rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_RUNNER_SOURCE_RECORDS=PASS"
+          echo "D1_LOCAL_RUNNER_QUARANTINE=PASS"
+          echo "D1_LOCAL_RUNNER_BATCH_RECEIPTS=PASS"
+          echo "D1_LOCAL_RUNNER_SOURCE_IMMUTABILITY=PASS"
