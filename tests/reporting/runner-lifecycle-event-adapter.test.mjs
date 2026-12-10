@@ -152,3 +152,36 @@ test("matching numeric order and position IDs do not link without an explicit br
   assert.equal(linked.groups.length, 2);
   assert.equal(linked.unlinked, 2);
 });
+
+
+test("operator-supplied aligned-tail event-type distribution remains explicitly quarantined where unsupported", () => {
+  const counts = {
+    CANDIDATE: 7,
+    EXECUTION_BLOCKED: 2,
+    MT5_DEAL_HISTORY_QUERY_FAILED: 3,
+    ORDER_ATTEMPT: 7,
+    ORDER_RESULT: 7,
+    PENDING_ORDER_LIFECYCLE: 11,
+    PENDING_ORDER_TTL_SKIPPED: 2,
+    POSITION_LIFECYCLE: 10,
+    SESSION_GATE: 7,
+    TELEGRAM_DEAL_LIFECYCLE: 11,
+    TELEGRAM_DEAL_NOTIFICATION_DELIVERED: 1,
+    TELEGRAM_SIGNAL: 6,
+    TELEGRAM_SIGNAL_RETRY: 82,
+    TRAIL_DEFERRED: 14,
+    TRAIL_UPDATE: 6,
+  };
+  const synthetic = Object.entries(counts).flatMap(([event, count]) =>
+    Array.from({ length: count }, (_, index) => ({
+      event, symbol: "XAUUSD.ecn", synthetic_fixture: true, fixture_index: index,
+    })));
+  const result = adaptRunnerLifecycleEvents(synthetic);
+  assert.equal(result.received, 176);
+  assert.equal(result.accepted, 55);
+  assert.equal(result.quarantined.length, 121);
+  assert.equal(result.status, "PARTIAL");
+  assert.equal(result.quarantined.filter((item) => item.reason === "UNSUPPORTED_EVENT_TYPE").length, 121);
+  assert.equal(result.events.every((item) => item.rawEvent.synthetic_fixture === true), true);
+  assert.equal(result.quarantined.every((item) => item.rawEvent.synthetic_fixture === true), true);
+});

@@ -1,0 +1,1 @@
+UPDATE runner_ingest_batch_receipts SET conflicts=1 WHERE batch_id='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
