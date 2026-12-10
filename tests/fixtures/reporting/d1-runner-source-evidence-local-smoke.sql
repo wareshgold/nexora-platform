@@ -50,6 +50,19 @@ VALUES
    'synthetic-file-generation-001','JSONL',0,92,2,1,1,2,0,1,0,1,0,0,
    '2026-12-10T00:00:02.000Z');
 
+-- A same source identity/range with different bytes is retained as conflict evidence.
+INSERT INTO runner_source_record_conflicts
+  (server_namespace,account_fingerprint,source_identity,byte_start,byte_end,
+   existing_sha256,incoming_sha256,incoming_raw_record_bytes,batch_id,reason_code,detected_at)
+VALUES
+  ('CI-RUNNER-SERVER','sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+   'synthetic-file-generation-001',0,48,
+   'a30b00d2d186583b5d12b059e9dfed98f9823d96aed494eb4b39655e1f2e1fe4',
+   'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+   X'7b226576656e74223a22444946464552454e54227d0a',
+   'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+   'SOURCE_RANGE_PAYLOAD_MISMATCH','2026-12-10T00:00:02.500Z');
+
 -- A same-ID/different-digest attempt is retained as conflict evidence, not a second receipt.
 INSERT INTO runner_ingest_batch_conflicts
   (batch_id,existing_payload_sha256,incoming_payload_sha256,incoming_source_identity,
@@ -68,6 +81,7 @@ SELECT CASE WHEN
   AND (SELECT COUNT(*) FROM runner_source_record_quarantine)=1
   AND (SELECT COUNT(*) FROM runner_ingest_batch_receipts WHERE source_received=source_accepted+source_quarantined)=1
   AND (SELECT COUNT(*) FROM runner_ingest_batch_conflicts WHERE reason_code='BATCH_ID_PAYLOAD_MISMATCH')=1
+  AND (SELECT COUNT(*) FROM runner_source_record_conflicts WHERE reason_code='SOURCE_RANGE_PAYLOAD_MISMATCH')=1
   AND (SELECT hex(raw_record_bytes) FROM runner_source_record_evidence WHERE byte_start=0)=
       '7B226576656E74223A22545241494C5F555044415445222C2273796D626F6C223A225841555553442E65636E227D0D0A'
   AND (SELECT typeof(raw_record_bytes) FROM runner_source_record_evidence WHERE byte_start=0)='blob'
