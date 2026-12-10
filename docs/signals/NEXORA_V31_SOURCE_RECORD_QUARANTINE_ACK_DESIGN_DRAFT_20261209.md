@@ -91,3 +91,36 @@ A client may advance only after a complete HTTP 200 response whose batch identit
 ## 8. Non-authorization
 
 This draft does not authorize a migration, Worker route activation, D1 production write, credentials, live Runner file access, recurring relay, Telegram publication, PR merge, or any Runner/MT5 change. It does not make unsupported event types canonical or interpret their business meaning.
+
+## 8. Research schema implementation (migration 0009)
+
+The following storage decisions are now represented by the research-only migration
+`db/migrations/0009_runner_source_record_quarantine_receipts.sql`:
+
+- Exact source bytes are stored as SQLite BLOBs. The database checks that the BLOB
+  length equals the half-open byte range `[byte_start, byte_end)`; parsed or
+  normalized JSON is not substituted for source bytes.
+- Source identity is an opaque file-generation identifier supplied by the
+  collector. This migration does not invent or derive Windows file identity.
+- The schema pins the source framing value to `JSONL`. Malformed complete lines
+  remain fail-closed and are not admitted as ordinary quarantine records.
+- Every persisted source record has one disposition:
+  `ACCEPTED_PROJECTION` with a lifecycle evidence reference, or
+  `QUARANTINED` with a separate durable quarantine row and reason code.
+- Same-source overlapping byte ranges are rejected. Same-range/different-bytes
+  conflicts and same-batch-ID/different-payload conflicts have append-only
+  evidence tables.
+- A batch receipt is insertable only when its source-record count, disposition
+  counts, quarantine rows, byte-range coverage, and per-source cursor continuity
+  reconcile. Receipt counters also enforce accepted/quarantined and
+  inserted/duplicate equations.
+- Evidence, quarantine, receipts, and conflict rows are protected by
+  append-only triggers.
+
+**Important boundary:** migration 0009 and its fixtures define and test the
+storage contract only. They do not implement the D1 ingestion repository, atomic
+D1 `batch()` orchestration, duplicate-resolution service, Admin response
+attestation, or client recovery query. Those must be implemented and tested
+before any relay can be connected. The migration is for isolated local/CI D1
+only and has not been applied to remote D1.
+
