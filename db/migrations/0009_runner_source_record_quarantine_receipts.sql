@@ -144,3 +144,56 @@ BEFORE DELETE ON runner_ingest_batch_conflicts
 BEGIN
   SELECT RAISE(ABORT, 'runner_ingest_batch_conflicts_append_only');
 END;
+
+-- A source byte range may be represented only once; overlapping records are never accepted.
+CREATE TRIGGER runner_source_record_no_overlap
+BEFORE INSERT ON runner_source_record_evidence
+WHEN EXISTS (
+  SELECT 1 FROM runner_source_record_evidence existing
+  WHERE existing.server_namespace = NEW.server_namespace
+    AND existing.account_fingerprint = NEW.account_fingerprint
+    AND existing.source_identity = NEW.source_identity
+    AND existing.byte_start < NEW.byte_end
+    AND existing.byte_end > NEW.byte_start
+)
+BEGIN
+  SELECT RAISE(ABORT, 'runner_source_record_range_overlap');
+END;
+
+-- A complete receipt proves every record in its byte range has exactly one durable disposition.
+CREATE TRIGGER runner_ingest_batch_receipt_reconcile
+BEFORE INSERT ON runner_ingest_batch_receipts
+WHEN
+  (SELECT COUNT(*) FROM runner_source_record_evidence WHERE batch_id = NEW.batch_id) <> NEW.source_received
+  OR (SELECT COUNT(*) FROM runner_source_record_evidence WHERE batch_id = NEW.batch_id AND disposition = 'ACCEPTED_PROJECTION') <> NEW.source_accepted
+  OR (SELECT COUNT(*) FROM runner_source_record_evidence WHERE batch_id = NEW.batch_id AND disposition = 'QUARANTINED') <> NEW.source_quarantined
+  OR (SELECT COUNT(*) FROM runner_source_record_evidence r
+      JOIN runner_source_record_quarantine q ON q.source_record_id = r.id
+      WHERE r.batch_id = NEW.batch_id) <> NEW.source_quarantined
+  OR (SELECT MIN(byte_start) FROM runner_source_record_evidence WHERE batch_id = NEW.batch_id) <> NEW.byte_start
+  OR (SELECT MAX(byte_end) FROM runner_source_record_evidence WHERE batch_id = NEW.batch_id) <> NEW.byte_end
+  OR (SELECT COALESCE(SUM(byte_end - byte_start), 0) FROM runner_source_record_evidence WHERE batch_id = NEW.batch_id) <> NEW.byte_end - NEW.byte_start
+  OR (
+    NOT EXISTS (
+      SELECT 1 FROM runner_ingest_batch_receipts prior
+      WHERE prior.server_namespace = NEW.server_namespace
+        AND prior.account_fingerprint = NEW.account_fingerprint
+        AND prior.source_identity = NEW.source_identity
+    ) AND NEW.byte_start <> 0
+  )
+  OR (
+    EXISTS (
+      SELECT 1 FROM runner_ingest_batch_receipts prior
+      WHERE prior.server_namespace = NEW.server_namespace
+        AND prior.account_fingerprint = NEW.account_fingerprint
+        AND prior.source_identity = NEW.source_identity
+    ) AND NEW.byte_start <> (
+      SELECT MAX(prior.byte_end) FROM runner_ingest_batch_receipts prior
+      WHERE prior.server_namespace = NEW.server_namespace
+        AND prior.account_fingerprint = NEW.account_fingerprint
+        AND prior.source_identity = NEW.source_identity
+    )
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'runner_ingest_batch_receipt_reconciliation_failed');
+END;
