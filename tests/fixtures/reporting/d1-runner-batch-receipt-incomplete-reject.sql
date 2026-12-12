@@ -1,3 +1,11 @@
+-- Satisfy the later projection-staging guard so this fixture specifically
+-- proves the earlier complete-source-receipt reconciliation trigger.
+INSERT INTO runner_ingest_projection_batch_staging
+  (batch_id,byte_start,event_sha256,projection_inserted)
+VALUES
+  ('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+   0,'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',1);
+
 INSERT INTO runner_ingest_batch_receipts
   (batch_id,payload_sha256,server_namespace,account_fingerprint,source_identity,framing_mode,
    byte_start,byte_end,source_received,source_accepted,source_quarantined,

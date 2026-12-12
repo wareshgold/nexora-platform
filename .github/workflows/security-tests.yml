@@ -21,6 +21,7 @@ on:
       - research/signal-publication-filter-policy-20261209
       - research/signal-publication-preview-harness-20261209
       - research/v31-runner-signal-adapter-20261209
+      - research/v31-atomic-ingest-receipts-20261212
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -38,6 +39,7 @@ on:
       - "tests/fixtures/reporting/**"
       - "wrangler.d1-attempt-ledger-ci.toml"
       - "wrangler.d1-history-evidence-ci.toml"
+      - "wrangler.d1-atomic-runner-worker-e2e-ci.toml"
       - ".github/workflows/security-tests.yml"
   push:
     branches:
@@ -62,6 +64,7 @@ on:
       - "research/admin-publication-approval-workflow-*"
       - "research/signal-publication-filter-policy-*"
       - "research/v31-runner-signal-adapter-*"
+      - "research/v31-atomic-ingest-receipts-*"
       - "research/v31-relay-ack-recovery-*"
     paths:
       - "src/security/**"
@@ -78,6 +81,7 @@ on:
       - "tests/reporting/**"
       - "tests/fixtures/reporting/**"
       - "wrangler.d1-history-evidence-ci.toml"
+      - "wrangler.d1-atomic-runner-worker-e2e-ci.toml"
       - ".github/workflows/security-tests.yml"
 
 permissions:
@@ -372,3 +376,34 @@ jobs:
           echo "D1_LOCAL_RUNNER_QUARANTINE=PASS"
           echo "D1_LOCAL_RUNNER_BATCH_RECEIPTS=PASS"
           echo "D1_LOCAL_RUNNER_SOURCE_IMMUTABILITY=PASS"
+
+      - name: Validate authenticated Worker atomic Runner ingestion against isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-atomic-runner-worker-e2e"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-atomic-runner-worker-e2e-ci \
+            --local --config wrangler.d1-atomic-runner-worker-e2e-ci.toml --persist-to "${PERSIST_DIR}"
+
+          WORKER_LOG="${RUNNER_TEMP}/atomic-runner-worker-e2e.log"
+          npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8789 \
+            --config wrangler.d1-atomic-runner-worker-e2e-ci.toml --persist-to "${PERSIST_DIR}" \
+            >"${WORKER_LOG}" 2>&1 &
+          WORKER_PID=$!
+          cleanup_worker() { kill "${WORKER_PID}" 2>/dev/null || true; wait "${WORKER_PID}" 2>/dev/null || true; }
+          trap cleanup_worker EXIT
+          READY=0
+          for attempt in $(seq 1 30); do
+            if curl -sS http://127.0.0.1:8789/health >/dev/null 2>&1; then READY=1; break; fi
+            sleep 1
+          done
+          if [ "${READY}" -ne 1 ]; then
+            cat "${WORKER_LOG}"
+            echo "Local atomic Runner Worker did not become ready."
+            exit 1
+          fi
+          python tests/reporting/v31_runner_worker_atomic_e2e.py
+          echo "D1_WORKER_ATOMIC_RUNNER_INGEST_E2E=PASS"
+          cleanup_worker
+          trap - EXIT
+

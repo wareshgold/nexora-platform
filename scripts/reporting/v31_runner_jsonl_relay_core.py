@@ -1,6 +1,7 @@
 """Synthetic-first JSONL relay primitives; no network or Runner integration."""
 from __future__ import annotations
 from dataclasses import dataclass
+import base64
 import hashlib
 import json
 import os
@@ -23,6 +24,8 @@ class ParsedRecord:
     raw_line: bytes
     event: dict[str, Any]
     event_sha256: str
+    raw_record_bytes: bytes
+    raw_record_sha256: str
 
 @dataclass(frozen=True)
 class ParseResult:
@@ -51,7 +54,8 @@ def parse_jsonl_chunk(data: bytes, *, start_offset: int) -> ParseResult:
         if not isinstance(value, dict):
             raise RelaySafetyError(f"jsonl_record_must_be_object_at:{start_offset + line_start}")
         records.append(ParsedRecord(start_offset + line_start, start_offset + cursor, raw, value,
-                                    hashlib.sha256(raw).hexdigest()))
+                                    hashlib.sha256(raw).hexdigest(), segment,
+                                    hashlib.sha256(segment).hexdigest()))
     return ParseResult(tuple(records), cursor, data[cursor:])
 
 def deterministic_batch_id(source_identity: str, start_offset: int, end_offset: int,
@@ -219,4 +223,180 @@ def checkpoint_after_complete_ack(*, current_checkpoint: dict[str, Any] | None,
         consumed_prefix_sha256=hashlib.sha256(consumed_prefix).hexdigest(),
         last_batch_id=batch_id,
         last_batch_count=len(events),
+    )
+
+
+def build_atomic_batch_payload(*, account: dict[str, str], source_identity: str,
+                               framing_mode: str, records: tuple[ParsedRecord, ...]) -> dict[str, Any]:
+    """Build the exact byte-preserving envelope for the atomic source-evidence endpoint.
+
+    The returned payload digest is for the exact encoded body and must be sent
+    separately as X-NEXORA-Payload-SHA256. Server-side adapter rules own disposition.
+    """
+    if framing_mode != FRAMING_MODE:
+        raise RelaySafetyError("framing_mode_mismatch")
+    if not isinstance(account, dict) or not account:
+        raise RelaySafetyError("account_identity_required")
+    if not source_identity or not records or len(records) > MAX_EVENTS_PER_BATCH:
+        raise RelaySafetyError("batch_event_count_out_of_bounds")
+    start_offset, end_offset = records[0].start_offset, records[-1].end_offset
+    if any(left.end_offset != right.start_offset for left, right in zip(records, records[1:])):
+        raise RelaySafetyError("non_contiguous_batch_records")
+    source_records = []
+    for item in records:
+        if len(item.raw_record_bytes) != item.end_offset - item.start_offset:
+            raise RelaySafetyError("source_record_byte_length_mismatch")
+        if not item.raw_record_bytes.endswith(b"\n"):
+            raise RelaySafetyError("source_record_must_be_newline_terminated")
+        if hashlib.sha256(item.raw_record_bytes).hexdigest() != item.raw_record_sha256:
+            raise RelaySafetyError("source_record_digest_mismatch")
+        source_records.append({
+            "byteStart": item.start_offset,
+            "byteEnd": item.end_offset,
+            "rawRecordBase64": base64.b64encode(item.raw_record_bytes).decode("ascii"),
+            "rawRecordSha256": item.raw_record_sha256,
+            "event": item.event,
+        })
+    envelope = {
+        "account": account,
+        "relay": {
+            "protocolVersion": 1,
+            "batchId": deterministic_batch_id(source_identity, start_offset, end_offset, records),
+            "sourceIdentity": source_identity,
+            "framingMode": framing_mode,
+            "startOffset": start_offset,
+            "endOffset": end_offset,
+        },
+        "sourceRecords": source_records,
+    }
+    body_bytes = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"),
+                            allow_nan=False).encode("utf-8")
+    if len(body_bytes) > MAX_BATCH_BYTES:
+        raise RelaySafetyError("batch_body_exceeds_safe_limit")
+    payload_digest = hashlib.sha256(body_bytes).hexdigest()
+    return {
+        "envelope": envelope,
+        "bodyBytes": body_bytes,
+        "payloadSha256": payload_digest,
+        "payloadDigestHeader": payload_digest,
+    }
+
+
+def atomic_acknowledgement_is_complete(http_status: int, response: dict[str, Any],
+                                       *, batch: dict[str, Any], payload_sha256: str) -> bool:
+    """Verify the full server receipt against one exact in-flight request."""
+    if http_status != 200 or not isinstance(response, dict):
+        return False
+    if response.get("ok") is not True or response.get("complete") is not True:
+        return False
+    envelope = batch.get("envelope") if isinstance(batch, dict) else None
+    relay = envelope.get("relay") if isinstance(envelope, dict) else None
+    account = envelope.get("account") if isinstance(envelope, dict) else None
+    receipt = response.get("receipt")
+    body_bytes = batch.get("bodyBytes") if isinstance(batch, dict) else None
+    if not isinstance(relay, dict) or not isinstance(account, dict) or not isinstance(receipt, dict):
+        return False
+    if not isinstance(body_bytes, bytes) or hashlib.sha256(body_bytes).hexdigest() != payload_sha256:
+        return False
+    source_records = envelope.get("sourceRecords")
+    if not isinstance(source_records, list) or not source_records:
+        return False
+    try:
+        if json.loads(body_bytes.decode("utf-8")) != envelope:
+            return False
+        event_hashes = []
+        cursor = relay["startOffset"]
+        for item in source_records:
+            if not isinstance(item, dict) or item.get("byteStart") != cursor:
+                return False
+            raw = base64.b64decode(item["rawRecordBase64"], validate=True)
+            if not raw.endswith(b"\n") or item.get("byteEnd") != cursor + len(raw):
+                return False
+            if hashlib.sha256(raw).hexdigest() != item.get("rawRecordSha256"):
+                return False
+            raw_json = raw[:-1]
+            if raw_json.endswith(b"\r"):
+                raw_json = raw_json[:-1]
+            if json.loads(raw_json.decode("utf-8")) != item.get("event"):
+                return False
+            event_hashes.append(hashlib.sha256(raw_json).hexdigest())
+            cursor = item["byteEnd"]
+        if cursor != relay["endOffset"]:
+            return False
+        batch_material = {"sourceIdentity": relay["sourceIdentity"],
+                          "startOffset": relay["startOffset"], "endOffset": relay["endOffset"],
+                          "eventSha256": event_hashes}
+        expected_batch_id = hashlib.sha256(json.dumps(
+            batch_material, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        ).hexdigest()
+    except (KeyError, TypeError, ValueError, UnicodeDecodeError):
+        return False
+    if relay.get("batchId") != expected_batch_id:
+        return False
+    expected = {
+        "batchId": relay.get("batchId"),
+        "payloadSha256": payload_sha256,
+        "serverNamespace": account.get("serverNamespace"),
+        "accountFingerprint": account.get("accountFingerprint"),
+        "sourceIdentity": relay.get("sourceIdentity"),
+        "framingMode": relay.get("framingMode"),
+        "startOffset": relay.get("startOffset"),
+        "endOffset": relay.get("endOffset"),
+        "sourceReceived": len(envelope.get("sourceRecords", [])),
+    }
+    if any(receipt.get(key) != value for key, value in expected.items()):
+        return False
+    counters = ("sourceReceived", "sourceAccepted", "sourceQuarantined",
+                "sourceRecordsInserted", "sourceRecordsDuplicated",
+                "projectionsInserted", "projectionsDuplicated",
+                "quarantinesInserted", "quarantinesDuplicated", "conflicts")
+    if any(not isinstance(receipt.get(key), int) or isinstance(receipt.get(key), bool)
+           for key in counters):
+        return False
+    return (
+        receipt["sourceReceived"] == receipt["sourceAccepted"] + receipt["sourceQuarantined"]
+        and receipt["sourceRecordsInserted"] + receipt["sourceRecordsDuplicated"] == receipt["sourceReceived"]
+        and receipt["projectionsInserted"] + receipt["projectionsDuplicated"] == receipt["sourceAccepted"]
+        and receipt["quarantinesInserted"] + receipt["quarantinesDuplicated"] == receipt["sourceQuarantined"]
+        and receipt["conflicts"] == 0
+    )
+
+
+def checkpoint_after_atomic_complete_ack(*, current_checkpoint: dict[str, Any] | None,
+                                         batch: dict[str, Any], payload_sha256: str,
+                                         http_status: int, response: dict[str, Any],
+                                         consumed_prefix: bytes, source_path: str,
+                                         source_identity: str) -> dict[str, Any]:
+    """Advance only when the durable receipt exactly attests the serialized in-flight body."""
+    envelope = batch.get("envelope") if isinstance(batch, dict) else None
+    relay = envelope.get("relay") if isinstance(envelope, dict) else None
+    if not isinstance(relay, dict):
+        raise RelaySafetyError("invalid_atomic_inflight_batch")
+    start_offset, end_offset = relay.get("startOffset"), relay.get("endOffset")
+    if (not isinstance(start_offset, int) or isinstance(start_offset, bool) or start_offset < 0
+            or not isinstance(end_offset, int) or isinstance(end_offset, bool) or end_offset <= start_offset):
+        raise RelaySafetyError("invalid_atomic_inflight_offsets")
+    if relay.get("sourceIdentity") != source_identity or relay.get("framingMode") != FRAMING_MODE:
+        raise RelaySafetyError("inflight_batch_source_or_framing_mismatch")
+    if len(consumed_prefix) != end_offset:
+        raise RelaySafetyError("consumed_prefix_length_mismatch")
+    if not atomic_acknowledgement_is_complete(http_status, response, batch=batch,
+                                              payload_sha256=payload_sha256):
+        raise RelaySafetyError("atomic_batch_acknowledgement_incomplete")
+    if current_checkpoint is None:
+        if start_offset != 0:
+            raise RelaySafetyError("initial_batch_must_start_at_zero")
+    else:
+        validate_checkpoint(current_checkpoint, source_path=source_path,
+                            source_identity=source_identity, current_size=end_offset)
+        if current_checkpoint["consumedOffset"] != start_offset:
+            raise RelaySafetyError("batch_start_must_match_checkpoint_offset")
+        verify_consumed_prefix(current_checkpoint, consumed_prefix[:start_offset])
+    return make_checkpoint(
+        source_path=source_path,
+        source_identity=source_identity,
+        consumed_offset=end_offset,
+        consumed_prefix_sha256=hashlib.sha256(consumed_prefix).hexdigest(),
+        last_batch_id=relay["batchId"],
+        last_batch_count=len(envelope["sourceRecords"]),
     )

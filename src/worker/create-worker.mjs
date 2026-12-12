@@ -4,6 +4,7 @@ import { createAdminAuthHandler } from "../security/admin-auth-handler.mjs";
 import { createAdminAuthorizationMiddleware } from "../security/admin-authorization-middleware.mjs";
 import { createGoldReportingAdminRoutes } from "../reporting/mt5-history-admin-route.mjs";
 import { createRunnerLifecycleEventAdminRoutes } from "../reporting/runner-lifecycle-event-admin-route.mjs";
+import { createAtomicRunnerIngestAdminRoute } from "../reporting/atomic-runner-ingestion-admin-route.mjs";
 import { createTelegramOutboxDeliveryAdminRoutes } from "../signals/telegram-outbox-delivery-adapter.mjs";
 import { createPublicationApprovalAdminRoutes } from "../signals/publication-approval-admin-route.mjs";
 
@@ -30,13 +31,16 @@ export function createNexoraWorker(options) {
   const reportingRoutes = options.enableGoldReportingIngest === true
     ? { ...createGoldReportingAdminRoutes(options.goldReportingOptions), ...createRunnerLifecycleEventAdminRoutes(options.runnerLifecycleEventOptions) }
     : {};
+  const atomicRunnerIngestRoutes = options.enableAtomicRunnerIngest === true
+    ? { "POST /admin/api/reporting/runner-source/atomic-ingest": createAtomicRunnerIngestAdminRoute(options.atomicRunnerIngestOptions) }
+    : {};
   const telegramOutboxRoutes = options.enableTelegramOutboxDelivery === true
     ? createTelegramOutboxDeliveryAdminRoutes(options.telegramOutboxDeliveryOptions)
     : {};
   const publicationApprovalRoutes = options.enablePublicationApproval === true
     ? createPublicationApprovalAdminRoutes(options.publicationApprovalOptions)
     : {};
-  const adminRoutes = { ...reportingRoutes, ...telegramOutboxRoutes, ...publicationApprovalRoutes, ...(options.adminRoutes ?? {}) };
+  const adminRoutes = { ...reportingRoutes, ...atomicRunnerIngestRoutes, ...telegramOutboxRoutes, ...publicationApprovalRoutes, ...(options.adminRoutes ?? {}) };
 
   return {
     async fetch(request, env) {

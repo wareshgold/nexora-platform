@@ -1,0 +1,124 @@
+name: Atomic Runner ingestion contract
+
+on:
+  push:
+    branches:
+      - research/v31-atomic-ingest-receipts-20261212
+    paths:
+      - "src/reporting/d1-atomic-runner-ingest-repository.mjs"
+      - "src/reporting/atomic-runner-ingestion-service.mjs"
+      - "src/reporting/atomic-runner-ingestion-admin-route.mjs"
+      - "scripts/reporting/v31_runner_jsonl_relay_core.py"
+      - "tests/reporting/test_v31_runner_jsonl_relay_core.py"
+      - "tests/fixtures/reporting/d1-atomic-runner-batch-worker.mjs"
+      - "wrangler.d1-atomic-runner-batch-ci.toml"
+      - "db/migrations/0008_runner_lifecycle_event_evidence.sql"
+      - "db/migrations/0009_runner_source_record_quarantine_receipts.sql"
+      - "db/migrations/0012_runner_ingest_projection_batch_staging.sql"
+      - "tests/fixtures/reporting/d1-runner-source-evidence-local-smoke.sql"
+      - "tests/reporting/d1-atomic-runner-ingest-repository.test.mjs"
+      - "tests/reporting/atomic-runner-ingestion-admin-route.test.mjs"
+      - "wrangler.d1-runner-source-evidence-ci.toml"
+      - ".github/workflows/runner-atomic-ingest.yml"
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - "src/reporting/d1-atomic-runner-ingest-repository.mjs"
+      - "src/reporting/atomic-runner-ingestion-service.mjs"
+      - "src/reporting/atomic-runner-ingestion-admin-route.mjs"
+      - "scripts/reporting/v31_runner_jsonl_relay_core.py"
+      - "tests/reporting/test_v31_runner_jsonl_relay_core.py"
+      - "tests/fixtures/reporting/d1-atomic-runner-batch-worker.mjs"
+      - "wrangler.d1-atomic-runner-batch-ci.toml"
+      - "db/migrations/0008_runner_lifecycle_event_evidence.sql"
+      - "db/migrations/0009_runner_source_record_quarantine_receipts.sql"
+      - "db/migrations/0012_runner_ingest_projection_batch_staging.sql"
+      - "tests/fixtures/reporting/d1-runner-source-evidence-local-smoke.sql"
+      - "tests/reporting/d1-atomic-runner-ingest-repository.test.mjs"
+      - "wrangler.d1-runner-source-evidence-ci.toml"
+      - ".github/workflows/runner-atomic-ingest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  atomic-runner-ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Initialize and fetch SHA-256 Git repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256
+          test "$(git rev-parse --show-object-format)" = "sha256"
+          git remote add origin "https://github.com/${REPOSITORY}.git"
+          AUTH_HEADER="$(printf "x-access-token:%s" "${GH_TOKEN}" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" fetch --no-tags --depth=1 origin "refs/heads/${REF_NAME}"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Run transactional SQLite contract tests
+        run: node --test tests/reporting/d1-atomic-runner-ingest-repository.test.mjs tests/reporting/atomic-runner-ingestion-admin-route.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run synthetic relay parser and atomic ACK/checkpoint tests
+        run: python -m unittest discover -s tests/reporting -p 'test_v31_runner_jsonl_relay_core.py' -v
+      - name: Apply migrations and validate source evidence on isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-atomic-runner"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-evidence-local-smoke.sql
+          echo "D1_LOCAL_ATOMIC_RUNNER_SOURCE_EVIDENCE=PASS"
+
+      - name: Verify transactional batch and rollback against actual Workers D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-atomic-runner"
+          WORKER_LOG="${RUNNER_TEMP}/atomic-runner-d1-worker.log"
+          WORKER_BODY="${RUNNER_TEMP}/atomic-runner-d1-worker.json"
+          npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8789 \
+            --config wrangler.d1-atomic-runner-batch-ci.toml --persist-to "${PERSIST_DIR}" \
+            >"${WORKER_LOG}" 2>&1 &
+          WORKER_PID=$!
+          cleanup_worker() { kill "${WORKER_PID}" 2>/dev/null || true; wait "${WORKER_PID}" 2>/dev/null || true; }
+          trap cleanup_worker EXIT
+          for attempt in $(seq 1 30); do
+            STATUS="$(curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
+              -X POST http://127.0.0.1:8789/test/atomic-runner-batch-commit 2>/dev/null || true)"
+            if [ "${STATUS}" = "200" ]; then break; fi
+            sleep 1
+          done
+          if [ "${STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
+            cat "${WORKER_LOG}"
+            cat "${WORKER_BODY}" 2>/dev/null || true
+            echo "Actual Workers D1 atomic commit verification failed."
+            exit 1
+          fi
+          cat "${WORKER_BODY}"
+          curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
+            -X POST http://127.0.0.1:8789/test/atomic-runner-batch-rollback >"${RUNNER_TEMP}/atomic-runner-rollback-status.txt"
+          STATUS="$(cat "${RUNNER_TEMP}/atomic-runner-rollback-status.txt")"
+          if [ "${STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
+            cat "${WORKER_LOG}"
+            cat "${WORKER_BODY}" 2>/dev/null || true
+            echo "Actual Workers D1 batch rollback verification failed."
+            exit 1
+          fi
+          cat "${WORKER_BODY}"
+          echo "D1_WORKER_ATOMIC_RUNNER_COMMIT=PASS"
+          echo "D1_WORKER_ATOMIC_RUNNER_ROLLBACK=PASS"
+          cleanup_worker
+          trap - EXIT

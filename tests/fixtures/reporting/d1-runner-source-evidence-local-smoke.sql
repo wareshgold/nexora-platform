@@ -38,6 +38,12 @@ VALUES
   ((SELECT id FROM runner_source_record_evidence WHERE byte_start=48 AND byte_end=92),
    'UNSUPPORTED_EVENT_TYPE','{"event":"CANDIDATE"}','2026-12-10T00:00:01.000Z');
 
+INSERT INTO runner_ingest_projection_batch_staging
+  (batch_id,byte_start,event_sha256,projection_inserted)
+VALUES
+  ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',0,
+   'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1);
+
 INSERT INTO runner_ingest_batch_receipts
   (batch_id,payload_sha256,server_namespace,account_fingerprint,source_identity,framing_mode,
    byte_start,byte_end,source_received,source_accepted,source_quarantined,
@@ -49,6 +55,9 @@ VALUES
    'CI-RUNNER-SERVER','sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
    'synthetic-file-generation-001','JSONL',0,92,2,1,1,2,0,1,0,1,0,0,
    '2026-12-10T00:00:02.000Z');
+
+DELETE FROM runner_ingest_projection_batch_staging
+WHERE batch_id='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 -- A same source identity/range with different bytes is retained as conflict evidence.
 INSERT INTO runner_source_record_conflicts
