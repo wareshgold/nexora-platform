@@ -4,6 +4,7 @@ const encoder = new TextEncoder();
 const sessionToken = "ci-atomic-runner-session-token";
 const csrfToken = "ci-atomic-runner-csrf-token";
 const principalId = "ci-atomic-runner-owner";
+const authCalls = [];
 
 async function digest(bytes) {
   const value = await crypto.subtle.digest("SHA-256", bytes);
@@ -63,18 +64,20 @@ const worker = createNexoraWorker({
   async dispatchTelegramUpdate() {},
   repositoryFactory: () => ({
     async findActiveAdminByEmail(email) {
+      authCalls.push("find_admin:" + String(email));
       return email === "ci-owner@nexora.invalid"
         ? { principalId, roles: ["owner"] }
         : null;
     },
     async findActiveSession(sessionHash) {
+      authCalls.push("find_session");
       if (sessionHash !== await sha256Hex(sessionToken)) return null;
       return {
         principal_id: principalId,
         csrf_token_hash: await sha256Hex(csrfToken),
       };
     },
-    async writeAuditEvent() {},
+    async writeAuditEvent() { authCalls.push("audit"); },
   }),
   async verifyAccessToken() {
     return { email: "ci-owner@nexora.invalid" };
@@ -151,6 +154,7 @@ export default {
       payloadDigestMatched: receipt?.payload_sha256 === payloadSha256,
       stagingRowsAfterCommit: staging.n,
       routeError: body.error ?? null,
+      authCalls,
       ack: body,
     }, { status: valid ? 200 : 500 });
   },
