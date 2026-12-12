@@ -21,7 +21,13 @@ on:
       - research/signal-publication-filter-policy-20261209
       - research/signal-publication-preview-harness-20261209
       - research/v31-runner-signal-adapter-20261209
+      - research/v31-runner-live-relay-contract-20261209
+      - research/v31-runner-relay-jsonl-core-20261209
+      - research/v31-relay-ack-recovery-20261209
       - research/v31-atomic-ingest-receipts-20261212
+      - research/v31-persisted-signal-projection-20261212
+      - research/post-pr36-integration-audit-20261212
+      - research/p0-stabilization-20261212
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -64,8 +70,13 @@ on:
       - "research/admin-publication-approval-workflow-*"
       - "research/signal-publication-filter-policy-*"
       - "research/v31-runner-signal-adapter-*"
+      - "research/v31-runner-live-relay-contract-*"
+      - "research/v31-runner-relay-jsonl-core-*"
       - "research/v31-atomic-ingest-receipts-*"
       - "research/v31-relay-ack-recovery-*"
+      - "research/v31-persisted-signal-projection-*"
+      - "research/post-pr36-integration-audit-*"
+      - "research/p0-stabilization-*"
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -83,6 +94,7 @@ on:
       - "wrangler.d1-history-evidence-ci.toml"
       - "wrangler.d1-atomic-runner-worker-e2e-ci.toml"
       - ".github/workflows/security-tests.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read

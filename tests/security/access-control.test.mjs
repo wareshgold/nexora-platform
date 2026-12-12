@@ -1,8 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
-  ROLES, PERMISSIONS, hasPermission, canAccessCustomer,
+  ROLES, PERMISSIONS, ROLE_PERMISSIONS, hasPermission, canAccessCustomer,
 } from "../../src/security/access-control.mjs";
+
+const ROUTE_SOURCES = [
+  "../../src/reporting/atomic-runner-ingestion-admin-route.mjs",
+  "../../src/reporting/mt5-history-admin-route.mjs",
+  "../../src/reporting/runner-lifecycle-event-admin-route.mjs",
+  "../../src/signals/publication-approval-admin-route.mjs",
+  "../../src/signals/telegram-outbox-delivery-adapter.mjs",
+];
 
 test("unknown roles and permissions are denied", () => {
   assert.equal(hasPermission("root", PERMISSIONS.DASHBOARD_READ), false);
@@ -43,6 +52,58 @@ test("customer can access only its own record", () => {
   const context = { role: ROLES.CUSTOMER, principalId: "customer-1", customerId: "customer-1" };
   assert.equal(canAccessCustomer(context, PERMISSIONS.CUSTOMER_READ_OWN), true);
   assert.equal(canAccessCustomer({ ...context, customerId: "customer-2" }, PERMISSIONS.CUSTOMER_READ_OWN), false);
+});
+
+test("owner can preview, authorize and execute signal publication", () => {
+  assert.equal(hasPermission(ROLES.OWNER, PERMISSIONS.SIGNAL_PUBLICATION_PREVIEW), true);
+  assert.equal(hasPermission(ROLES.OWNER, PERMISSIONS.SIGNAL_PUBLICATION_AUTHORIZE), true);
+  assert.equal(hasPermission(ROLES.OWNER, PERMISSIONS.SIGNAL_DELIVERY_EXECUTE), true);
+});
+
+test("operations admin can ingest and read reporting data but cannot publish signals", () => {
+  assert.equal(hasPermission(ROLES.OPERATIONS_ADMIN, PERMISSIONS.REPORTING_RUNNER_SOURCE_INGEST), true);
+  assert.equal(hasPermission(ROLES.OPERATIONS_ADMIN, PERMISSIONS.REPORTING_RUNNER_EVENTS_INGEST), true);
+  assert.equal(hasPermission(ROLES.OPERATIONS_ADMIN, PERMISSIONS.REPORTING_RUNNER_EVENTS_READ), true);
+  assert.equal(hasPermission(ROLES.OPERATIONS_ADMIN, PERMISSIONS.REPORTING_MT5_HISTORY_INGEST), true);
+  assert.equal(hasPermission(ROLES.OPERATIONS_ADMIN, PERMISSIONS.SIGNAL_PUBLICATION_PREVIEW), false);
+  assert.equal(hasPermission(ROLES.OPERATIONS_ADMIN, PERMISSIONS.SIGNAL_PUBLICATION_AUTHORIZE), false);
+  assert.equal(hasPermission(ROLES.OPERATIONS_ADMIN, PERMISSIONS.SIGNAL_DELIVERY_EXECUTE), false);
+});
+
+test("support, billing and customer roles get no signal or reporting permission", () => {
+  for (const role of [ROLES.SUPPORT_AGENT, ROLES.BILLING_ADMIN, ROLES.CUSTOMER]) {
+    for (const permission of Object.values(PERMISSIONS)) {
+      if (!permission.startsWith("signals:") && !permission.startsWith("reporting:")) continue;
+      assert.equal(hasPermission(role, permission), false, `${role} must not hold ${permission}`);
+    }
+  }
+});
+
+test("every permission string declared by an admin route is defined and granted", () => {
+  const declared = new Set();
+  for (const relative of ROUTE_SOURCES) {
+    const source = readFileSync(new URL(relative, import.meta.url), "utf8");
+    for (const match of source.matchAll(/"((?:signals|reporting):[a-z0-9:_-]+)"/g)) {
+      declared.add(match[1]);
+    }
+  }
+  assert.ok(declared.size >= 7, `expected at least 7 route permissions, found ${declared.size}`);
+  const defined = new Set(Object.values(PERMISSIONS));
+  for (const permission of declared) {
+    assert.ok(defined.has(permission), `route permission not defined in PERMISSIONS: ${permission}`);
+    const granted = Object.values(ROLE_PERMISSIONS).some((list) => list.includes(permission));
+    assert.ok(granted, `route permission granted to no role: ${permission}`);
+  }
+});
+
+test("default deny for empty, null and unknown permission input", () => {
+  for (const role of Object.values(ROLES)) {
+    assert.equal(hasPermission(role, ""), false);
+    assert.equal(hasPermission(role, null), false);
+    assert.equal(hasPermission(role, "signals:publication:unknown"), false);
+  }
+  assert.equal(hasPermission(null, PERMISSIONS.SIGNAL_DELIVERY_EXECUTE), false);
+  assert.equal(hasPermission(undefined, PERMISSIONS.REPORTING_RUNNER_SOURCE_INGEST), false);
 });
 
 test("no role has trading-account credential access", () => {

@@ -3,13 +3,18 @@ name: Atomic Runner ingestion contract
 on:
   push:
     branches:
+      - research/v31-relay-ack-recovery-20261209
       - research/v31-atomic-ingest-receipts-20261212
+      - research/v31-persisted-signal-projection-20261212
+      - research/p0-stabilization-20261212
     paths:
       - "src/reporting/d1-atomic-runner-ingest-repository.mjs"
       - "src/reporting/atomic-runner-ingestion-service.mjs"
       - "src/reporting/atomic-runner-ingestion-admin-route.mjs"
+      - "src/reporting/d1-v31-persisted-signal-projection.mjs"
       - "scripts/reporting/v31_runner_jsonl_relay_core.py"
       - "tests/reporting/test_v31_runner_jsonl_relay_core.py"
+      - "tests/reporting/d1-v31-persisted-signal-projection.test.mjs"
       - "tests/fixtures/reporting/d1-atomic-runner-batch-worker.mjs"
       - "wrangler.d1-atomic-runner-batch-ci.toml"
       - "db/migrations/0008_runner_lifecycle_event_evidence.sql"
@@ -23,6 +28,8 @@ on:
   pull_request:
     branches:
       - develop
+      - research/v31-persisted-signal-projection-20261212
+      - research/p0-stabilization-20261212
     paths:
       - "src/reporting/d1-atomic-runner-ingest-repository.mjs"
       - "src/reporting/atomic-runner-ingestion-service.mjs"
@@ -38,6 +45,7 @@ on:
       - "tests/reporting/d1-atomic-runner-ingest-repository.test.mjs"
       - "wrangler.d1-runner-source-evidence-ci.toml"
       - ".github/workflows/runner-atomic-ingest.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read

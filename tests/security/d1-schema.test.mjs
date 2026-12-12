@@ -1,12 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { D1SecurityRepository } from "../../src/repositories/d1-security-repository.mjs";
 
 const migration = readFileSync(new URL("../../db/migrations/0001_nexora_security_core.sql", import.meta.url), "utf8");
 const adminMigration = readFileSync(new URL("../../db/migrations/0002_admin_access_identity.sql", import.meta.url), "utf8");
 const rateLimitMigration = readFileSync(new URL("../../db/migrations/0003_admin_login_rate_limits.sql", import.meta.url), "utf8");
+
+const migrationNames = readdirSync(new URL("../../db/migrations/", import.meta.url))
+  .filter((name) => name.endsWith(".sql"))
+  .sort();
+
+function numericPrefix(name) {
+  const match = /^(\d{4})_[a-z0-9_]+\.sql$/.exec(name);
+  assert.ok(match, `migration name is not NNNN_slug.sql: ${name}`);
+  return Number(match[1]);
+}
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
@@ -40,6 +50,35 @@ function insertPrincipal(sqlite, id = "principal-owner") {
   sqlite.prepare("INSERT INTO principals (id,status,created_at,updated_at) VALUES (?,'active',?,?)")
     .run(id, "2026-12-03T08:00:00.000Z", "2026-12-03T08:00:00.000Z");
 }
+
+test("migration file names are well formed and unique", () => {
+  assert.ok(migrationNames.length >= 13);
+  assert.equal(new Set(migrationNames).size, migrationNames.length, "duplicate migration file name");
+  for (const name of migrationNames) numericPrefix(name);
+});
+
+test("migration prefixes are non-decreasing so execution order is deterministic", () => {
+  const prefixes = migrationNames.map(numericPrefix);
+  for (let i = 1; i < prefixes.length; i += 1) {
+    assert.ok(prefixes[i] >= prefixes[i - 1], `migration order regressed at ${migrationNames[i]}`);
+  }
+  // Wrangler sorts equal numbers by file name, so this pair runs in this order.
+  assert.deepEqual(
+    migrationNames.filter((name) => name.startsWith("0009_")),
+    ["0009_gold_report_publication_atomicity.sql", "0009_runner_source_record_quarantine_receipts.sql"],
+  );
+});
+
+test("migrations that reference other migrations run after them", () => {
+  const index = (name) => {
+    const position = migrationNames.indexOf(name);
+    assert.ok(position >= 0, `missing migration ${name}`);
+    return position;
+  };
+  assert.ok(index("0009_runner_source_record_quarantine_receipts.sql") > index("0008_runner_lifecycle_event_evidence.sql"));
+  assert.ok(index("0012_runner_ingest_projection_batch_staging.sql") > index("0009_runner_source_record_quarantine_receipts.sql"));
+  assert.ok(index("0011_publication_approval_evidence.sql") > index("0010_durable_publication_authorization.sql"));
+});
 
 test("migration creates all expected tables and indexes", () => {
   const { sqlite } = database();
