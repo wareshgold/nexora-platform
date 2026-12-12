@@ -8,6 +8,8 @@ on:
       - "src/reporting/d1-atomic-runner-ingest-repository.mjs"
       - "src/reporting/atomic-runner-ingestion-service.mjs"
       - "src/reporting/atomic-runner-ingestion-admin-route.mjs"
+      - "scripts/reporting/v31_runner_jsonl_relay_core.py"
+      - "tests/reporting/test_v31_runner_jsonl_relay_core.py"
       - "db/migrations/0008_runner_lifecycle_event_evidence.sql"
       - "db/migrations/0009_runner_source_record_quarantine_receipts.sql"
       - "tests/reporting/d1-atomic-runner-ingest-repository.test.mjs"
@@ -53,6 +55,11 @@ jobs:
           node-version: "22"
       - name: Run transactional SQLite contract tests
         run: node --test tests/reporting/d1-atomic-runner-ingest-repository.test.mjs tests/reporting/atomic-runner-ingestion-admin-route.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run synthetic relay parser and atomic ACK/checkpoint tests
+        run: python -m unittest tests.reporting.test_v31_runner_jsonl_relay_core -v
       - name: Apply migrations and validate source evidence on isolated local D1
         shell: bash
         run: |
