@@ -11,6 +11,7 @@ on:
       - "db/migrations/0008_runner_lifecycle_event_evidence.sql"
       - "db/migrations/0009_runner_source_record_quarantine_receipts.sql"
       - "tests/reporting/d1-atomic-runner-ingest-repository.test.mjs"
+      - "tests/reporting/atomic-runner-ingestion-admin-route.test.mjs"
       - "wrangler.d1-runner-source-evidence-ci.toml"
       - ".github/workflows/runner-atomic-ingest.yml"
   pull_request:
@@ -38,7 +39,7 @@ jobs:
         with:
           node-version: "22"
       - name: Run transactional SQLite contract tests
-        run: node --test tests/reporting/d1-atomic-runner-ingest-repository.test.mjs
+        run: node --test tests/reporting/d1-atomic-runner-ingest-repository.test.mjs tests/reporting/atomic-runner-ingestion-admin-route.test.mjs
       - name: Apply migrations and validate source evidence on isolated local D1
         shell: bash
         run: |
