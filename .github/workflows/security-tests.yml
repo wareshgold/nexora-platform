@@ -386,27 +386,23 @@ jobs:
             --local --config wrangler.d1-atomic-runner-worker-e2e-ci.toml --persist-to "${PERSIST_DIR}"
 
           WORKER_LOG="${RUNNER_TEMP}/atomic-runner-worker-e2e.log"
-          WORKER_BODY="${RUNNER_TEMP}/atomic-runner-worker-e2e.json"
           npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8789 \
             --config wrangler.d1-atomic-runner-worker-e2e-ci.toml --persist-to "${PERSIST_DIR}" \
             >"${WORKER_LOG}" 2>&1 &
           WORKER_PID=$!
           cleanup_worker() { kill "${WORKER_PID}" 2>/dev/null || true; wait "${WORKER_PID}" 2>/dev/null || true; }
           trap cleanup_worker EXIT
-          HTTP_STATUS=""
+          READY=0
           for attempt in $(seq 1 30); do
-            HTTP_STATUS="$(curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
-              -X POST http://127.0.0.1:8789/ci/atomic-runner-worker-e2e 2>/dev/null || true)"
-            if [ -n "${HTTP_STATUS}" ] && [ "${HTTP_STATUS}" != "000" ]; then break; fi
+            if curl -sS http://127.0.0.1:8789/health >/dev/null 2>&1; then READY=1; break; fi
             sleep 1
           done
-          if [ "${HTTP_STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
+          if [ "${READY}" -ne 1 ]; then
             cat "${WORKER_LOG}"
-            cat "${WORKER_BODY}" 2>/dev/null || true
-            echo "Authenticated Worker to local D1 atomic Runner ingestion E2E failed."
+            echo "Local atomic Runner Worker did not become ready."
             exit 1
           fi
-          cat "${WORKER_BODY}"
+          python tests/reporting/v31_runner_worker_atomic_e2e.py
           echo "D1_WORKER_ATOMIC_RUNNER_INGEST_E2E=PASS"
           cleanup_worker
           trap - EXIT
