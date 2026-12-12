@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createAtomicRunnerIngestAdminRoute } from "../../src/reporting/atomic-runner-ingestion-admin-route.mjs";
+
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const context = { permission: "reporting:runner_source:ingest", roles: ["owner"],
+  principalId: "synthetic-admin", correlationId: "synthetic-correlation" };
+const event = { event: "TRAIL_UPDATE", symbol: "XAUUSD.ecn", position: 12345 };
+const line = JSON.stringify(event) + "\n";
+const raw = Buffer.from(line);
+const envelope = {
+  account: { serverNamespace: "CI", accountFingerprint: "sha256:" + "a".repeat(64) },
+  relay: { protocolVersion: 1, batchId: "b".repeat(64), sourceIdentity: "synthetic-source",
+    framingMode: "JSONL", startOffset: 0, endOffset: raw.length },
+  sourceRecords: [{ byteStart: 0, byteEnd: raw.length, rawRecordBase64: raw.toString("base64"),
+    rawRecordSha256: hash(raw), disposition: "ACCEPTED_PROJECTION", event }],
+};
+const receipt = {
+  batchId: envelope.relay.batchId, payloadSha256: "", serverNamespace: "CI",
+  accountFingerprint: envelope.account.accountFingerprint, sourceIdentity: "synthetic-source",
+  framingMode: "JSONL", startOffset: 0, endOffset: raw.length,
+  sourceReceived: 1, sourceAccepted: 1, sourceQuarantined: 0,
+  sourceRecordsInserted: 1, sourceRecordsDuplicated: 0,
+  projectionsInserted: 1, projectionsDuplicated: 0,
+  quarantinesInserted: 0, quarantinesDuplicated: 0, conflicts: 0,
+};
+
+function request(bodyBytes, suppliedDigest = hash(bodyBytes)) {
+  return new Request("https://example.invalid/admin/api/reporting/runner-source/ingest", {
+    method: "POST",
+    headers: { "content-type": "application/json", "X-NEXORA-Payload-SHA256": suppliedDigest },
+    body: bodyBytes,
+  });
+}
+
+test("route hashes exact raw request bytes and emits a complete ACK only for matching durable receipt", async () => {
+  const bodyBytes = Buffer.from(JSON.stringify(envelope));
+  const payloadSha256 = hash(bodyBytes);
+  let received;
+  const route = createAtomicRunnerIngestAdminRoute({
+    repositoryFactory: () => ({ async ingest(input) {
+      received = input;
+      return { state: "COMMITTED", complete: true, receipt: { ...receipt, payloadSha256 } };
+    } }),
+    securityRepositoryFactory: () => ({ async writeAuditEvent() {} }),
+  });
+  const response = await route.handler(request(bodyBytes), { DB: {} }, context);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.complete, true);
+  assert.equal(received.payloadSha256, payloadSha256);
+  assert.equal(body.receipt.payloadSha256, payloadSha256);
+});
+
+test("digest mismatch is rejected before repository invocation", async () => {
+  const bodyBytes = Buffer.from(JSON.stringify(envelope));
+  let called = false;
+  const route = createAtomicRunnerIngestAdminRoute({
+    repositoryFactory: () => ({ async ingest() { called = true; throw new Error("must_not_run"); } }),
+    securityRepositoryFactory: () => ({ async writeAuditEvent() {} }),
+  });
+  const response = await route.handler(request(bodyBytes, "f".repeat(64)), { DB: {} }, context);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "payload_digest_mismatch");
+  assert.equal(called, false);
+});
+
+test("permission failure is closed before body processing", async () => {
+  const route = createAtomicRunnerIngestAdminRoute();
+  const response = await route.handler(request(Buffer.from("{}")), { DB: {} }, { permission: "wrong", roles: [] });
+  assert.equal(response.status, 403);
+});
+
+test("audit failure withholds ACK even though a receipt may already exist for retry", async () => {
+  const bodyBytes = Buffer.from(JSON.stringify(envelope));
+  const payloadSha256 = hash(bodyBytes);
+  const route = createAtomicRunnerIngestAdminRoute({
+    repositoryFactory: () => ({ async ingest() {
+      return { state: "COMMITTED", complete: true, receipt: { ...receipt, payloadSha256 } };
+    } }),
+    securityRepositoryFactory: () => ({ async writeAuditEvent() { throw new Error("audit_offline"); } }),
+  });
+  const response = await route.handler(request(bodyBytes), { DB: {} }, context);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "reporting_audit_unavailable");
+});
