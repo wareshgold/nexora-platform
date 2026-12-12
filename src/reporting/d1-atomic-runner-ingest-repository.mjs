@@ -149,10 +149,17 @@ export class D1AtomicRunnerIngestRepository {
       const eventType = hasEvent && typeof parsedLine.event === "string" ? parsedLine.event.slice(0, 80) : null;
       const rawEventJson = accepted ? stableJson(parsedLine) : null;
       const eventSha = accepted ? await sha256Hex(new TextEncoder().encode(rawEventJson)) : null;
+      const symbolName = accepted ? requiredString(parsedLine.symbol, "symbol_name", 64) : null;
+      const sourceTsUtc = accepted && parsedLine.ts_utc != null ? requiredString(parsedLine.ts_utc, "source_ts_utc", 80) : null;
+      const signalId = accepted && parsedLine.signal_id != null ? requiredString(parsedLine.signal_id, "signal_id", 256) : null;
+      const positiveTicket = (value, name) => { if (value == null) return null; if (!Number.isSafeInteger(value) || value <= 0) throw new TypeError("invalid_" + name); return value; };
+      const orderTicket = accepted ? positiveTicket(parsedLine.order, "order_ticket") : null;
+      const positionTicket = accepted ? positiveTicket(parsedLine.position ?? parsedLine.position_id, "position_ticket") : null;
+      const dealTicket = accepted ? positiveTicket(parsedLine.deal, "deal_ticket") : null;
       const reasonCode = requiredString(item.reasonCode ?? (accepted ? "ACCEPTED" : "SOURCE_RECORD_QUARANTINED"),
         "quarantine_reason_code", 96);
       const reasonDetailJson = item.reasonDetail == null ? null : stableJson(item.reasonDetail);
-      prepared.push({ start, end, rawBytes, rawSha, accepted, eventType, rawEventJson, eventSha, reasonCode, reasonDetailJson });
+      prepared.push({ start, end, rawBytes, rawSha, accepted, eventType, rawEventJson, eventSha, symbolName, sourceTsUtc, signalId, orderTicket, positionTicket, dealTicket, reasonCode, reasonDetailJson });
       cursor = end;
     }
     if (cursor !== byteEnd) throw new Error("source_records_do_not_cover_batch_range");
@@ -187,9 +194,9 @@ export class D1AtomicRunnerIngestRepository {
           (server_namespace,account_fingerprint,symbol_name,event_type,source_ts_utc,signal_id,
            order_ticket,position_ticket,deal_ticket,event_sha256,raw_event_json,first_seen_at)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .bind(serverNamespace, accountFingerprint, item.eventType ? "XAUUSD" : "XAUUSD",
-            item.eventType, item.eventType && prepared ? (null) : null,
-            null, null, null, null, item.eventSha, item.rawEventJson, now));
+          .bind(serverNamespace, accountFingerprint, item.symbolName, item.eventType, item.sourceTsUtc,
+            item.signalId, item.orderTicket, item.positionTicket, item.dealTicket,
+            item.eventSha, item.rawEventJson, now));
         projectionIndexes.push(statements.length - 1);
       }
       const projectionSubquery = item.accepted
