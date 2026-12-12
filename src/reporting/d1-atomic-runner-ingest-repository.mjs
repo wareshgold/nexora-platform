@@ -2,7 +2,7 @@ import { adaptRunnerLifecycleEvents } from "./runner-lifecycle-event-adapter.mjs
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const MAX_RECORDS = 500;
-const MAX_STATEMENTS = 1500;
+const MAX_STATEMENTS = 1600;
 
 function record(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) &&
@@ -164,7 +164,7 @@ export class D1AtomicRunnerIngestRepository {
     }
     if (cursor !== byteEnd) throw new Error("source_records_do_not_cover_batch_range");
 
-    const statementCount = prepared.reduce((count, item) => count + (item.accepted ? 2 : 2), 1);
+    const statementCount = prepared.reduce((count, item) => count + (item.accepted ? 3 : 2), 2);
     if (statementCount > this.maxStatements) throw new Error("atomic_batch_statement_limit_exceeded");
 
     const overlap = await this.db.prepare(`SELECT byte_start,byte_end,raw_record_sha256 FROM runner_source_record_evidence
@@ -194,14 +194,6 @@ export class D1AtomicRunnerIngestRepository {
     const expectedStart = prior?.cursor == null ? 0 : Number(prior.cursor);
     if (byteStart !== expectedStart) throw new Error("source_cursor_discontinuity");
 
-    const seenProjectionHashes = new Set();
-    for (const item of prepared) {
-      if (!item.accepted) continue;
-      const priorProjection = await this.db.prepare("SELECT id FROM runner_lifecycle_event_evidence WHERE server_namespace=? AND account_fingerprint=? AND event_sha256=?").bind(serverNamespace, accountFingerprint, item.eventSha).first();
-      item.projectionDuplicate = Boolean(priorProjection) || seenProjectionHashes.has(item.eventSha);
-      seenProjectionHashes.add(item.eventSha);
-    }
-
     const statements = [];
     for (const item of prepared) {
       if (item.accepted) {
@@ -212,6 +204,8 @@ export class D1AtomicRunnerIngestRepository {
           .bind(serverNamespace, accountFingerprint, item.symbolName, item.eventType, item.sourceTsUtc,
             item.signalId, item.orderTicket, item.positionTicket, item.dealTicket,
             item.eventSha, item.rawEventJson, now));
+        statements.push(this.db.prepare("INSERT INTO runner_ingest_projection_batch_staging (batch_id,byte_start,event_sha256,projection_inserted) VALUES (?,?,?,changes())")
+          .bind(batchId, item.start, item.eventSha));
       }
       const projectionSubquery = item.accepted
         ? "(SELECT id FROM runner_lifecycle_event_evidence WHERE server_namespace=? AND account_fingerprint=? AND event_sha256=?)"
@@ -235,17 +229,20 @@ export class D1AtomicRunnerIngestRepository {
 
     const acceptedCount = prepared.filter((item) => item.accepted).length;
     const quarantinedCount = prepared.length - acceptedCount;
-    const projectionsDuplicated = prepared.filter((item) => item.accepted && item.projectionDuplicate).length;
-    const projectionsInserted = acceptedCount - projectionsDuplicated;
-    statements.push(this.db.prepare(`INSERT INTO runner_ingest_batch_receipts
-      (batch_id,payload_sha256,server_namespace,account_fingerprint,source_identity,framing_mode,
-       byte_start,byte_end,source_received,source_accepted,source_quarantined,
-       source_records_inserted,source_records_duplicated,projections_inserted,projections_duplicated,
-       quarantines_inserted,quarantines_duplicated,conflicts,committed_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(
-        batchId, payloadSha256, serverNamespace, accountFingerprint, sourceIdentity, "JSONL",
-        byteStart, byteEnd, prepared.length, acceptedCount, quarantinedCount,
-        prepared.length, 0, projectionsInserted, projectionsDuplicated, quarantinedCount, 0, 0, now));
+    const receiptSql = "INSERT INTO runner_ingest_batch_receipts " +
+      "(batch_id,payload_sha256,server_namespace,account_fingerprint,source_identity,framing_mode," +
+      "byte_start,byte_end,source_received,source_accepted,source_quarantined," +
+      "source_records_inserted,source_records_duplicated,projections_inserted,projections_duplicated," +
+      "quarantines_inserted,quarantines_duplicated,conflicts,committed_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?," +
+      "(SELECT COALESCE(SUM(projection_inserted),0) FROM runner_ingest_projection_batch_staging WHERE batch_id=?)," +
+      "(? - (SELECT COALESCE(SUM(projection_inserted),0) FROM runner_ingest_projection_batch_staging WHERE batch_id=?))," +
+      "?,?,?,?)";
+    statements.push(this.db.prepare(receiptSql).bind(
+      batchId, payloadSha256, serverNamespace, accountFingerprint, sourceIdentity, "JSONL",
+      byteStart, byteEnd, prepared.length, acceptedCount, quarantinedCount,
+      prepared.length, 0, batchId, acceptedCount, batchId, quarantinedCount, 0, 0, now));
+    statements.push(this.db.prepare("DELETE FROM runner_ingest_projection_batch_staging WHERE batch_id=?").bind(batchId));
 
     const results = await this.db.batch(statements);
     if (!Array.isArray(results) || results.length !== statements.length) throw new Error("atomic_batch_result_shape_invalid");
