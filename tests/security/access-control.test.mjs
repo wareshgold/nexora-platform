@@ -4,6 +4,36 @@ import { readFileSync } from "node:fs";
 import {
   ROLES, PERMISSIONS, ROLE_PERMISSIONS, hasPermission, canAccessCustomer,
 } from "../../src/security/access-control.mjs";
+import { createAtomicRunnerIngestAdminRoute } from "../../src/reporting/atomic-runner-ingestion-admin-route.mjs";
+import { createMt5HistoryIngestAdminRoute } from "../../src/reporting/mt5-history-admin-route.mjs";
+import {
+  createRunnerLifecycleEventIngestAdminRoute,
+  createRunnerLifecycleEventQueryAdminRoute,
+} from "../../src/reporting/runner-lifecycle-event-admin-route.mjs";
+import {
+  createTelegramOutboxDeliveryAdminRoute,
+} from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
+import {
+  createPublicationApprovalAdminRoutes,
+} from "../../src/signals/publication-approval-admin-route.mjs";
+
+// Real route policies, built with defaults. These are the authorization source of
+// truth today; the permission map must describe exactly the same grants.
+const ROUTE_POLICIES = [
+  createAtomicRunnerIngestAdminRoute(),
+  createMt5HistoryIngestAdminRoute(),
+  createRunnerLifecycleEventIngestAdminRoute(),
+  createRunnerLifecycleEventQueryAdminRoute(),
+  createTelegramOutboxDeliveryAdminRoute({ authorizeDelivery: () => false }),
+  ...Object.values(createPublicationApprovalAdminRoutes()),
+];
+
+function rolesGranting(permission) {
+  return Object.entries(ROLE_PERMISSIONS)
+    .filter(([, granted]) => granted.includes(permission))
+    .map(([role]) => role)
+    .sort();
+}
 
 const ROUTE_SOURCES = [
   "../../src/reporting/atomic-runner-ingestion-admin-route.mjs",
@@ -93,6 +123,32 @@ test("every permission string declared by an admin route is defined and granted"
     assert.ok(defined.has(permission), `route permission not defined in PERMISSIONS: ${permission}`);
     const granted = Object.values(ROLE_PERMISSIONS).some((list) => list.includes(permission));
     assert.ok(granted, `route permission granted to no role: ${permission}`);
+  }
+});
+
+test("each route's allowed roles match the roles granted that permission", () => {
+  assert.ok(ROUTE_POLICIES.length >= 7, `expected at least 7 route policies, found ${ROUTE_POLICIES.length}`);
+  for (const policy of ROUTE_POLICIES) {
+    const declaredRoles = [...policy.roles].sort();
+    const grantedRoles = rolesGranting(policy.permission);
+    assert.deepEqual(
+      grantedRoles,
+      declaredRoles,
+      `role mismatch for ${policy.permission}: route allows [${declaredRoles}], map grants [${grantedRoles}]`,
+    );
+  }
+});
+
+test("no role is granted a signal or reporting permission through another role", () => {
+  // Guard against accidental inheritance: every grant must be explicit per role.
+  for (const role of Object.values(ROLES)) {
+    for (const permission of ROLE_PERMISSIONS[role] ?? []) {
+      if (!permission.startsWith("signals:") && !permission.startsWith("reporting:")) continue;
+      assert.ok(
+        ROUTE_POLICIES.some((policy) => policy.permission === permission && policy.roles.includes(role)),
+        `${role} holds ${permission} but no route policy allows that role`,
+      );
+    }
   }
 });
 

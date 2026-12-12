@@ -138,33 +138,44 @@ Executed in the stabilization worktree on 2026-12-12, Node v26.13.1 (Windows):
 
 ```
 node --test tests/
-tests 624
+tests 626
 suites 0
-pass 624
+pass 626
 fail 0
 cancelled 0
 skipped 0
 todo 0
-duration_ms 4963
+duration_ms 4939
 ```
 
-Before this branch the same command reported 616 pass. The 8 new tests are:
+Before this branch the same command reported 616 pass. The 10 new tests are:
 
 `tests/security/access-control.test.mjs`
 1. owner can preview, authorize and execute signal publication
 2. operations admin can ingest and read reporting data but cannot publish signals
 3. support, billing and customer roles get no signal or reporting permission
 4. every permission string declared by an admin route is defined and granted
-5. default deny for empty, null and unknown permission input
+5. each route's allowed roles match the roles granted that permission
+6. no role is granted a signal or reporting permission through another role
+7. default deny for empty, null and unknown permission input
 
 `tests/security/d1-schema.test.mjs`
-6. migration file names are well formed and unique
-7. migration prefixes are non-decreasing so execution order is deterministic
-8. migrations that reference other migrations run after them
+8. migration file names are well formed and unique
+9. migration prefixes are non-decreasing so execution order is deterministic
+10. migrations that reference other migrations run after them
 
 The route-drift test reads the five route modules, extracts every `signals:*` and
 `reporting:*` string, and fails if a string is not in `PERMISSIONS` or is granted to no
 role. It found 7 declarations.
+
+The role-parity test builds the seven real route policies and compares each policy's
+`roles` list with the roles that `ROLE_PERMISSIONS` grants that permission. It fails in
+both directions: a role allowed by the route but not granted by the map, and a role
+granted by the map but not allowed by any route.
+
+Negative check: removing the `signals:delivery:execute` grant from `owner` made three
+tests fail (owner permission, route-drift, role-parity). The file was then restored with
+`git checkout`. The test does detect real drift.
 
 Not run in this task:
 
