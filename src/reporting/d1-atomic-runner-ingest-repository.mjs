@@ -119,12 +119,6 @@ export class D1AtomicRunnerIngestRepository {
       throw new Error("batch_id_reused_with_different_identity_or_payload");
     }
 
-    const prior = await this.db.prepare(`SELECT MAX(byte_end) AS cursor FROM runner_ingest_batch_receipts
-      WHERE server_namespace=? AND account_fingerprint=? AND source_identity=?`)
-      .bind(serverNamespace, accountFingerprint, sourceIdentity).first();
-    const expectedStart = prior?.cursor == null ? 0 : Number(prior.cursor);
-    if (byteStart !== expectedStart) throw new Error("source_cursor_discontinuity");
-
     const prepared = [];
     let cursor = byteStart;
     for (let index = 0; index < batch.sourceRecords.length; index += 1) {
@@ -188,8 +182,17 @@ export class D1AtomicRunnerIngestRepository {
           incoming.start, incoming.end, overlap.raw_record_sha256, incoming.rawSha, incoming.rawBytes,
           batchId, "SOURCE_RANGE_PAYLOAD_MISMATCH", now).run();
       }
+      if (incoming && incoming.start === overlap.byte_start && incoming.end === overlap.byte_end &&
+          incoming.rawSha === overlap.raw_record_sha256) {
+        throw new Error("source_range_already_committed_under_different_batch");
+      }
       throw new Error("source_range_overlap_or_replay_conflict");
     }
+
+    const prior = await this.db.prepare("SELECT MAX(byte_end) AS cursor FROM runner_ingest_batch_receipts WHERE server_namespace=? AND account_fingerprint=? AND source_identity=?")
+      .bind(serverNamespace, accountFingerprint, sourceIdentity).first();
+    const expectedStart = prior?.cursor == null ? 0 : Number(prior.cursor);
+    if (byteStart !== expectedStart) throw new Error("source_cursor_discontinuity");
 
     const seenProjectionHashes = new Set();
     for (const item of prepared) {
