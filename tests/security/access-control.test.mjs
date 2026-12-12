@@ -1,32 +1,87 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   ROLES, PERMISSIONS, ROLE_PERMISSIONS, hasPermission, canAccessCustomer,
 } from "../../src/security/access-control.mjs";
-import { createAtomicRunnerIngestAdminRoute } from "../../src/reporting/atomic-runner-ingestion-admin-route.mjs";
-import { createMt5HistoryIngestAdminRoute } from "../../src/reporting/mt5-history-admin-route.mjs";
-import {
-  createRunnerLifecycleEventIngestAdminRoute,
-  createRunnerLifecycleEventQueryAdminRoute,
-} from "../../src/reporting/runner-lifecycle-event-admin-route.mjs";
-import {
-  createTelegramOutboxDeliveryAdminRoute,
-} from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
-import {
-  createPublicationApprovalAdminRoutes,
-} from "../../src/signals/publication-approval-admin-route.mjs";
 
-// Real route policies, built with defaults. These are the authorization source of
-// truth today; the permission map must describe exactly the same grants.
-const ROUTE_POLICIES = [
-  createAtomicRunnerIngestAdminRoute(),
-  createMt5HistoryIngestAdminRoute(),
-  createRunnerLifecycleEventIngestAdminRoute(),
-  createRunnerLifecycleEventQueryAdminRoute(),
-  createTelegramOutboxDeliveryAdminRoute({ authorizeDelivery: () => false }),
-  ...Object.values(createPublicationApprovalAdminRoutes()),
-];
+// Route policies are discovered from src/ so that a new admin route cannot
+// escape the permission checks by being absent from a hand-written list.
+
+const SRC_DIR = fileURLToPath(new URL("../../src/", import.meta.url));
+
+// Options needed only so that existing factories can be built without side
+// effects. A new route that needs another function option must be added here,
+// which makes the omission visible instead of silent.
+const SAFE_OPTIONS = Object.freeze({
+  authorizeDelivery: () => false,
+  verifyAccess: () => ({}),
+  dispatchTelegramUpdate: () => undefined,
+  fetchImpl: async () => new Response("{}"),
+});
+
+function listSourceModules(dir = SRC_DIR) {
+  const found = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...listSourceModules(full));
+    else if (entry.isFile() && entry.name.endsWith(".mjs")) found.push(full);
+  }
+  return found.sort();
+}
+
+function isRoutePolicy(value) {
+  return Boolean(value) && typeof value === "object" &&
+    typeof value.permission === "string" &&
+    Array.isArray(value.roles) &&
+    typeof value.handler === "function";
+}
+
+function collectPolicies(value, sink) {
+  if (!value || typeof value !== "object") return;
+  if (isRoutePolicy(value)) { sink.push(value); return; }
+  const children = Array.isArray(value) ? value : Object.values(value);
+  for (const child of children) collectPolicies(child, sink);
+}
+
+const discoveredModules = [];
+const discoveredPolicies = [];
+const discoveryProblems = [];
+
+for (const file of listSourceModules()) {
+  const routeName = file.slice(SRC_DIR.length).replaceAll("\\", "/");
+  let module;
+  try {
+    module = await import(pathToFileURL(file).href);
+  } catch (error) {
+    discoveryProblems.push(`src/${routeName}: import failed: ${error.message}`);
+    continue;
+  }
+  const factories = Object.entries(module).filter(([name, value]) =>
+    typeof value === "function" && /^create\w*(Route|Routes)$/.test(name));
+  if (factories.length === 0) continue;
+
+  const source = readFileSync(file, "utf8");
+  discoveredModules.push({ routeName, source });
+  for (const [name, factory] of factories) {
+    let result;
+    try {
+      result = factory({ ...SAFE_OPTIONS });
+    } catch (error) {
+      discoveryProblems.push(`src/${routeName}#${name}: ${error.message}`);
+      continue;
+    }
+    const found = [];
+    collectPolicies(result, found);
+    if (found.length === 0) discoveryProblems.push(`src/${routeName}#${name}: returned no route policy`);
+    discoveredPolicies.push(...found);
+  }
+}
+
+const ROUTE_POLICIES = [...new Map(discoveredPolicies
+  .map((policy) => [`${policy.permission}|${[...policy.roles].sort().join(",")}`, policy])).values()];
 
 function rolesGranting(permission) {
   return Object.entries(ROLE_PERMISSIONS)
@@ -35,13 +90,11 @@ function rolesGranting(permission) {
     .sort();
 }
 
-const ROUTE_SOURCES = [
-  "../../src/reporting/atomic-runner-ingestion-admin-route.mjs",
-  "../../src/reporting/mt5-history-admin-route.mjs",
-  "../../src/reporting/runner-lifecycle-event-admin-route.mjs",
-  "../../src/signals/publication-approval-admin-route.mjs",
-  "../../src/signals/telegram-outbox-delivery-adapter.mjs",
-];
+test("admin route policy modules are discovered from src without a hardcoded list", () => {
+  assert.deepEqual(discoveryProblems, [], `route discovery problems:\n${discoveryProblems.join("\n")}`);
+  assert.ok(discoveredModules.length >= 5, `expected at least 5 route modules, found ${discoveredModules.length}`);
+  assert.ok(ROUTE_POLICIES.length >= 7, `expected at least 7 route policies, found ${ROUTE_POLICIES.length}`);
+});
 
 test("unknown roles and permissions are denied", () => {
   assert.equal(hasPermission("root", PERMISSIONS.DASHBOARD_READ), false);
@@ -109,11 +162,10 @@ test("support, billing and customer roles get no signal or reporting permission"
   }
 });
 
-test("every permission string declared by an admin route is defined and granted", () => {
+test("every permission string declared by a discovered route module is defined and granted", () => {
   const declared = new Set();
-  for (const relative of ROUTE_SOURCES) {
-    const source = readFileSync(new URL(relative, import.meta.url), "utf8");
-    for (const match of source.matchAll(/"((?:signals|reporting):[a-z0-9:_-]+)"/g)) {
+  for (const { source } of discoveredModules) {
+    for (const match of source.matchAll(/\"((?:signals|reporting):[a-z0-9:_-]+)\"/g)) {
       declared.add(match[1]);
     }
   }
@@ -126,8 +178,7 @@ test("every permission string declared by an admin route is defined and granted"
   }
 });
 
-test("each route's allowed roles match the roles granted that permission", () => {
-  assert.ok(ROUTE_POLICIES.length >= 7, `expected at least 7 route policies, found ${ROUTE_POLICIES.length}`);
+test("each discovered route's allowed roles match the roles granted that permission", () => {
   for (const policy of ROUTE_POLICIES) {
     const declaredRoles = [...policy.roles].sort();
     const grantedRoles = rolesGranting(policy.permission);

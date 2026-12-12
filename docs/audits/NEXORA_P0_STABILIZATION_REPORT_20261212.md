@@ -138,9 +138,9 @@ Executed in the stabilization worktree on 2026-12-12, Node v26.13.1 (Windows):
 
 ```
 node --test tests/
-tests 626
+tests 627
 suites 0
-pass 626
+pass 627
 fail 0
 cancelled 0
 skipped 0
@@ -148,7 +148,7 @@ todo 0
 duration_ms 4939
 ```
 
-Before this branch the same command reported 616 pass. The 10 new tests are:
+Before this branch the same command reported 616 pass. The 11 new tests are:
 
 `tests/security/access-control.test.mjs`
 1. owner can preview, authorize and execute signal publication
@@ -163,19 +163,33 @@ Before this branch the same command reported 616 pass. The 10 new tests are:
 8. migration file names are well formed and unique
 9. migration prefixes are non-decreasing so execution order is deterministic
 10. migrations that reference other migrations run after them
+11. admin route policy modules are discovered from src without a hardcoded list
 
-The route-drift test reads the five route modules, extracts every `signals:*` and
-`reporting:*` string, and fails if a string is not in `PERMISSIONS` or is granted to no
-role. It found 7 declarations.
+The route checks discover their inputs. The test walks every `.mjs` file under `src/`,
+imports it, and calls each exported `create*Route` / `create*Routes` factory. It collects
+every returned object that looks like a route policy (permission, roles, handler). A
+module that cannot be imported, a factory that throws, or a factory that returns no policy
+is reported as a discovery problem and fails the test. No file list is maintained.
 
-The role-parity test builds the seven real route policies and compares each policy's
-`roles` list with the roles that `ROLE_PERMISSIONS` grants that permission. It fails in
-both directions: a role allowed by the route but not granted by the map, and a role
-granted by the map but not allowed by any route.
+Function options needed to build the factories are stubbed in one `SAFE_OPTIONS` object.
+A new route that needs another function option fails loudly until it is added there.
 
-Negative check: removing the `signals:delivery:execute` grant from `owner` made three
-tests fail (owner permission, route-drift, role-parity). The file was then restored with
-`git checkout`. The test does detect real drift.
+The route-drift test then extracts every `signals:*` and `reporting:*` string from the
+discovered module sources and fails if a string is not in `PERMISSIONS` or is granted to
+no role. It found 7 declarations.
+
+The role-parity test compares each discovered policy's `roles` list with the roles that
+`ROLE_PERMISSIONS` grants that permission. It fails in both directions: a role allowed by
+the route but not granted by the map, and a role granted by the map but not allowed by any
+route.
+
+Negative checks:
+
+- Removing the `signals:delivery:execute` grant from `owner` made three tests fail. The
+  file was restored with `git checkout`.
+- Adding a temporary route module that allowed `support_agent` on
+  `signals:publication:preview` made the role-parity test fail with
+  `route allows [owner,support_agent], map grants [owner]`. The probe file was deleted.
 
 Not run in this task:
 
