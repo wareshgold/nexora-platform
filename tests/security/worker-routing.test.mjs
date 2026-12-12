@@ -501,6 +501,11 @@ test("Worker keeps atomic Runner source ingestion unavailable by default", async
 test("Worker mounts atomic Runner source ingestion only with its dedicated explicit opt-in", async () => {
   const worker = createNexoraWorker({
     async dispatchTelegramUpdate() {},
+    repositoryFactory: () => ({
+      async writeAuditEvent() {},
+      async findActiveAdminByEmail() { return null; },
+      async findActiveSession() { return null; },
+    }),
     enableAtomicRunnerIngest: true,
   });
   const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-source/atomic-ingest", {
