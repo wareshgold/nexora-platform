@@ -88,9 +88,34 @@ The original signal message is the record of the entry. It is never edited.
 - If the original message no longer exists, Telegram rejects the send. The
   update is then not posted as an orphan message.
 - The verified-result path calls the reply module in one place:
-  `reservePublicResultReplies` in `verified-result-reply-reservation.mjs`.
-  It resolves the best result, applies the publication filter, and reserves a
-  reply only for a public-eligible signal. Other signals return the filter
-  reason. The preview module stays read-only and never writes to D1.
+  `reserveResultReplies` in `verified-result-reply-reservation.mjs`. It
+  resolves the best result, applies the publication filter, and reserves one
+  reply per destination. The caller names each destination and its audience
+  (`PUBLIC` or `VIP`); the filter decides who qualifies. Other pairs return the
+  filter reason. The preview module stays read-only and never writes to D1.
+- VIP receives a reply for every verified result, including a stop loss.
+- Because each channel has its own reply target, the update source event ID
+  contains the destination:
+  `<original>:RESULT:v1:<destination>:<kind>[:TP<n>]`.
 - The normal Outbox approval and delivery path still applies to each update.
+- A destination name must match its audience: a `PUBLIC_*` channel is only
+  used with audience `PUBLIC`, and a `VIP_*` channel only with `VIP`.
+
+## 7. Open work and decisions
+
+Work that is still missing before a live result reply can be sent:
+
+1. Connect the Runner lifecycle events to a verified result source. Today the
+   reply path accepts `SYNTHETIC` events only.
+2. Add the Worker entry and `wrangler.toml` binding for the reservation and
+   delivery path. Nothing calls it in a Worker yet.
+3. Decide the exact reply text for each language and result kind. Section 3
+   states the content: entry, target, and result together.
+4. Decide who approves a result reply, and whether the owner approval of the
+   original signal also covers its replies.
+5. Decide the destination list: public FA/EN and VIP FA/EN are four channels,
+   and each needs its own reply text.
+6. Confirm the behavior for a deleted original message. Today Telegram rejects
+   the send and the update stays undelivered.
+
 

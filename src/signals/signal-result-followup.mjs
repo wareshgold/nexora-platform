@@ -77,11 +77,16 @@ export async function resolveSignalResultReplyTarget(db, input) {
   });
 }
 
-/** Stable source event ID for one recorded result of one signal. */
-export function signalResultUpdateSourceEventId(originalSourceEventId, outcome) {
+/**
+ * Stable source event ID for one recorded result of one signal in one
+ * destination. The destination is required because each channel has its own
+ * reply target and message text, so the two updates are different events.
+ */
+export function signalResultUpdateSourceEventId(originalSourceEventId, outcome, destinationKey) {
   const base = requireString(originalSourceEventId, "source_event_id", 200);
+  const destination = requireString(destinationKey, "destination_key", 20);
   const level = outcome.kind === "RR_REACHED" ? `:TP${outcome.highestRrReached}` : "";
-  const candidate = `${base}:RESULT:v1:${outcome.kind}${level}`;
+  const candidate = `${base}:RESULT:v1:${destination}:${outcome.kind}${level}`;
   if (candidate.length > 200) throw new TypeError("signal_result_update_event_id_too_long");
   return candidate;
 }
@@ -140,7 +145,7 @@ export async function reserveSignalResultUpdate(input) {
     });
   }
 
-  const sourceEventId = signalResultUpdateSourceEventId(replyTarget.sourceEventId, outcome);
+  const sourceEventId = signalResultUpdateSourceEventId(replyTarget.sourceEventId, outcome, destinationKey);
   const reservation = await repository.reserveSignal({
     sourceSystem: replyTarget.sourceSystem,
     sourceVersion: replyTarget.sourceVersion,
