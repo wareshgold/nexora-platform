@@ -11,6 +11,10 @@ import {
   resultReplyTextFor,
 } from "../../src/signals/signal-result-reply-text.mjs";
 import { reserveResultReplies } from "../../src/signals/verified-result-reply-reservation.mjs";
+import { sweepResultReplies } from "../../src/signals/result-reply-sweep.mjs";
+import { createResultReplyAdminRoutes } from "../../src/signals/result-reply-admin-route.mjs";
+import { deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
+import { runResultReplySweep } from "../../src/diagnostics/result-reply-worker.mjs";
 import { createNexoraWorker } from "../../src/worker/create-worker.mjs";
 
 const migrations = await Promise.all([
@@ -305,6 +309,130 @@ test("a runner result event needs a source reference", async () => {
       events: [{ dataClass: "RUNNER_LIFECYCLE", signalId: "SIG-1" }],
       textFor: () => "text",
     }), /runner_result_event_requires_source_ref/);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a sweep links a published signal by its own source event id", async () => {
+  const ctx = setup();
+  try {
+    const sent = await reserveAndSendOriginal(ctx.repository, { signalId: "XAUUSD.ecn:4242:SELL" });
+    await insertRunnerEvent(ctx.db, {
+      signalId: "XAUUSD.ecn:4242:SELL", eventType: "TRAILING_EXIT", sha: "6".repeat(64),
+      raw: { event: "TRAILING_EXIT", signal_id: "XAUUSD.ecn:4242:SELL", symbol: "XAUUSD.ecn",
+        result_pips: 0, pip_convention_id: "XAUUSD_PIP_0_1" },
+    });
+    await insertRunnerEvent(ctx.db, {
+      signalId: "XAUUSD.ecn:5555:BUY", eventType: "TRAIL_UPDATE", sha: "7".repeat(64),
+      raw: { event: "TRAIL_UPDATE", signal_id: "XAUUSD.ecn:5555:BUY", symbol: "XAUUSD.ecn",
+        result_pips: 0, pip_convention_id: "XAUUSD_PIP_0_1" },
+    });
+
+    const sweep = await sweepResultReplies({
+      db: ctx.db,
+      serverNamespace: SERVER_NAMESPACE,
+      accountFingerprint: ACCOUNT_FINGERPRINT,
+    });
+
+    assert.equal(sweep.status, "OK");
+    assert.equal(sweep.linked, 1);
+    assert.deepEqual(sweep.unlinked, [{ runnerSignalId: "XAUUSD.ecn:5555:BUY", reason: "PUBLISHED_SIGNAL_NOT_FOUND" }]);
+    assert.deepEqual(
+      sweep.replies.filter((reply) => reply.reserved).map((reply) => reply.destinationKey).sort(),
+      ["VIP_EN", "VIP_FA"],
+    );
+    assert.ok(sweep.replies.filter((reply) => reply.reserved)
+      .every((reply) => reply.signalId === sent.signalId));
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a stored Runner risk-free result is sent as a reply to the VIP channel", async () => {
+  const ctx = setup();
+  try {
+    const signalId = "XAUUSD.ecn:7777:BUY";
+    const sent = await reserveAndSendOriginal(ctx.repository, { signalId });
+    await insertRunnerEvent(ctx.db, {
+      signalId, eventType: "RISK_FREE_FINAL_EXIT", sha: "8".repeat(64),
+      raw: { event: "RISK_FREE_FINAL_EXIT", signal_id: signalId, symbol: "XAUUSD.ecn",
+        result_pips: 0, pip_convention_id: "XAUUSD_PIP_0_1" },
+    });
+
+    const route = createResultReplyAdminRoutes();
+    const chatIds = {
+      TELEGRAM_PUBLIC_FA_CHAT_ID: CHAT_ID,
+      TELEGRAM_PUBLIC_EN_CHAT_ID: CHAT_ID,
+      TELEGRAM_VIP_FA_CHAT_ID: CHAT_ID,
+      TELEGRAM_VIP_EN_CHAT_ID: CHAT_ID,
+    };
+    const response = await route["POST /admin/api/signals/results/replies/reserve"].handler(
+      new Request("https://isolated.example/admin/api/signals/results/replies/reserve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          serverNamespace: SERVER_NAMESPACE,
+          accountFingerprint: ACCOUNT_FINGERPRINT,
+          signals: [{ sourceEventId: signalId }],
+        }),
+      }),
+      { DB: ctx.db, ...chatIds },
+      { permission: "signals:results:reserve", roles: ["owner"], principalId: "owner-1" },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.replies.length, 4);
+    const reserved = body.replies.filter((reply) => reply.reserved);
+    assert.deepEqual(reserved.map((reply) => reply.destinationKey).sort(), ["VIP_EN", "VIP_FA"]);
+    assert.ok(reserved.every((reply) => reply.signalId === sent.signalId));
+
+    const approve = createResultReplyAutoApprover({ db: ctx.db });
+    const sentBodies = [];
+    for (const reply of reserved) {
+      const result = await deliverTelegramOutboxItem({
+        db: ctx.db,
+        repository: ctx.repository,
+        idempotencyKey: reply.idempotencyKey,
+        botToken: "123456789:synthetic_test_token_value",
+        destinationChatIds: {
+          PUBLIC_FA: CHAT_ID, PUBLIC_EN: CHAT_ID, VIP_FA: CHAT_ID, VIP_EN: CHAT_ID,
+        },
+        fetchImpl: async (url, init) => {
+          assert.match(String(url), /\/sendMessage$/);
+          assert.doesNotMatch(String(url), /editMessage/);
+          sentBodies.push(JSON.parse(init.body));
+          return new Response(JSON.stringify({
+            ok: true,
+            result: { message_id: 99000 + sentBodies.length, date: 1796803200,
+              chat: { id: Number(CHAT_ID), type: "channel" } },
+          }), { status: 200 });
+        },
+        authorizeDelivery: (delivery) => approve(delivery),
+      });
+      assert.equal(result.state, "SENT");
+    }
+
+    assert.equal(sentBodies.length, 2);
+    for (const payload of sentBodies) {
+      assert.equal(payload.chat_id, CHAT_ID);
+      assert.ok(["70002", "70003"].includes(String(payload.reply_parameters.message_id)));
+      assert.ok(payload.text.includes("ریسک‌فری") || payload.text.includes("Risk free"));
+      assert.equal(payload.parse_mode, undefined);
+    }
+    const sentRows = await ctx.db.prepare(
+      "SELECT COUNT(*) AS total FROM signal_publication_deliveries WHERE status='SENT'",
+    ).first();
+    assert.equal(sentRows.total, 6);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("the scheduled sweep does nothing until its account bindings are set", async () => {
+  const ctx = setup();
+  try {
+    assert.equal((await runResultReplySweep({ DB: ctx.db })).status, "SWEEP_NOT_CONFIGURED");
+    assert.equal((await runResultReplySweep({})).status, "DATABASE_NOT_CONFIGURED");
+    const events = await ctx.db.prepare(
+      "SELECT COUNT(*) AS total FROM signal_publication_events",
+    ).first();
+    assert.equal(events.total, 0);
   } finally { ctx.sqlite.close(); }
 });
 

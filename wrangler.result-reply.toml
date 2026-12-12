@@ -18,3 +18,12 @@ TELEGRAM_PUBLIC_FA_CHAT_ID = ""
 TELEGRAM_PUBLIC_EN_CHAT_ID = ""
 TELEGRAM_VIP_FA_CHAT_ID = ""
 TELEGRAM_VIP_EN_CHAT_ID = ""
+# The scheduled sweep stays idle while these are empty.
+RESULT_REPLY_SERVER_NAMESPACE = ""
+RESULT_REPLY_ACCOUNT_FINGERPRINT = ""
+RESULT_REPLY_AUTO_DELIVER = "false"
+
+# The sweep reserves replies only. Set RESULT_REPLY_AUTO_DELIVER to "true" to
+# also send them. Change the cadence only after an explicit decision.
+[triggers]
+crons = ["*/5 * * * *"]

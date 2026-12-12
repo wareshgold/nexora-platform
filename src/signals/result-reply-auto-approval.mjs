@@ -21,12 +21,31 @@ function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function isResultReply(delivery) {
+function isResultReplyShape(delivery) {
   return isRecord(delivery) &&
-    isRecord(delivery.payload) &&
-    isRecord(delivery.payload.result) &&
     typeof delivery.sourceEventId === "string" &&
     delivery.sourceEventId.includes(":RESULT:v1:");
+}
+
+/**
+ * The delivery adapter normalizes the payload before it authorizes a send, so
+ * the recorded result may only exist in the stored event. Read it there when
+ * the caller does not pass it.
+ */
+async function recordedResultOf(db, delivery) {
+  if (isRecord(delivery.payload) && isRecord(delivery.payload.result)) return delivery.payload.result;
+  const row = await db.prepare(
+    `SELECT e.payload_json FROM signal_publication_deliveries d
+       JOIN signal_publication_events e ON e.id=d.signal_id
+      WHERE d.id=?`,
+  ).bind(delivery.deliveryId).first();
+  if (!row) return null;
+  try {
+    const payload = JSON.parse(row.payload_json);
+    return isRecord(payload) && isRecord(payload.result) ? payload.result : null;
+  } catch {
+    return null;
+  }
 }
 
 async function sha256Hex(value) {
@@ -49,11 +68,13 @@ export function createResultReplyAutoApprover(options = {}) {
   const repository = options.repository ?? new D1PublicationAuthorizationRepository(db, { now, newId });
 
   return async function authorizeResultReply(delivery) {
-    if (!isResultReply(delivery)) return false;
+    if (!isResultReplyShape(delivery)) return false;
     if (typeof delivery.idempotencyKey !== "string" ||
         !/^nexora-delivery-v1:[a-f0-9]{64}$/.test(delivery.idempotencyKey)) {
       return false;
     }
+    const recordedResult = await recordedResultOf(db, delivery);
+    if (recordedResult === null) return false;
     const context = {
       deliveryId: delivery.deliveryId,
       idempotencyKey: delivery.idempotencyKey,
@@ -77,7 +98,7 @@ export function createResultReplyAutoApprover(options = {}) {
       destinationKey: delivery.destinationKey,
       sourceEventId: delivery.sourceEventId,
       payloadSha256: delivery.payloadSha256,
-      recordedResult: delivery.payload.result,
+      recordedResult,
       authorizedAtUtc,
       expiresAtUtc,
     };
@@ -106,7 +127,7 @@ export function createResultReplyDeliveryAuthorizer(options = {}) {
   const cache = new Map();
 
   return async function authorizeDelivery(delivery, context, db) {
-    if (!isResultReply(delivery)) {
+    if (!isResultReplyShape(delivery)) {
       return typeof manualAuthorize === "function" ? manualAuthorize(delivery, context, db) : false;
     }
     if (!db || typeof db.prepare !== "function") return false;

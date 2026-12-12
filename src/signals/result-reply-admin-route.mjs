@@ -25,11 +25,15 @@ async function parseBody(request, maxBytes = 8192) {
 }
 
 /**
- * Resolve the published signal id of one source event. The Runner signal id
- * and the publication signal id are different namespaces, so the caller names
- * both.
+ * Resolve the published signal id of one source event and pair it with the
+ * Runner signal id. When the two ids are the same, the caller may leave out
+ * `runnerSignalId`; otherwise it names both.
  */
-async function resolvePublishedSignals(db, signals) {
+export async function resolvePublishedSignalLinks(db, signals) {
+  if (!db || typeof db.prepare !== "function") throw new TypeError("d1_binding_required");
+  if (!Array.isArray(signals) || signals.length < 1 || signals.length > 50) {
+    throw new TypeError("invalid_result_reply_request");
+  }
   const links = [];
   for (const item of signals) {
     const rows = await db.prepare(
@@ -38,7 +42,10 @@ async function resolvePublishedSignals(db, signals) {
     const found = rows?.results ?? [];
     if (found.length === 0) return { error: "published_signal_not_found" };
     if (found.length > 1) return { error: "published_signal_not_unique" };
-    links.push({ originalSignalId: found[0].id, runnerSignalId: item.runnerSignalId });
+    links.push({
+      originalSignalId: found[0].id,
+      runnerSignalId: item.runnerSignalId ?? item.sourceEventId,
+    });
   }
   return { links };
 }
@@ -77,15 +84,16 @@ export function createResultReplyAdminRoutes(options = {}) {
             Object.keys(item).every((key) => ["sourceEventId", "runnerSignalId"].includes(key)) &&
             typeof item.sourceEventId === "string" && item.sourceEventId.length >= 1 &&
             item.sourceEventId.length <= 200 &&
-            typeof item.runnerSignalId === "string" && item.runnerSignalId.length >= 1 &&
-            item.runnerSignalId.length <= 256);
+            (item.runnerSignalId === undefined ||
+              (typeof item.runnerSignalId === "string" && item.runnerSignalId.length >= 1 &&
+                item.runnerSignalId.length <= 256)));
         if (!input || typeof input !== "object" || Array.isArray(input) ||
             Object.keys(input).some((key) => !["serverNamespace", "accountFingerprint", "signals"].includes(key)) ||
             !validSignals) {
           return json({ ok: false, error: "invalid_result_reply_request" }, 422);
         }
         try {
-          const resolved = await resolvePublishedSignals(env.DB, input.signals);
+          const resolved = await resolvePublishedSignalLinks(env.DB, input.signals);
           if (resolved.error) {
             const status = resolved.error === "published_signal_not_found" ? 404 : 422;
             return json({ ok: false, error: resolved.error }, status);

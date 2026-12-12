@@ -164,4 +164,31 @@ FA uses the same four lines with FA labels. A Risk Free result shows
 "Risk free (no loss)"; a stop loss shows "Stop loss". The text is plain text,
 so no channel needs HTML escaping.
 
+## 9. Automatic sweep
+
+`src/signals/result-reply-sweep.mjs` reserves replies for the stored Runner
+signals of one account. It links a Runner signal id to a published signal only
+when the publication `source_event_id` is exactly the same string. A Runner
+signal without exactly one published match stays unlinked and reserves nothing.
+
+`result-reply-worker.mjs` runs this sweep on its scheduled trigger when both
+`RESULT_REPLY_SERVER_NAMESPACE` and `RESULT_REPLY_ACCOUNT_FINGERPRINT` are set.
+With `RESULT_REPLY_AUTO_DELIVER = "true"` it also sends up to 20 reserved
+replies per run. Without it, the run only reserves.
+
+The whole path is proven by tests with stored Runner evidence and a mock
+Telegram: reserve, automatic authorization, send as a reply
+(`reply_parameters.message_id`), and record `SENT`. No test edits an earlier
+message and no code calls `editMessageText`.
+
+Still open, and it needs an owner decision:
+
+- A stored Runner event must carry `result_pips` and `pip_convention_id`.
+  Today no approved rule derives result pips from Runner prices, so a record
+  without these two fields reserves no reply and reports
+  `RUNNER_RESULT_PIPS_NOT_IN_SOURCE_RECORD`.
+- A public reply needs TP1 or higher. No Runner event name is approved as a
+  target reach yet, so a public reply comes only from a `RR_REACHED` result the
+  verified source supplies.
+
 
