@@ -128,6 +128,46 @@ test("same batch replay returns the original durable receipt without duplicate r
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_lifecycle_event_evidence").get().n, 1);
 });
 
+test("same source range with changed raw bytes creates durable source conflict before cursor rejection", async () => {
+  const { d1, sqlite } = database();
+  const firstEvent = { ...validEvent, ts_utc: "2026-12-12T07:00:00.000Z" };
+  const firstLine = JSON.stringify(firstEvent) + "\n";
+  const firstBatch = makeBatch({ sourceIdentity: "same-source", records: [
+    { line: firstLine, event: firstEvent, disposition: "ACCEPTED_PROJECTION" },
+  ] });
+  const repository = new D1AtomicRunnerIngestRepository(d1);
+  await repository.ingest(firstBatch);
+
+  const changedEvent = { ...firstEvent, new_sl: 3773.01 };
+  const changedLine = JSON.stringify(changedEvent) + "\n";
+  const conflictingBatch = makeBatch({
+    sourceIdentity: "same-source",
+    batchId: "d".repeat(64),
+    payloadSha256: "e".repeat(64),
+    records: [{ line: changedLine, event: changedEvent, disposition: "ACCEPTED_PROJECTION" }],
+  });
+  await assert.rejects(() => repository.ingest(conflictingBatch),
+    /source_range_overlap_or_replay_conflict/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_source_record_conflicts").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_ingest_batch_receipts").get().n, 1);
+});
+
+test("same source range and identical bytes under a different batch ID is not falsely counted as a duplicate", async () => {
+  const { d1, sqlite } = database();
+  const line = JSON.stringify(validEvent) + "\n";
+  const first = makeBatch({ sourceIdentity: "same-source", records: [
+    { line, event: validEvent, disposition: "ACCEPTED_PROJECTION" },
+  ] });
+  const second = makeBatch({ sourceIdentity: "same-source", batchId: "d".repeat(64),
+    payloadSha256: "e".repeat(64), records: [{ line, event: validEvent, disposition: "ACCEPTED_PROJECTION" }] });
+  const repository = new D1AtomicRunnerIngestRepository(d1);
+  await repository.ingest(first);
+  await assert.rejects(() => repository.ingest(second),
+    /source_range_already_committed_under_different_batch/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_source_record_conflicts").get().n, 0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_source_record_evidence").get().n, 1);
+});
+
 test("same batch ID with changed payload is durably conflicted and rejected", async () => {
   const { d1, sqlite } = database();
   const line = JSON.stringify(validEvent) + "\n";
