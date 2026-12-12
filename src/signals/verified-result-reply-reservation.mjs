@@ -3,6 +3,7 @@ import { evaluateSignalPublicationFilter } from "./signal-publication-filter.mjs
 import { reserveSignalResultUpdate } from "./signal-result-followup.mjs";
 
 const AUDIENCES = new Set(["PUBLIC", "VIP"]);
+const ALLOWED_DATA_CLASSES = new Set(["SYNTHETIC", "RUNNER_LIFECYCLE"]);
 
 function compareEvents(a, b) {
   return String(a?.occurredAtUtc ?? "").localeCompare(String(b?.occurredAtUtc ?? "")) ||
@@ -43,9 +44,9 @@ function normalizeDestinations(destinations) {
  * original message of the same destination, so a destination without a sent
  * original is skipped.
  *
- * Events must carry `dataClass: "SYNTHETIC"` until a real verified source is
- * approved for this path. The preview module stays read-only and never writes
- * to D1.
+ * Events must state their data class. `SYNTHETIC` events come from fixtures.
+ * `RUNNER_LIFECYCLE` events come from stored Runner evidence and must carry a
+ * `sourceRef`. The preview module stays read-only and never writes to D1.
  */
 export async function reserveResultReplies(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -54,8 +55,12 @@ export async function reserveResultReplies(input) {
   if (!input.db || typeof input.db.prepare !== "function") throw new TypeError("d1_binding_required");
   if (typeof input.textFor !== "function") throw new TypeError("signal_result_update_text_required");
   if (!Array.isArray(input.events)) throw new TypeError("events must be an array");
-  if (input.events.some((event) => event?.dataClass !== "SYNTHETIC")) {
-    throw new TypeError("synthetic events only until a verified source is approved");
+  if (input.events.some((event) => !ALLOWED_DATA_CLASSES.has(event?.dataClass))) {
+    throw new TypeError("unsupported_result_reply_event_data_class");
+  }
+  if (input.events.some((event) => event.dataClass === "RUNNER_LIFECYCLE" &&
+      (typeof event.sourceRef !== "string" || !event.sourceRef.trim()))) {
+    throw new TypeError("runner_result_event_requires_source_ref");
   }
   const destinations = normalizeDestinations(input.destinations);
 

@@ -7,6 +7,8 @@ import { createRunnerLifecycleEventAdminRoutes } from "../reporting/runner-lifec
 import { createAtomicRunnerIngestAdminRoute } from "../reporting/atomic-runner-ingestion-admin-route.mjs";
 import { createTelegramOutboxDeliveryAdminRoutes } from "../signals/telegram-outbox-delivery-adapter.mjs";
 import { createPublicationApprovalAdminRoutes } from "../signals/publication-approval-admin-route.mjs";
+import { createResultReplyAdminRoutes } from "../signals/result-reply-admin-route.mjs";
+import { createResultReplyDeliveryAuthorizer } from "../signals/result-reply-auto-approval.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -40,7 +42,20 @@ export function createNexoraWorker(options) {
   const publicationApprovalRoutes = options.enablePublicationApproval === true
     ? createPublicationApprovalAdminRoutes(options.publicationApprovalOptions)
     : {};
-  const adminRoutes = { ...reportingRoutes, ...atomicRunnerIngestRoutes, ...telegramOutboxRoutes, ...publicationApprovalRoutes, ...(options.adminRoutes ?? {}) };
+  const resultReplyOptions = options.resultReplyOptions ?? {};
+  // A result reply needs no owner approval (owner rule 2026-12-12), so this
+  // opt-in serves the reservation route and the delivery route with the
+  // automatic result-reply authorizer.
+  const resultReplyRoutes = options.enableResultReply === true
+    ? {
+        ...createResultReplyAdminRoutes(resultReplyOptions),
+        ...createTelegramOutboxDeliveryAdminRoutes({
+          ...(resultReplyOptions.delivery ?? {}),
+          authorizeDelivery: createResultReplyDeliveryAuthorizer(resultReplyOptions.authorizer ?? {}),
+        }),
+      }
+    : {};
+  const adminRoutes = { ...reportingRoutes, ...atomicRunnerIngestRoutes, ...telegramOutboxRoutes, ...publicationApprovalRoutes, ...resultReplyRoutes, ...(options.adminRoutes ?? {}) };
 
   return {
     async fetch(request, env) {

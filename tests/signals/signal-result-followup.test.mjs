@@ -298,7 +298,7 @@ test("verified public results reserve one reply per signal and skip the rest", a
   } finally { ctx.sqlite.close(); }
 });
 
-test("result replies reject events that are not synthetic", async () => {
+test("result replies reject an event without a supported data class", async () => {
   const ctx = setup();
   try {
     await assert.rejects(() => reserveResultReplies({
@@ -306,7 +306,7 @@ test("result replies reject events that are not synthetic", async () => {
       repository: ctx.repository,
       events: [{ dataClass: "LIVE", signalId: "live-1" }],
       textFor: () => "Reached TP1",
-    }), /synthetic events only/);
+    }), /unsupported_result_reply_event_data_class/);
     const events = await ctx.db.prepare(
       "SELECT COUNT(*) AS total FROM signal_publication_events",
     ).first();

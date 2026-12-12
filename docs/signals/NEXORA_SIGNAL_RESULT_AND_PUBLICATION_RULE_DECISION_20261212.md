@@ -93,6 +93,9 @@ The original signal message is the record of the entry. It is never edited.
   reply per destination. The caller names each destination and its audience
   (`PUBLIC` or `VIP`); the filter decides who qualifies. Other pairs return the
   filter reason. The preview module stays read-only and never writes to D1.
+- An event states its data class. `SYNTHETIC` events come from fixtures and
+  `RUNNER_LIFECYCLE` events come from stored Runner evidence with a
+  `sourceRef`. Any other data class is rejected before a write.
 - VIP receives a reply for every verified result, including a stop loss.
 - Because each channel has its own reply target, the update source event ID
   contains the destination:
@@ -101,21 +104,64 @@ The original signal message is the record of the entry. It is never edited.
 - A destination name must match its audience: a `PUBLIC_*` channel is only
   used with audience `PUBLIC`, and a `VIP_*` channel only with `VIP`.
 
-## 7. Open work and decisions
+## 7. Owner decisions of 2026-12-12
 
-Work that is still missing before a live result reply can be sent:
+All six open items are now decided. The owner answered them in order:
 
-1. Connect the Runner lifecycle events to a verified result source. Today the
-   reply path accepts `SYNTHETIC` events only.
-2. Add the Worker entry and `wrangler.toml` binding for the reservation and
-   delivery path. Nothing calls it in a Worker yet.
-3. Decide the exact reply text for each language and result kind. Section 3
-   states the content: entry, target, and result together.
-4. Decide who approves a result reply, and whether the owner approval of the
-   original signal also covers its replies.
-5. Decide the destination list: public FA/EN and VIP FA/EN are four channels,
-   and each needs its own reply text.
-6. Confirm the behavior for a deleted original message. Today Telegram rejects
-   the send and the update stays undelivered.
+1. **Runner link: yes, read-only.** Connect the stored Runner events to the
+   reply path without changing or loading the Runner. The reply path now reads
+   `runner_lifecycle_event_evidence` and never writes to it. No Runner event was
+   added. The Runner signal id and the published signal id are different
+   namespaces, so the caller states the link (see section 8).
+2. **Worker entry and binding: yes.** Added
+   `src/diagnostics/result-reply-worker.mjs` and
+   `wrangler.result-reply.toml`. Nothing is deployed and no migration is
+   applied.
+3. **Reply text: first wording now.** Section 8 gives the first wording. It
+   can change later; only `signal-result-reply-text.mjs` builds the text.
+4. **Approval: not required.** Recording a result and sending its reply needs
+   no owner approval. The result reply gets a durable automatic authorization;
+   the original signal keeps its own manual approval.
+5. **Destinations: four channels, own text, same format.** `PUBLIC_FA`,
+   `PUBLIC_EN`, `VIP_FA`, `VIP_EN` each get their own reply text in the same
+   four-line format.
+6. **Deleted original message: keep the current behavior.** Telegram rejects
+   the reply, the delivery is recorded as failed, and no orphan message is
+   posted.
+
+## 8. Runner result source and reply text
+
+Read-only source (`src/signals/runner-result-reply-source.mjs`):
+
+- It reads stored events for the linked signal only. It does not contact the
+  Runner and adds no load to it.
+- Only `TRAIL_UPDATE`, `TRAILING_EXIT`, `RISK_FREE_REACHED`, and
+  `RISK_FREE_FINAL_EXIT` can become a result. Every other Runner event is
+  returned as unclassified with a reason.
+- The result pips and the pip convention must come from the stored source
+  record. A record without both fields stays `UNKNOWN` and reserves no reply.
+  The reply path does not calculate pips.
+- The caller supplies the link: one published `sourceEventId` and one Runner
+  `signal_id` per signal. Without an approved mapping, the two ids stay
+  separate.
+
+The Admin route `POST /admin/api/signals/results/replies/reserve` takes
+`{ serverNamespace, accountFingerprint, signals: [{ sourceEventId, runnerSignalId }] }`,
+needs the owner permission `signals:results:reserve`, and reserves the replies.
+It does not send. The existing Outbox delivery route sends each reply with
+`reply_parameters.message_id`.
+
+First reply text, one text per channel, same format for both languages:
+
+```
+XAUUSD | Signal result
+Result: TP2
+Pips: +400
+Signal ID: <published signal id>
+```
+
+FA uses the same four lines with FA labels. A Risk Free result shows
+"Risk free (no loss)"; a stop loss shows "Stop loss". The text is plain text,
+so no channel needs HTML escaping.
 
 
