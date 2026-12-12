@@ -22,6 +22,7 @@ TELEGRAM_VIP_EN_CHAT_ID = ""
 RESULT_REPLY_SERVER_NAMESPACE = ""
 RESULT_REPLY_ACCOUNT_FINGERPRINT = ""
 RESULT_REPLY_AUTO_DELIVER = "false"
+RESULT_REPLY_AUTO_PUBLISH = "true"
 
 # The sweep reserves replies only. Set RESULT_REPLY_AUTO_DELIVER to "true" to
 # also send them. Change the cadence only after an explicit decision.

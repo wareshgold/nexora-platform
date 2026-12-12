@@ -15,6 +15,7 @@ import { sweepResultReplies } from "../../src/signals/result-reply-sweep.mjs";
 import { pipsBetweenPrices, XAUUSD_PIP_CONVENTION_ID } from "../../src/signals/gold-pip-convention.mjs";
 import { createResultReplyAdminRoutes } from "../../src/signals/result-reply-admin-route.mjs";
 import { deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
+import { publishRunnerSignals } from "../../src/signals/runner-signal-publication.mjs";
 import { runResultReplySweep } from "../../src/diagnostics/result-reply-worker.mjs";
 import { createNexoraWorker } from "../../src/worker/create-worker.mjs";
 
@@ -403,6 +404,152 @@ test("a trailing price below the entry is unclassified and reserves nothing", as
   } finally { ctx.sqlite.close(); }
 });
 
+const CANDIDATE = (signalId, overrides = {}) => ({
+  event: "CANDIDATE",
+  signal_id: signalId,
+  symbol: "XAUUSD.ecn",
+  execution_semantics: "PENDING_LIMIT_RESEARCH",
+  candidate: {
+    signal_id: signalId, symbol: "XAUUSD.ecn", direction: "BUY",
+    theoretical_entry: 3000, sl: 2990, tp: 3040, risk: 10, volume: 0.01,
+    trigger_time: 1796803200, ...overrides,
+  },
+});
+
+const ORDER_RESULT = (signalId, ticket) => ({
+  event: "ORDER_RESULT",
+  signal_id: signalId,
+  symbol: "XAUUSD.ecn",
+  success: true,
+  demo_only: true,
+  tracked_order: ticket,
+  result: { ok: true, order: ticket },
+});
+
+test("an accepted Runner candidate publishes one signal event per VIP channel", async () => {
+  const ctx = setup();
+  try {
+    const signalId = "XAUUSD.ecn:7100:BUY";
+    await insertRunnerEvent(ctx.db, {
+      signalId, eventType: "CANDIDATE", sha: "f".repeat(64), raw: CANDIDATE(signalId),
+    });
+    await insertRunnerEvent(ctx.db, {
+      signalId, eventType: "ORDER_RESULT", sha: "1".repeat(63) + "2",
+      raw: ORDER_RESULT(signalId, 987654321),
+    });
+
+    const first = await publishRunnerSignals({
+      db: ctx.db, repository: ctx.repository,
+      serverNamespace: SERVER_NAMESPACE, accountFingerprint: ACCOUNT_FINGERPRINT,
+    });
+    assert.equal(first.status, "OK");
+    assert.equal(first.candidates, 1);
+    assert.deepEqual(first.published.map((item) => item.destinationKey).sort(), ["VIP_EN", "VIP_FA"]);
+    assert.deepEqual(first.published.map((item) => item.sourceEventId).sort(), [
+      signalId + ":SIGNAL:v1:VIP_EN",
+      signalId + ":SIGNAL:v1:VIP_FA",
+    ]);
+
+    const fa = await ctx.db.prepare(
+      `SELECT e.payload_json FROM signal_publication_deliveries d
+        JOIN signal_publication_events e ON e.id=d.signal_id
+       WHERE d.destination_key='VIP_FA'`,
+    ).first();
+    const payload = JSON.parse(fa.payload_json);
+    assert.equal(payload.parseMode, "HTML");
+    assert.match(payload.text, /سیگنال طلا/);
+    assert.match(payload.text, /RR1/);
+    assert.equal(payload.replyToMessageId, undefined);
+    assert.equal(payload.signal.signalId, signalId);
+    assert.equal(payload.signal.entry, "3000.00");
+
+    const second = await publishRunnerSignals({
+      db: ctx.db, repository: ctx.repository,
+      serverNamespace: SERVER_NAMESPACE, accountFingerprint: ACCOUNT_FINGERPRINT,
+    });
+    assert.deepEqual(
+      second.published.map((item) => item.eventId).sort(),
+      first.published.map((item) => item.eventId).sort(),
+    );
+    const events = await ctx.db.prepare(
+      "SELECT COUNT(*) AS total FROM signal_publication_events",
+    ).first();
+    assert.equal(events.total, 2);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a scheduled run publishes the signal, sends VIP replies and a public result post", async () => {
+  const ctx = setup();
+  try {
+    const signalId = "XAUUSD.ecn:7200:BUY";
+    await insertRunnerEvent(ctx.db, {
+      signalId, eventType: "CANDIDATE", sha: "2".repeat(63) + "3", raw: CANDIDATE(signalId),
+    });
+    await insertRunnerEvent(ctx.db, {
+      signalId, eventType: "ORDER_RESULT", sha: "3".repeat(63) + "4",
+      raw: ORDER_RESULT(signalId, 555000111),
+    });
+    const publication = await publishRunnerSignals({
+      db: ctx.db, repository: ctx.repository,
+      serverNamespace: SERVER_NAMESPACE, accountFingerprint: ACCOUNT_FINGERPRINT,
+    });
+    assert.equal(publication.published.length, 2);
+
+    // Each VIP channel sent its own original signal message.
+    let messageId = 61000;
+    for (const item of publication.published) {
+      const lease = await ctx.repository.claimDelivery(item.idempotencyKey);
+      await ctx.repository.markSent(item.idempotencyKey, lease.leaseToken,
+        String(messageId++), CHAT_ID, 200, "d".repeat(64));
+    }
+
+    await insertRunnerEvent(ctx.db, {
+      signalId, eventType: "TRAIL_UPDATE", sha: "4".repeat(63) + "5",
+      raw: { event: "TRAIL_UPDATE", signal_id: signalId, symbol: "XAUUSD.ecn",
+        old_sl: 2990, new_sl: 3010 },
+    });
+
+    const bodies = [];
+    const run = await runResultReplySweep({
+      DB: ctx.db,
+      RESULT_REPLY_SERVER_NAMESPACE: SERVER_NAMESPACE,
+      RESULT_REPLY_ACCOUNT_FINGERPRINT: ACCOUNT_FINGERPRINT,
+      RESULT_REPLY_AUTO_DELIVER: "true",
+      TELEGRAM_BOT_TOKEN: "123456789:synthetic_test_token_value",
+      TELEGRAM_PUBLIC_FA_CHAT_ID: CHAT_ID,
+      TELEGRAM_PUBLIC_EN_CHAT_ID: CHAT_ID,
+      TELEGRAM_VIP_FA_CHAT_ID: CHAT_ID,
+      TELEGRAM_VIP_EN_CHAT_ID: CHAT_ID,
+    }, {
+      fetchImpl: async (url, init) => {
+        assert.match(String(url), /\/sendMessage$/);
+        bodies.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({
+          ok: true,
+          result: { message_id: 63000 + bodies.length, date: 1796803200,
+            chat: { id: Number(CHAT_ID), type: "channel" } },
+        }), { status: 200 });
+      },
+    });
+
+    assert.equal(run.status, "OK");
+    const resultReplies = run.replies.filter((reply) => reply.reserved);
+    assert.deepEqual(resultReplies.map((reply) => reply.destinationKey).sort(),
+      ["PUBLIC_EN", "PUBLIC_FA", "VIP_EN", "VIP_FA"]);
+    assert.equal(resultReplies.filter((reply) => reply.standalone === true).length, 2);
+    assert.equal(run.delivered, 4);
+    assert.ok(run.deliveries.every((item) => item.state === "SENT"));
+    assert.equal(bodies.length, 4);
+    for (const reply of resultReplies.filter((item) => item.standalone !== true)) {
+      assert.ok(["61000", "61001"].includes(String(reply.replyToMessageId)));
+    }
+    for (const body of bodies) {
+      assert.match(body.text, /TP1/);
+      assert.equal(body.parse_mode, undefined);
+    }
+  } finally { ctx.sqlite.close(); }
+});
+
 test("a sweep links a published signal by its own source event id", async () => {
   const ctx = setup();
   try {
@@ -432,7 +579,9 @@ test("a sweep links a published signal by its own source event id", async () => 
       ["VIP_EN", "VIP_FA"],
     );
     assert.ok(sweep.replies.filter((reply) => reply.reserved)
-      .every((reply) => reply.signalId === sent.signalId));
+      .every((reply) => reply.signalId === "XAUUSD.ecn:4242:SELL"));
+    assert.ok(sweep.replies.filter((reply) => reply.reserved)
+      .every((reply) => reply.updateSignalId !== sent.signalId));
   } finally { ctx.sqlite.close(); }
 });
 

@@ -1,6 +1,6 @@
 import { resolveBestSignalOutcomes } from "./signal-best-outcome-resolver.mjs";
 import { evaluateSignalPublicationFilter } from "./signal-publication-filter.mjs";
-import { reserveSignalResultUpdate } from "./signal-result-followup.mjs";
+import { reserveSignalResultPost, reserveSignalResultUpdate } from "./signal-result-followup.mjs";
 
 const AUDIENCES = new Set(["PUBLIC", "VIP"]);
 const ALLOWED_DATA_CLASSES = new Set(["SYNTHETIC", "RUNNER_LIFECYCLE"]);
@@ -84,15 +84,36 @@ export async function reserveResultReplies(input) {
         }));
         continue;
       }
-      const update = await reserveSignalResultUpdate({
+      // A published signal has one event per destination, so the reply target
+      // of each channel comes from its own event when the caller says so.
+      const originSignalId = typeof input.originSignalIdFor === "function"
+        ? input.originSignalIdFor(outcome, destination.destinationKey)
+        : outcome.signalId;
+      const updateInput = {
         db: input.db,
         repository: input.repository,
-        originalSignalId: outcome.signalId,
+        originalSignalId: originSignalId ?? outcome.signalId,
+        sourceEventBaseId: outcome.signalId,
         destinationKey: destination.destinationKey,
         outcome,
         text: input.textFor(outcome, destination.destinationKey),
         parseMode: input.parseMode,
-      });
+      };
+      const update = await reserveSignalResultUpdate(updateInput);
+      // The public channel gets no initial signal, so its first post is the
+      // recorded result. VIP always has the original message to reply to.
+      if (update.reserved !== true &&
+          destination.audience === "PUBLIC" &&
+          (update.reason === "ORIGINAL_SIGNAL_NOT_SENT_TO_DESTINATION" ||
+            update.reason === "ORIGINAL_SIGNAL_NOT_FOUND")) {
+        const post = await reserveSignalResultPost(updateInput);
+        replies.push(Object.freeze({
+          ...post,
+          signalId: outcome.signalId,
+          updateSignalId: post.signalId,
+        }));
+        continue;
+      }
       replies.push(Object.freeze({
         ...update,
         signalId: outcome.signalId,

@@ -118,6 +118,60 @@ export function buildSignalResultUpdatePayload(input) {
 }
 
 /**
+ * Reserve a standalone result post for a destination that never received the
+ * original signal.
+ *
+ * The public channel is a results showcase, so it receives no initial signal.
+ * Its first message is this result post, which is honest: it names the result
+ * and the pips of a signal the reader did not see at entry time. No message is
+ * edited and no reply points at a message that does not exist.
+ */
+export async function reserveSignalResultPost(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("invalid_result_post_request");
+  }
+  const repository = input.repository;
+  if (!repository || typeof repository.reserveSignal !== "function") {
+    throw new TypeError("signal_outbox_repository_required");
+  }
+  const originalSignalId = requireString(input.originalSignalId, "original_signal_id", 200);
+  const destinationKey = requireString(input.destinationKey, "destination_key", 20);
+  const outcome = recordResult(input.outcome);
+
+  const original = await input.db.prepare(
+    `SELECT source_system,source_version,source_event_id
+       FROM signal_publication_events WHERE id=?`,
+  ).bind(originalSignalId).first();
+  if (!original) return Object.freeze({ reserved: false, reason: "ORIGINAL_SIGNAL_NOT_FOUND", destinationKey });
+
+  const baseSourceEventId = input.sourceEventBaseId === undefined
+    ? original.source_event_id
+    : requireString(input.sourceEventBaseId, "source_event_base_id", 200);
+  const sourceEventId = signalResultUpdateSourceEventId(baseSourceEventId, outcome, destinationKey);
+  const payload = {
+    text: requireString(input.text, "text", 4096),
+    result: { signalId: originalSignalId, ...outcome },
+  };
+  if (input.parseMode !== undefined) payload.parseMode = requireString(input.parseMode, "parse_mode", 20);
+  const reservation = await repository.reserveSignal({
+    sourceSystem: original.source_system,
+    sourceVersion: original.source_version,
+    sourceEventId,
+    payload,
+  }, [destinationKey]);
+
+  return Object.freeze({
+    reserved: true,
+    standalone: true,
+    signalId: reservation.signalId,
+    sourceEventId,
+    destinationKey,
+    idempotencyKey: reservation.deliveries[0].idempotency_key,
+    status: reservation.deliveries[0].status,
+  });
+}
+
+/**
  * Reserve an Outbox update event that replies to an already-sent signal.
  * No message is edited. The caller approves and delivers the new event.
  */

@@ -6,12 +6,15 @@ import { reserveResultReplies } from "./verified-result-reply-reservation.mjs";
 /**
  * Reserve result replies for every stored Runner signal of one account.
  *
- * It is read-only on Runner evidence. It links a stored Runner signal id to a
- * published signal only when the publication `source_event_id` is exactly the
- * same string. Nothing is sent here.
+ * Publication creates one event per destination, named
+ * `<runnerSignalId>:SIGNAL:v1:<destination>`. This module finds those events,
+ * so each reply replies to the message of its own channel.
+ *
+ * It is read-only on Runner evidence and sends nothing.
  */
 
 const MAX_SIGNALS = 200;
+const DESTINATION_KEYS = new Set(["PUBLIC_FA", "PUBLIC_EN", "VIP_FA", "VIP_EN"]);
 
 function requiredString(value, field, max) {
   if (typeof value !== "string" || value.length === 0 || value.trim() !== value || value.length > max) {
@@ -20,8 +23,12 @@ function requiredString(value, field, max) {
   return value;
 }
 
-function placeholders(count) {
-  return new Array(count).fill("?").join(",");
+function destinationOf(sourceEventId, runnerSignalId) {
+  if (sourceEventId === runnerSignalId) return null;
+  const prefix = runnerSignalId + ":SIGNAL:v1:";
+  if (!sourceEventId.startsWith(prefix)) return null;
+  const key = sourceEventId.slice(prefix.length);
+  return DESTINATION_KEYS.has(key) ? key : null;
 }
 
 export async function sweepResultReplies(input) {
@@ -48,28 +55,37 @@ export async function sweepResultReplies(input) {
     return Object.freeze({ status: "SWEEP_LIMIT_EXCEEDED", linked: 0, replies: Object.freeze([]) });
   }
 
+  const clauses = runnerSignalIds.map(() => "(source_event_id=? OR source_event_id LIKE ?)").join(" OR ");
+  const params = runnerSignalIds.flatMap((signalId) => [signalId, signalId + ":SIGNAL:v1:%"]);
   const published = await db.prepare(
-    `SELECT id,source_event_id FROM signal_publication_events
-      WHERE source_event_id IN (${placeholders(runnerSignalIds.length)})`,
-  ).bind(...runnerSignalIds).all();
-  const bySourceEventId = new Map();
+    `SELECT id,source_event_id FROM signal_publication_events WHERE ${clauses}`,
+  ).bind(...params).all();
+
+  const originsByRunner = new Map();
   for (const row of published?.results ?? []) {
-    const list = bySourceEventId.get(row.source_event_id) ?? [];
-    list.push(row.id);
-    bySourceEventId.set(row.source_event_id, list);
+    const runnerSignalId = runnerSignalIds.find((signalId) =>
+      row.source_event_id === signalId || row.source_event_id.startsWith(signalId + ":SIGNAL:v1:"));
+    if (runnerSignalId === undefined) continue;
+    const destinationKey = destinationOf(row.source_event_id, runnerSignalId);
+    if (!originsByRunner.has(runnerSignalId)) {
+      originsByRunner.set(runnerSignalId, { byDestination: new Map(), fallback: row.id });
+    }
+    const entry = originsByRunner.get(runnerSignalId);
+    if (destinationKey === null) {
+      for (const key of DESTINATION_KEYS) entry.byDestination.set(key, row.id);
+    } else {
+      entry.byDestination.set(destinationKey, row.id);
+    }
   }
+
   const links = [];
   const unlinked = [];
   for (const runnerSignalId of runnerSignalIds) {
-    const matches = bySourceEventId.get(runnerSignalId) ?? [];
-    if (matches.length !== 1) {
-      unlinked.push(Object.freeze({
-        runnerSignalId,
-        reason: matches.length === 0 ? "PUBLISHED_SIGNAL_NOT_FOUND" : "PUBLISHED_SIGNAL_NOT_UNIQUE",
-      }));
+    if (!originsByRunner.has(runnerSignalId)) {
+      unlinked.push(Object.freeze({ runnerSignalId, reason: "PUBLISHED_SIGNAL_NOT_FOUND" }));
       continue;
     }
-    links.push({ originalSignalId: matches[0], runnerSignalId });
+    links.push({ originalSignalId: runnerSignalId, runnerSignalId });
   }
   if (links.length === 0) {
     return Object.freeze({
@@ -101,6 +117,11 @@ export async function sweepResultReplies(input) {
     destinations,
     events: source.events,
     textFor: resultReplyTextFor,
+    originSignalIdFor: (outcome, destinationKey) => {
+      const entry = originsByRunner.get(outcome.signalId);
+      if (!entry) return undefined;
+      return entry.byDestination.get(destinationKey) ?? entry.fallback;
+    },
   });
   return Object.freeze({
     status: "OK",

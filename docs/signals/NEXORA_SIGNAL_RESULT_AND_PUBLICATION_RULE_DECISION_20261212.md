@@ -199,7 +199,36 @@ message and no code calls `editMessageText`.
 - A record that carries its own `result_pips` and `pip_convention_id` keeps
   them and needs no projection.
 
-## 11. One delivery route
+## 11. Signal publication from the Runner
+
+`src/signals/runner-signal-publication.mjs` publishes a new signal from stored
+Runner evidence. It reads D1 read-only and sends nothing by itself.
+
+- Only a valid `CANDIDATE` with one accepted, ticket-backed, demo order result
+  becomes a signal. The existing V3.1 adapter decides that.
+- The initial message is the existing Persian and English renderer format, with
+  Entry, Stop Loss, and RR1-RR4 prices from Entry/SL/TP.
+- One Outbox event is reserved per destination, named
+  `<runnerSignalId>:SIGNAL:v1:<destination>`, because each channel has its own
+  text and a reply must reply to its own channel message.
+- VIP receives every signal. The public channel receives no initial signal: it
+  is a results showcase.
+- Repeating a run reserves nothing new. The same source event id gives the same
+  event and delivery.
+
+When a target is reached, the sweep sends a reply in each VIP channel. The
+public channel has no original message, so its first post is a standalone result
+post with the result and the pips. No code calls `editMessageText`.
+
+The scheduled run does this in order:
+
+1. publish new accepted signals to VIP,
+2. reserve the result replies,
+3. send the reserved messages when `RESULT_REPLY_AUTO_DELIVER` is `true`.
+
+`RESULT_REPLY_AUTO_PUBLISH = "false"` skips step 1.
+
+## 12. One delivery route
 
 `createNexoraWorker` mounts the Outbox delivery route once, whatever
 combination of opt-ins is on. A result reply is authorized automatically, and

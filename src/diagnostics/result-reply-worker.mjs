@@ -1,6 +1,7 @@
 import { createNexoraWorker } from "../worker/create-worker.mjs";
 import { D1SignalOutboxRepository } from "../signals/d1-signal-outbox-repository.mjs";
 import { createResultReplyAutoApprover } from "../signals/result-reply-auto-approval.mjs";
+import { publishRunnerSignals } from "../signals/runner-signal-publication.mjs";
 import { sweepResultReplies } from "../signals/result-reply-sweep.mjs";
 import { deliverTelegramOutboxItem } from "../signals/telegram-outbox-delivery-adapter.mjs";
 
@@ -11,11 +12,15 @@ import { deliverTelegramOutboxItem } from "../signals/telegram-outbox-delivery-a
  * - POST /admin/api/signals/results/replies/reserve
  * - POST /admin/api/signals/outbox/deliver
  *
- * Scheduled sweep (optional):
+ * Scheduled run:
  * - Set RESULT_REPLY_SERVER_NAMESPACE and RESULT_REPLY_ACCOUNT_FINGERPRINT to
- *   reserve replies for stored Runner signals of one account.
- * - Set RESULT_REPLY_AUTO_DELIVER to "true" to send the reserved replies in the
- *   same run. Owner rule 2026-12-12: a result reply needs no approval.
+ *   work on one account.
+ * - Each run first publishes new accepted Runner signals to VIP, then reserves
+ *   the result replies.
+ * - Set RESULT_REPLY_AUTO_DELIVER to "true" to send the reserved messages in
+ *   the same run. Set RESULT_REPLY_AUTO_PUBLISH to "false" to skip signal
+ *   publication. Owner rule 2026-12-12: a signal and its result need no
+ *   approval.
  *
  * It reads stored Runner evidence read-only. It does not call the Runner,
  * receive Telegram updates, or edit an earlier signal message.
@@ -41,15 +46,29 @@ export async function runResultReplySweep(env, options = {}) {
   if (!env.RESULT_REPLY_SERVER_NAMESPACE || !env.RESULT_REPLY_ACCOUNT_FINGERPRINT) {
     return Object.freeze({ status: "SWEEP_NOT_CONFIGURED" });
   }
+  const repository = new D1SignalOutboxRepository(env.DB);
+  const publication = env.RESULT_REPLY_AUTO_PUBLISH === "false"
+    ? Object.freeze({ status: "PUBLICATION_DISABLED", published: Object.freeze([]) })
+    : await publishRunnerSignals({
+        db: env.DB,
+        repository,
+        serverNamespace: env.RESULT_REPLY_SERVER_NAMESPACE,
+        accountFingerprint: env.RESULT_REPLY_ACCOUNT_FINGERPRINT,
+      });
   const sweep = await sweepResultReplies({
     db: env.DB,
+    repository,
     serverNamespace: env.RESULT_REPLY_SERVER_NAMESPACE,
     accountFingerprint: env.RESULT_REPLY_ACCOUNT_FINGERPRINT,
   });
-  const reserved = sweep.replies.filter((reply) => reply.reserved === true)
-    .map((reply) => reply.idempotencyKey);
+  const reserved = [
+    ...publication.published
+      .filter((item) => ["RESERVED", "FAILED_RETRYABLE"].includes(item.status))
+      .map((item) => item.idempotencyKey),
+    ...sweep.replies.filter((reply) => reply.reserved === true).map((reply) => reply.idempotencyKey),
+  ];
   if (env.RESULT_REPLY_AUTO_DELIVER !== "true" || reserved.length === 0) {
-    return Object.freeze({ ...sweep, delivered: 0 });
+    return Object.freeze({ ...sweep, publication, delivered: 0 });
   }
 
   const autoApprove = createResultReplyAutoApprover({ db: env.DB });
@@ -58,7 +77,7 @@ export async function runResultReplySweep(env, options = {}) {
   for (const idempotencyKey of reserved.slice(0, MAX_DELIVERIES_PER_RUN)) {
     deliveries.push(await deliverTelegramOutboxItem({
       db: env.DB,
-      repository: new D1SignalOutboxRepository(env.DB),
+      repository,
       idempotencyKey,
       botToken: env.TELEGRAM_BOT_TOKEN,
       destinationChatIds: destinationChatIds(env),
@@ -66,7 +85,9 @@ export async function runResultReplySweep(env, options = {}) {
       authorizeDelivery: (delivery) => autoApprove(delivery),
     }));
   }
-  return Object.freeze({ ...sweep, delivered: deliveries.length, deliveries: Object.freeze(deliveries) });
+  return Object.freeze({
+    ...sweep, publication, delivered: deliveries.length, deliveries: Object.freeze(deliveries),
+  });
 }
 
 const worker = createNexoraWorker({
