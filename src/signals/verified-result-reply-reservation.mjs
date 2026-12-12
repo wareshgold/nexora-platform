@@ -93,7 +93,6 @@ export async function reserveResultReplies(input) {
         db: input.db,
         repository: input.repository,
         originalSignalId: originSignalId ?? outcome.signalId,
-        sourceEventBaseId: outcome.signalId,
         destinationKey: destination.destinationKey,
         outcome,
         text: input.textFor(outcome, destination.destinationKey),
