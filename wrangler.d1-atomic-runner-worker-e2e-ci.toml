@@ -1,0 +1,10 @@
+name = "nexora-atomic-runner-worker-e2e-ci"
+main = "tests/fixtures/reporting/d1-atomic-runner-worker-e2e.mjs"
+compatibility_date = "2026-12-12"
+
+# CI-only local D1 binding. The placeholder ID is never used with --remote.
+[[d1_databases]]
+binding = "DB"
+database_name = "nexora-atomic-runner-worker-e2e-ci"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "db/migrations"
