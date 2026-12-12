@@ -162,6 +162,46 @@ test("projection data must be parsed from the exact preserved source bytes", asy
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_source_record_evidence").get().n, 0);
 });
 
+test("aligned 176-record synthetic event-type profile reconciles 55 projections and 121 quarantines", async () => {
+  const counts = [
+    ["CANDIDATE", 7], ["EXECUTION_BLOCKED", 2], ["MT5_DEAL_HISTORY_QUERY_FAILED", 3],
+    ["ORDER_ATTEMPT", 7], ["ORDER_RESULT", 7], ["PENDING_ORDER_LIFECYCLE", 11],
+    ["PENDING_ORDER_TTL_SKIPPED", 2], ["POSITION_LIFECYCLE", 10], ["SESSION_GATE", 7],
+    ["TELEGRAM_DEAL_LIFECYCLE", 11], ["TELEGRAM_DEAL_NOTIFICATION_DELIVERED", 1],
+    ["TELEGRAM_SIGNAL", 6], ["TELEGRAM_SIGNAL_RETRY", 82], ["TRAIL_DEFERRED", 14], ["TRAIL_UPDATE", 6],
+  ];
+  const records = [];
+  let index = 0;
+  for (const [eventType, count] of counts) {
+    for (let n = 0; n < count; n += 1) {
+      const event = { event: eventType, symbol: "XAUUSD.ecn",
+        ts_utc: new Date(Date.UTC(2026, 11, 12, 0, 0, index)).toISOString() };
+      records.push({ line: JSON.stringify(event) + "\\n", event });
+      index += 1;
+    }
+  }
+  assert.equal(records.length, 176);
+  const { d1, sqlite } = database();
+  const batch = makeBatch({ records: records.map(({ line, event }) => ({ line, event })) });
+  const result = await new D1AtomicRunnerIngestRepository(d1).ingest(batch);
+  assert.equal(result.receipt.sourceReceived, 176);
+  assert.equal(result.receipt.sourceAccepted, 55);
+  assert.equal(result.receipt.sourceQuarantined, 121);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_source_record_evidence").get().n, 176);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_source_record_quarantine").get().n, 121);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_lifecycle_event_evidence").get().n, 55);
+});
+
+test("malformed complete JSON and non-object JSON remain fail-closed, not quarantined", async () => {
+  for (const line of ['{"event":}\\n', '[1,2]\\n']) {
+    const { d1, sqlite } = database();
+    const batch = makeBatch({ records: [{ line }] });
+    await assert.rejects(() => new D1AtomicRunnerIngestRepository(d1).ingest(batch),
+      /malformed_complete_jsonl_record|jsonl_record_must_be_object/);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_source_record_evidence").get().n, 0);
+  }
+});
+
 test("cursor gaps and non-LF-terminated records are rejected before persistence", async () => {
   const { d1, sqlite } = database();
   const line = JSON.stringify(validEvent);
