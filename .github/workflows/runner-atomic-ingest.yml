@@ -10,6 +10,8 @@ on:
       - "src/reporting/atomic-runner-ingestion-admin-route.mjs"
       - "scripts/reporting/v31_runner_jsonl_relay_core.py"
       - "tests/reporting/test_v31_runner_jsonl_relay_core.py"
+      - "tests/fixtures/reporting/d1-atomic-runner-batch-worker.mjs"
+      - "wrangler.d1-atomic-runner-batch-ci.toml"
       - "db/migrations/0008_runner_lifecycle_event_evidence.sql"
       - "db/migrations/0009_runner_source_record_quarantine_receipts.sql"
       - "tests/reporting/d1-atomic-runner-ingest-repository.test.mjs"
@@ -71,3 +73,44 @@ jobs:
             --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
             --file tests/fixtures/reporting/d1-runner-source-evidence-local-smoke.sql
           echo "D1_LOCAL_ATOMIC_RUNNER_SOURCE_EVIDENCE=PASS"
+
+      - name: Verify transactional batch and rollback against actual Workers D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-atomic-runner"
+          WORKER_LOG="${RUNNER_TEMP}/atomic-runner-d1-worker.log"
+          WORKER_BODY="${RUNNER_TEMP}/atomic-runner-d1-worker.json"
+          npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8789 \
+            --config wrangler.d1-atomic-runner-batch-ci.toml --persist-to "${PERSIST_DIR}" \
+            >"${WORKER_LOG}" 2>&1 &
+          WORKER_PID=$!
+          cleanup_worker() { kill "${WORKER_PID}" 2>/dev/null || true; wait "${WORKER_PID}" 2>/dev/null || true; }
+          trap cleanup_worker EXIT
+          for attempt in $(seq 1 30); do
+            STATUS="$(curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
+              -X POST http://127.0.0.1:8789/test/atomic-runner-batch-commit 2>/dev/null || true)"
+            if [ "${STATUS}" = "200" ]; then break; fi
+            sleep 1
+          done
+          if [ "${STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
+            cat "${WORKER_LOG}"
+            cat "${WORKER_BODY}" 2>/dev/null || true
+            echo "Actual Workers D1 atomic commit verification failed."
+            exit 1
+          fi
+          cat "${WORKER_BODY}"
+          curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
+            -X POST http://127.0.0.1:8789/test/atomic-runner-batch-rollback >"${RUNNER_TEMP}/atomic-runner-rollback-status.txt"
+          STATUS="$(cat "${RUNNER_TEMP}/atomic-runner-rollback-status.txt")"
+          if [ "${STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
+            cat "${WORKER_LOG}"
+            cat "${WORKER_BODY}" 2>/dev/null || true
+            echo "Actual Workers D1 batch rollback verification failed."
+            exit 1
+          fi
+          cat "${WORKER_BODY}"
+          echo "D1_WORKER_ATOMIC_RUNNER_COMMIT=PASS"
+          echo "D1_WORKER_ATOMIC_RUNNER_ROLLBACK=PASS"
+          cleanup_worker
+          trap - EXIT
