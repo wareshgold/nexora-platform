@@ -140,9 +140,23 @@ export class D1AtomicRunnerIngestRepository {
       if (rawBytes.byteLength !== end - start) throw new Error("source_record_byte_length_mismatch");
       const rawSha = requiredString(item.rawRecordSha256, "raw_record_sha256", 64);
       if (!SHA256.test(rawSha) || await sha256Hex(rawBytes) !== rawSha) throw new Error("source_record_digest_mismatch");
+      if (rawBytes[rawBytes.byteLength - 1] !== 0x0a) throw new Error("source_record_must_be_lf_terminated");
+      let parsedFromBytes = null;
+      let jsonParsed = false;
+      try {
+        const lineBytes = rawBytes.slice(0, rawBytes.byteLength - 1);
+        const contentBytes = lineBytes.length > 0 && lineBytes[lineBytes.length - 1] === 0x0d
+          ? lineBytes.slice(0, lineBytes.length - 1) : lineBytes;
+        parsedFromBytes = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(contentBytes));
+        jsonParsed = true;
+      } catch { jsonParsed = false; }
       const hasEvent = record(item.event);
-      const parsedLine = hasEvent ? item.event : null;
-      const adapted = hasEvent ? adaptRunnerLifecycleEvents([parsedLine]) : null;
+      if (jsonParsed && record(parsedFromBytes) && (!hasEvent || stableJson(item.event) !== stableJson(parsedFromBytes))) {
+        throw new Error("parsed_event_does_not_match_source_bytes");
+      }
+      if ((!jsonParsed || !record(parsedFromBytes)) && hasEvent) throw new Error("unverified_parsed_event_for_source_bytes");
+      const parsedLine = jsonParsed && record(parsedFromBytes) ? parsedFromBytes : null;
+      const adapted = parsedLine ? adaptRunnerLifecycleEvents([parsedLine]) : null;
       const accepted = Boolean(adapted && adapted.events.length === 1 && adapted.quarantined.length === 0);
       const requestedDisposition = accepted ? "ACCEPTED_PROJECTION" : "QUARANTINED";
       if (item.disposition !== requestedDisposition) throw new Error("source_record_disposition_mismatch");
@@ -185,10 +199,12 @@ export class D1AtomicRunnerIngestRepository {
       throw new Error("source_range_overlap_or_replay_conflict");
     }
 
+    const seenProjectionHashes = new Set();
     for (const item of prepared) {
       if (!item.accepted) continue;
       const priorProjection = await this.db.prepare("SELECT id FROM runner_lifecycle_event_evidence WHERE server_namespace=? AND account_fingerprint=? AND event_sha256=?").bind(serverNamespace, accountFingerprint, item.eventSha).first();
-      item.projectionDuplicate = Boolean(priorProjection);
+      item.projectionDuplicate = Boolean(priorProjection) || seenProjectionHashes.has(item.eventSha);
+      seenProjectionHashes.add(item.eventSha);
     }
 
     const statements = [];
