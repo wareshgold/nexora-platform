@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createNexoraWorker } from "../../src/worker/create-worker.mjs";
 
 function setup({ secret = "webhook-secret", repository } = {}) {
@@ -516,4 +517,119 @@ test("Worker mounts atomic Runner source ingestion only with its dedicated expli
   // Mounted routes still pass through the existing Admin authorization middleware.
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { ok: false, error: "access_authentication_required" });
+});
+
+
+test("Worker atomic Runner ingestion completes the full Admin Access/session/CSRF path before durable receipt ACK", async () => {
+  const { sha256Hex } = await import("../../src/security/session-security.mjs");
+  const sessionToken = "atomic-runner-worker-session";
+  const csrfToken = "atomic-runner-worker-csrf";
+  const calls = [];
+  const event = { event: "TRAIL_UPDATE", symbol: "XAUUSD.ecn", position: 12345 };
+  const rawRecord = Buffer.from(JSON.stringify(event) + "\\n");
+  const rawRecordSha256 = createHash("sha256").update(rawRecord).digest("hex");
+  const envelope = {
+    account: { serverNamespace: "CI", accountFingerprint: "sha256:" + "a".repeat(64) },
+    relay: {
+      protocolVersion: 1,
+      batchId: "b".repeat(64),
+      sourceIdentity: "synthetic-worker-source",
+      framingMode: "JSONL",
+      startOffset: 0,
+      endOffset: rawRecord.length,
+    },
+    sourceRecords: [{
+      byteStart: 0,
+      byteEnd: rawRecord.length,
+      rawRecordBase64: rawRecord.toString("base64"),
+      rawRecordSha256,
+      disposition: "ACCEPTED_PROJECTION",
+      event,
+    }],
+  };
+  const bodyBytes = Buffer.from(JSON.stringify(envelope));
+  const payloadSha256 = createHash("sha256").update(bodyBytes).digest("hex");
+  const receipt = {
+    batchId: envelope.relay.batchId,
+    payloadSha256,
+    serverNamespace: envelope.account.serverNamespace,
+    accountFingerprint: envelope.account.accountFingerprint,
+    sourceIdentity: envelope.relay.sourceIdentity,
+    framingMode: envelope.relay.framingMode,
+    startOffset: 0,
+    endOffset: rawRecord.length,
+    sourceReceived: 1,
+    sourceAccepted: 1,
+    sourceQuarantined: 0,
+    sourceRecordsInserted: 1,
+    sourceRecordsDuplicated: 0,
+    projectionsInserted: 1,
+    projectionsDuplicated: 0,
+    quarantinesInserted: 0,
+    quarantinesDuplicated: 0,
+    conflicts: 0,
+  };
+  const authRepository = {
+    async findActiveAdminByEmail(email) {
+      calls.push(["admin", email]);
+      return { principalId: "owner-atomic-ingest", roles: ["owner"] };
+    },
+    async findActiveSession(hash) {
+      assert.equal(hash, await sha256Hex(sessionToken));
+      calls.push(["session"]);
+      return {
+        principal_id: "owner-atomic-ingest",
+        csrf_token_hash: await sha256Hex(csrfToken),
+      };
+    },
+    async writeAuditEvent(event) {
+      calls.push(["middleware_audit", event.action, event.outcome]);
+    },
+  };
+  const worker = createNexoraWorker({
+    repositoryFactory: () => authRepository,
+    async dispatchTelegramUpdate() {},
+    async verifyAccessToken() { return { email: "owner@nexora.example" }; },
+    enableAtomicRunnerIngest: true,
+    atomicRunnerIngestOptions: {
+      repositoryFactory: () => ({
+        async ingest(input) {
+          calls.push(["atomic_ingest", input.payloadSha256, input.sourceRecords.length]);
+          return { state: "COMMITTED", complete: true, receipt };
+        },
+      }),
+      securityRepositoryFactory: () => ({
+        async writeAuditEvent(event) {
+          calls.push(["route_audit", event.action, event.outcome]);
+        },
+      }),
+    },
+  });
+  const env = {
+    DB: { isolated: true },
+    ACCESS_TEAM_DOMAIN: "nexora.cloudflareaccess.com",
+    ACCESS_AUD: "audience-identifier",
+    ADMIN_TRUSTED_ORIGIN: "https://admin.nexora.example",
+  };
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-source/atomic-ingest", {
+    method: "POST",
+    headers: {
+      Origin: "https://admin.nexora.example",
+      Cookie: "__Host-nexora-session=" + sessionToken,
+      "X-CSRF-Token": csrfToken,
+      "Cf-Access-Jwt-Assertion": "valid-access-assertion",
+      "X-NEXORA-Payload-SHA256": payloadSha256,
+      "content-type": "application/json",
+    },
+    body: bodyBytes,
+  }), env);
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.complete, true);
+  assert.deepEqual(body.receipt, receipt);
+  assert.deepEqual(calls.map((entry) => entry[0]), ["admin", "session", "atomic_ingest", "route_audit"]);
+  assert.equal(calls[2][1], payloadSha256);
+  assert.equal(calls[2][2], 1);
 });
