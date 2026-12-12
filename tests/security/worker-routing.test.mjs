@@ -487,3 +487,28 @@ test("Worker exposes publication preview and approval only behind owner Access/s
   assert.equal(csrfAccepted.status, 422);
   assert.equal(calls.filter((item) => item[0] === "denied").length, 1);
 });
+
+
+test("Worker keeps atomic Runner source ingestion unavailable by default", async () => {
+  const { worker, env } = setup();
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-source/atomic-ingest", {
+    method: "POST",
+  }), env);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { ok: false, error: "not_found" });
+});
+
+test("Worker mounts atomic Runner source ingestion only with its dedicated explicit opt-in", async () => {
+  const worker = createNexoraWorker({
+    async dispatchTelegramUpdate() {},
+    enableAtomicRunnerIngest: true,
+  });
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/reporting/runner-source/atomic-ingest", {
+    method: "POST",
+  }), {
+    DB: { isolated: true },
+  });
+  // Mounted routes still pass through the existing Admin authorization middleware.
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { ok: false, error: "access_authentication_required" });
+});
