@@ -4,6 +4,8 @@ const encoder = new TextEncoder();
 const sessionToken = "ci-atomic-runner-session-token";
 const csrfToken = "ci-atomic-runner-csrf-token";
 const principalId = "ci-atomic-runner-owner";
+const sessionTokenHash = "1cee87f562edd4408b20578cb37f2c1358f695a0eb7d8d319ae09d0e6a7cf3cb";
+const csrfTokenHash = "d79bea017f9aaf7b8f9d58d4ea6f325b75f5258fefd18b425b5c990afa9c8138";
 const authCalls = [];
 
 async function digest(bytes) {
@@ -71,10 +73,10 @@ const worker = createNexoraWorker({
     },
     async findActiveSession(sessionHash) {
       authCalls.push("find_session");
-      if (sessionHash !== await sha256Hex(sessionToken)) return null;
+      if (sessionHash !== sessionTokenHash) return null;
       return {
         principal_id: principalId,
-        csrf_token_hash: await sha256Hex(csrfToken),
+        csrf_token_hash: csrfTokenHash,
       };
     },
     async writeAuditEvent() { authCalls.push("audit"); },
