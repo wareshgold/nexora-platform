@@ -21,6 +21,7 @@ on:
       - research/signal-publication-filter-policy-20261209
       - research/signal-publication-preview-harness-20261209
       - research/v31-runner-signal-adapter-20261209
+      - research/v31-atomic-ingest-receipts-20261212
     paths:
       - "src/security/**"
       - "src/repositories/**"
@@ -62,6 +63,7 @@ on:
       - "research/admin-publication-approval-workflow-*"
       - "research/signal-publication-filter-policy-*"
       - "research/v31-runner-signal-adapter-*"
+      - "research/v31-atomic-ingest-receipts-*"
       - "research/v31-relay-ack-recovery-*"
     paths:
       - "src/security/**"
