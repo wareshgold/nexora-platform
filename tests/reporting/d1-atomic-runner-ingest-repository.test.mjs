@@ -133,6 +133,7 @@ test("projection inserted and duplicate counters are measured inside the transac
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_ingest_projection_batch_staging").get().n, 0);
 
   const nextSource = makeBatch({ sourceIdentity: "second-source-generation",
+    batchId: "f".repeat(64), payloadSha256: "1".repeat(64),
     records: [{ line, event: validEvent, disposition: "ACCEPTED_PROJECTION" }] });
   const crossBatchDuplicate = await repository.ingest(nextSource);
   assert.equal(crossBatchDuplicate.receipt.projectionsInserted, 0);
