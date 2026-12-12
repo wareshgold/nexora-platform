@@ -100,6 +100,23 @@ test("record count above the hard bound is rejected before repository invocation
   assert.equal(called, false);
 });
 
+test("source conflicts return 409 while storage failures return 503", async () => {
+  const bodyBytes = Buffer.from(JSON.stringify(envelope));
+  const conflictRoute = createAtomicRunnerIngestAdminRoute({
+    repositoryFactory: () => ({ async ingest() { throw new Error("batch_id_reused_with_different_identity_or_payload"); } }),
+  });
+  const conflictResponse = await conflictRoute.handler(request(bodyBytes), { DB: {} }, context);
+  assert.equal(conflictResponse.status, 409);
+  assert.equal((await conflictResponse.json()).error, "source_conflict");
+
+  const unavailableRoute = createAtomicRunnerIngestAdminRoute({
+    repositoryFactory: () => ({ async ingest() { throw new Error("D1 temporarily unavailable"); } }),
+  });
+  const unavailableResponse = await unavailableRoute.handler(request(bodyBytes), { DB: {} }, context);
+  assert.equal(unavailableResponse.status, 503);
+  assert.equal((await unavailableResponse.json()).error, "ingestion_unavailable");
+});
+
 test("audit failure withholds ACK even though a receipt may already exist for retry", async () => {
   const bodyBytes = Buffer.from(JSON.stringify(envelope));
   const payloadSha256 = hash(bodyBytes);
