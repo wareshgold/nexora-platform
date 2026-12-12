@@ -254,6 +254,13 @@ class JsonlRelayCoreTests(unittest.TestCase):
             207, response, batch=batch, payload_sha256=batch["payloadSha256"]))
         self.assertFalse(atomic_acknowledgement_is_complete(
             200, response, batch=batch, payload_sha256="f" * 64))
+        tampered_body = {**batch, "bodyBytes": batch["bodyBytes"] + b" "}
+        self.assertFalse(atomic_acknowledgement_is_complete(
+            200, response, batch=tampered_body, payload_sha256=batch["payloadSha256"]))
+        tampered_envelope = {**batch, "envelope": {**batch["envelope"],
+            "relay": {**batch["envelope"]["relay"], "endOffset": len(source) + 1}}}
+        self.assertFalse(atomic_acknowledgement_is_complete(
+            200, response, batch=tampered_envelope, payload_sha256=batch["payloadSha256"]))
         bad = {**response, "receipt": {**receipt, "conflicts": 1}}
         with self.assertRaisesRegex(RelaySafetyError, "atomic_batch_acknowledgement_incomplete"):
             checkpoint_after_atomic_complete_ack(
