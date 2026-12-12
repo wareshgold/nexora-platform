@@ -138,26 +138,21 @@ export class D1AtomicRunnerIngestRepository {
       const rawSha = requiredString(item.rawRecordSha256, "raw_record_sha256", 64);
       if (!SHA256.test(rawSha) || await sha256Hex(rawBytes) !== rawSha) throw new Error("source_record_digest_mismatch");
       if (rawBytes[rawBytes.byteLength - 1] !== 0x0a) throw new Error("source_record_must_be_lf_terminated");
-      let parsedFromBytes = null;
-      let jsonParsed = false;
+      let parsedFromBytes;
       try {
         const lineBytes = rawBytes.slice(0, rawBytes.byteLength - 1);
         const contentBytes = lineBytes.length > 0 && lineBytes[lineBytes.length - 1] === 0x0d
           ? lineBytes.slice(0, lineBytes.length - 1) : lineBytes;
         parsedFromBytes = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(contentBytes));
-        jsonParsed = true;
-      } catch { jsonParsed = false; }
-      const hasEvent = record(item.event);
-      if (jsonParsed && record(parsedFromBytes) && (!hasEvent || stableJson(item.event) !== stableJson(parsedFromBytes))) {
+      } catch { throw new Error("malformed_complete_jsonl_record"); }
+      if (!record(parsedFromBytes)) throw new Error("jsonl_record_must_be_object");
+      if (!record(item.event) || stableJson(item.event) !== stableJson(parsedFromBytes)) {
         throw new Error("parsed_event_does_not_match_source_bytes");
       }
-      if ((!jsonParsed || !record(parsedFromBytes)) && hasEvent) throw new Error("unverified_parsed_event_for_source_bytes");
-      const parsedLine = jsonParsed && record(parsedFromBytes) ? parsedFromBytes : null;
-      const adapted = parsedLine ? adaptRunnerLifecycleEvents([parsedLine]) : null;
-      const accepted = Boolean(adapted && adapted.events.length === 1 && adapted.quarantined.length === 0);
-      const requestedDisposition = accepted ? "ACCEPTED_PROJECTION" : "QUARANTINED";
-      if (item.disposition !== requestedDisposition) throw new Error("source_record_disposition_mismatch");
-      const eventType = parsedLine && typeof parsedLine.event === "string" ? parsedLine.event.slice(0, 80) : null;
+      const parsedLine = parsedFromBytes;
+      const adapted = adaptRunnerLifecycleEvents([parsedLine]);
+      const accepted = adapted.events.length === 1 && adapted.quarantined.length === 0;
+      const eventType = typeof parsedLine.event === "string" ? parsedLine.event.slice(0, 80) : null;
       const rawEventJson = accepted ? stableJson(parsedLine) : null;
       const eventSha = accepted ? await sha256Hex(new TextEncoder().encode(rawEventJson)) : null;
       const symbolName = accepted ? requiredString(parsedLine.symbol, "symbol_name", 64) : null;
@@ -167,9 +162,9 @@ export class D1AtomicRunnerIngestRepository {
       const orderTicket = accepted ? positiveTicket(parsedLine.order, "order_ticket") : null;
       const positionTicket = accepted ? positiveTicket(parsedLine.position ?? parsedLine.position_id, "position_ticket") : null;
       const dealTicket = accepted ? positiveTicket(parsedLine.deal, "deal_ticket") : null;
-      const reasonCode = requiredString(item.reasonCode ?? (accepted ? "ACCEPTED" : "SOURCE_RECORD_QUARANTINED"),
-        "quarantine_reason_code", 96);
-      const reasonDetailJson = item.reasonDetail == null ? null : stableJson(item.reasonDetail);
+      const adapterReason = accepted ? null : adapted.quarantined[0]?.reason;
+      const reasonCode = accepted ? null : requiredString(adapterReason, "adapter_quarantine_reason", 96);
+      const reasonDetailJson = accepted ? null : stableJson({ adapterReason });
       prepared.push({ start, end, rawBytes, rawSha, accepted, eventType, rawEventJson, eventSha, symbolName, sourceTsUtc, signalId, orderTicket, positionTicket, dealTicket, reasonCode, reasonDetailJson });
       cursor = end;
     }
