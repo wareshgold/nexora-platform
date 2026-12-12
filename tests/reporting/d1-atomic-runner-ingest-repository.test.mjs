@@ -176,7 +176,7 @@ test("aligned 176-record synthetic event-type profile reconciles 55 projections 
     for (let n = 0; n < count; n += 1) {
       const event = { event: eventType, symbol: "XAUUSD.ecn",
         ts_utc: new Date(Date.UTC(2026, 11, 12, 0, 0, index)).toISOString() };
-      records.push({ line: JSON.stringify(event) + "\\n", event });
+      records.push({ line: JSON.stringify(event) + "\n", event });
       index += 1;
     }
   }
