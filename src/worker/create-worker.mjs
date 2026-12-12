@@ -36,26 +36,35 @@ export function createNexoraWorker(options) {
   const atomicRunnerIngestRoutes = options.enableAtomicRunnerIngest === true
     ? { "POST /admin/api/reporting/runner-source/atomic-ingest": createAtomicRunnerIngestAdminRoute(options.atomicRunnerIngestOptions) }
     : {};
-  const telegramOutboxRoutes = options.enableTelegramOutboxDelivery === true
-    ? createTelegramOutboxDeliveryAdminRoutes(options.telegramOutboxDeliveryOptions)
-    : {};
   const publicationApprovalRoutes = options.enablePublicationApproval === true
     ? createPublicationApprovalAdminRoutes(options.publicationApprovalOptions)
     : {};
   const resultReplyOptions = options.resultReplyOptions ?? {};
-  // A result reply needs no owner approval (owner rule 2026-12-12), so this
-  // opt-in serves the reservation route and the delivery route with the
-  // automatic result-reply authorizer.
-  const resultReplyRoutes = options.enableResultReply === true
-    ? {
-        ...createResultReplyAdminRoutes(resultReplyOptions),
-        ...createTelegramOutboxDeliveryAdminRoutes({
-          ...(resultReplyOptions.delivery ?? {}),
-          authorizeDelivery: createResultReplyDeliveryAuthorizer(resultReplyOptions.authorizer ?? {}),
-        }),
-      }
+  const resultReplyEnabled = options.enableResultReply === true;
+  const outboxEnabled = options.enableTelegramOutboxDelivery === true;
+  // One delivery route only, whatever combination of opt-ins is on. A result
+  // reply needs no owner approval (owner rule 2026-12-12); every other payload
+  // keeps the caller's manual approver.
+  let telegramOutboxRoutes = {};
+  if (outboxEnabled || resultReplyEnabled) {
+    const deliveryOptions = outboxEnabled
+      ? (options.telegramOutboxDeliveryOptions ?? {})
+      : (resultReplyOptions.delivery ?? {});
+    const manualAuthorize = deliveryOptions.authorizeDelivery;
+    telegramOutboxRoutes = createTelegramOutboxDeliveryAdminRoutes({
+      ...deliveryOptions,
+      authorizeDelivery: resultReplyEnabled
+        ? createResultReplyDeliveryAuthorizer({ ...(resultReplyOptions.authorizer ?? {}), manualAuthorize })
+        : manualAuthorize,
+    });
+  }
+  const resultReplyReservationRoutes = resultReplyEnabled
+    ? createResultReplyAdminRoutes(resultReplyOptions)
     : {};
-  const adminRoutes = { ...reportingRoutes, ...atomicRunnerIngestRoutes, ...telegramOutboxRoutes, ...publicationApprovalRoutes, ...resultReplyRoutes, ...(options.adminRoutes ?? {}) };
+  const adminRoutes = {
+    ...reportingRoutes, ...atomicRunnerIngestRoutes, ...telegramOutboxRoutes,
+    ...publicationApprovalRoutes, ...resultReplyReservationRoutes, ...(options.adminRoutes ?? {}),
+  };
 
   return {
     async fetch(request, env) {

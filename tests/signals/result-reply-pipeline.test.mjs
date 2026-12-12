@@ -12,6 +12,7 @@ import {
 } from "../../src/signals/signal-result-reply-text.mjs";
 import { reserveResultReplies } from "../../src/signals/verified-result-reply-reservation.mjs";
 import { sweepResultReplies } from "../../src/signals/result-reply-sweep.mjs";
+import { pipsBetweenPrices, XAUUSD_PIP_CONVENTION_ID } from "../../src/signals/gold-pip-convention.mjs";
 import { createResultReplyAdminRoutes } from "../../src/signals/result-reply-admin-route.mjs";
 import { deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
 import { runResultReplySweep } from "../../src/diagnostics/result-reply-worker.mjs";
@@ -147,7 +148,7 @@ test("the runner source maps only approved result events and writes nothing", as
     });
     assert.deepEqual(source.unclassified.map((item) => item.reason).sort(), [
       "RUNNER_EVENT_TYPE_NOT_APPROVED_AS_RESULT",
-      "RUNNER_RESULT_PIPS_NOT_IN_SOURCE_RECORD",
+      "RUNNER_RESULT_PRICE_MISSING",
     ]);
     const after = await ctx.db.prepare(
       "SELECT COUNT(*) AS total FROM runner_lifecycle_event_evidence",
@@ -312,6 +313,96 @@ test("a runner result event needs a source reference", async () => {
   } finally { ctx.sqlite.close(); }
 });
 
+test("10 points of gold is 1 pip", () => {
+  assert.equal(pipsBetweenPrices({ entry: 3000, price: 3001, direction: "BUY" }), 10);
+  assert.equal(pipsBetweenPrices({ entry: 3001, price: 3000, direction: "SELL" }), 10);
+  assert.equal(pipsBetweenPrices({ entry: 3000, price: 2990, direction: "BUY" }), -100);
+  assert.equal(pipsBetweenPrices({ entry: 3000, price: 3000, direction: "BUY" }), 0);
+  assert.throws(() => pipsBetweenPrices({ entry: 3000, price: 3001, direction: "HOLD" }),
+    /invalid_direction/);
+});
+
+test("a recorded price at the RR1 level records TP1 from the candidate levels", async () => {
+  const ctx = setup();
+  try {
+    const profileRaw = { event: "CANDIDATE", signal_id: "XAUUSD.ecn:9001:BUY", symbol: "XAUUSD.ecn",
+      digits: 2, candidate: { direction: "BUY", theoretical_entry: 3000, sl: 2990, tp: 3040, risk: 10 } };
+    await insertRunnerEvent(ctx.db, {
+      signalId: "XAUUSD.ecn:9001:BUY", eventType: "CANDIDATE", sha: "9".repeat(64), raw: profileRaw,
+    });
+    await insertRunnerEvent(ctx.db, {
+      signalId: "XAUUSD.ecn:9001:BUY", eventType: "TRAIL_UPDATE", sha: "a".repeat(64),
+      raw: { event: "TRAIL_UPDATE", signal_id: "XAUUSD.ecn:9001:BUY", symbol: "XAUUSD.ecn",
+        old_sl: 2990, new_sl: 3010 },
+    });
+
+    const source = await readRunnerResultReplyEvents(ctx.db, {
+      serverNamespace: SERVER_NAMESPACE,
+      accountFingerprint: ACCOUNT_FINGERPRINT,
+      links: [{ originalSignalId: "PUBLISHED-9", runnerSignalId: "XAUUSD.ecn:9001:BUY" }],
+    });
+
+    assert.equal(source.events.length, 1);
+    assert.equal(source.events[0].kind, "RR_REACHED");
+    assert.equal(source.events[0].rrLevel, 1);
+    assert.equal(source.events[0].resultPips, 100);
+    assert.equal(source.events[0].pipConventionId, XAUUSD_PIP_CONVENTION_ID);
+    assert.deepEqual(source.unclassified.map((item) => item.eventType), ["CANDIDATE"]);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a trailing price at the entry records Risk Free with 0 pips", async () => {
+  const ctx = setup();
+  try {
+    await insertRunnerEvent(ctx.db, {
+      signalId: "XAUUSD.ecn:9002:SELL", eventType: "CANDIDATE", sha: "b".repeat(64),
+      raw: { event: "CANDIDATE", signal_id: "XAUUSD.ecn:9002:SELL", symbol: "XAUUSD.ecn", digits: 2,
+        candidate: { direction: "SELL", theoretical_entry: 3000, sl: 3010, tp: 2960, risk: 10 } },
+    });
+    await insertRunnerEvent(ctx.db, {
+      signalId: "XAUUSD.ecn:9002:SELL", eventType: "TRAILING_EXIT", sha: "c".repeat(64),
+      raw: { event: "TRAILING_EXIT", signal_id: "XAUUSD.ecn:9002:SELL", symbol: "XAUUSD.ecn",
+        close_price: 2999.8 },
+    });
+
+    const source = await readRunnerResultReplyEvents(ctx.db, {
+      serverNamespace: SERVER_NAMESPACE,
+      accountFingerprint: ACCOUNT_FINGERPRINT,
+      links: [{ originalSignalId: "PUBLISHED-10", runnerSignalId: "XAUUSD.ecn:9002:SELL" }],
+    });
+
+    assert.equal(source.events.length, 1);
+    assert.equal(source.events[0].kind, "RISK_FREE");
+    assert.equal(source.events[0].resultPips, 0);
+    assert.equal(source.events[0].rrLevel, null);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a trailing price below the entry is unclassified and reserves nothing", async () => {
+  const ctx = setup();
+  try {
+    await insertRunnerEvent(ctx.db, {
+      signalId: "XAUUSD.ecn:9003:BUY", eventType: "CANDIDATE", sha: "d".repeat(64),
+      raw: { event: "CANDIDATE", signal_id: "XAUUSD.ecn:9003:BUY", symbol: "XAUUSD.ecn", digits: 2,
+        candidate: { direction: "BUY", theoretical_entry: 3000, sl: 2990, tp: 3040, risk: 10 } },
+    });
+    await insertRunnerEvent(ctx.db, {
+      signalId: "XAUUSD.ecn:9003:BUY", eventType: "TRAIL_UPDATE", sha: "e".repeat(64),
+      raw: { event: "TRAIL_UPDATE", signal_id: "XAUUSD.ecn:9003:BUY", symbol: "XAUUSD.ecn", new_sl: 2995 },
+    });
+
+    const source = await readRunnerResultReplyEvents(ctx.db, {
+      serverNamespace: SERVER_NAMESPACE,
+      accountFingerprint: ACCOUNT_FINGERPRINT,
+      links: [{ originalSignalId: "PUBLISHED-11", runnerSignalId: "XAUUSD.ecn:9003:BUY" }],
+    });
+
+    assert.equal(source.events.length, 0);
+    assert.deepEqual(source.unclassified.map((item) => item.reason),
+      ["RUNNER_EVENT_TYPE_NOT_APPROVED_AS_RESULT", "TRAILING_PRICE_BELOW_ENTRY"]);
+  } finally { ctx.sqlite.close(); }
+});
+
 test("a sweep links a published signal by its own source event id", async () => {
   const ctx = setup();
   try {
@@ -466,4 +557,28 @@ test("the Worker mounts the result reply routes only with the explicit opt-in", 
   const response = await enabled.fetch(request(), { DB: { isolated: true } });
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { ok: false, error: "access_authentication_required" });
+});
+
+test("the Worker mounts one delivery route when both opt-ins are on", async () => {
+  const worker = createNexoraWorker({
+    repositoryFactory: () => ({
+      async writeAuditEvent() {},
+      async findActiveAdminByEmail() { return null; },
+      async findActiveSession() { return null; },
+    }),
+    async dispatchTelegramUpdate() {},
+    enableTelegramOutboxDelivery: true,
+    telegramOutboxDeliveryOptions: {
+      authorizeDelivery: async () => false,
+      fetchImpl: async () => { throw new Error("must_not_send"); },
+    },
+    enableResultReply: true,
+    resultReplyOptions: { delivery: { fetchImpl: async () => { throw new Error("must_not_send"); } } },
+  });
+  const response = await worker.fetch(new Request("https://isolated.example/admin/api/signals/outbox/deliver", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ idempotencyKey: "nexora-delivery-v1:" + "a".repeat(64) }),
+  }), { DB: { isolated: true } });
+  assert.equal(response.status, 401);
 });

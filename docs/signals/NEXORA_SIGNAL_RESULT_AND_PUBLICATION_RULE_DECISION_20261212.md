@@ -181,14 +181,28 @@ Telegram: reserve, automatic authorization, send as a reply
 (`reply_parameters.message_id`), and record `SENT`. No test edits an earlier
 message and no code calls `editMessageText`.
 
-Still open, and it needs an owner decision:
+## 10. Pips and targets from price (owner decision 2026-12-12)
 
-- A stored Runner event must carry `result_pips` and `pip_convention_id`.
-  Today no approved rule derives result pips from Runner prices, so a record
-  without these two fields reserves no reply and reports
-  `RUNNER_RESULT_PIPS_NOT_IN_SOURCE_RECORD`.
-- A public reply needs TP1 or higher. No Runner event name is approved as a
-  target reach yet, so a public reply comes only from a `RR_REACHED` result the
-  verified source supplies.
+- **Pip rule:** 10 points of gold is 1 pip. One point is 0.01 USD, so one pip
+  is 0.10 USD. A move from 3000.00 to 3001.00 is 10 pips. The convention id is
+  `XAUUSD_PIP_0_1` and lives in `gold-pip-convention.mjs`.
+- **A target comes from price.** The CANDIDATE record of the same signal gives
+  Entry, SL, and TP. The RR1-RR4 prices follow from those levels, and a
+  recorded price at or past a target records that target. TP1 therefore records
+  `RR_REACHED` level 1 with the pips of the RR1 price.
+- **Risk Free from price.** A trailing price at or past the entry, with no
+  target reached, records `RISK_FREE` with 0 pips: no target, no loss.
+- **Fail closed.** Without a projectable CANDIDATE record, a trailing price
+  cannot be a result. The event stays unclassified with
+  `RUNNER_RESULT_PRICE_MISSING`, `RUNNER_RESULT_PIPS_NOT_IN_SOURCE_RECORD`, or
+  `TRAILING_PRICE_BELOW_ENTRY`.
+- A record that carries its own `result_pips` and `pip_convention_id` keeps
+  them and needs no projection.
+
+## 11. One delivery route
+
+`createNexoraWorker` mounts the Outbox delivery route once, whatever
+combination of opt-ins is on. A result reply is authorized automatically, and
+another payload keeps the caller's manual approver.
 
 
