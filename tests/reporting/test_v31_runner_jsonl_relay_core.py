@@ -1,11 +1,13 @@
 from __future__ import annotations
-import hashlib, json, tempfile, unittest
+import base64, hashlib, json, tempfile, unittest
 from dataclasses import replace
 from pathlib import Path
 from scripts.reporting.v31_runner_jsonl_relay_core import (
     RelaySafetyError, acknowledgement_is_complete, build_batch_payload,
     deterministic_batch_id, make_checkpoint, parse_jsonl_chunk,
-    checkpoint_after_complete_ack, validate_checkpoint, verify_consumed_prefix, write_checkpoint_atomic)
+    checkpoint_after_complete_ack, validate_checkpoint, verify_consumed_prefix, write_checkpoint_atomic,
+    build_atomic_batch_payload, atomic_acknowledgement_is_complete,
+    checkpoint_after_atomic_complete_ack)
 
 ACCOUNT = {"serverNamespace": "OtetGroup-MT5", "accountFingerprint": "sha256:" + "a" * 64}
 
@@ -206,3 +208,58 @@ class JsonlRelayCoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_atomic_payload_preserves_exact_lf_and_crlf_bytes_and_hashes_exact_body(self):
+        first = b'{"event":"TRAIL_UPDATE","symbol":"XAUUSD.ecn"}\r\n'
+        second = b'{"event":"CANDIDATE","symbol":"XAUUSD.ecn"}\n'
+        source = first + second
+        parsed = parse_jsonl_chunk(source, start_offset=0)
+        batch = build_atomic_batch_payload(account=ACCOUNT, source_identity="synthetic-file-id",
+                                           framing_mode="JSONL", records=parsed.records)
+        records = batch["envelope"]["sourceRecords"]
+        self.assertEqual(base64.b64decode(records[0]["rawRecordBase64"]), first)
+        self.assertEqual(base64.b64decode(records[1]["rawRecordBase64"]), second)
+        self.assertEqual(records[0]["rawRecordSha256"], hashlib.sha256(first).hexdigest())
+        self.assertEqual(records[1]["rawRecordSha256"], hashlib.sha256(second).hexdigest())
+        self.assertEqual(batch["payloadSha256"], hashlib.sha256(batch["bodyBytes"]).hexdigest())
+        self.assertEqual(batch["payloadDigestHeader"], batch["payloadSha256"])
+        self.assertNotIn("payloadSha256", batch["envelope"])
+        self.assertNotIn("disposition", records[0])
+
+    def test_atomic_receipt_ack_allows_durable_quarantine_but_checks_every_counter(self):
+        source = b'{"event":"TRAIL_UPDATE","symbol":"XAUUSD.ecn"}\n{"event":"CANDIDATE","symbol":"XAUUSD.ecn"}\n'
+        parsed = parse_jsonl_chunk(source, start_offset=0)
+        batch = build_atomic_batch_payload(account=ACCOUNT, source_identity="synthetic-file-id",
+                                           framing_mode="JSONL", records=parsed.records)
+        receipt = {
+            "batchId": batch["envelope"]["relay"]["batchId"],
+            "payloadSha256": batch["payloadSha256"],
+            "serverNamespace": ACCOUNT["serverNamespace"],
+            "accountFingerprint": ACCOUNT["accountFingerprint"],
+            "sourceIdentity": "synthetic-file-id", "framingMode": "JSONL",
+            "startOffset": 0, "endOffset": len(source),
+            "sourceReceived": 2, "sourceAccepted": 1, "sourceQuarantined": 1,
+            "sourceRecordsInserted": 2, "sourceRecordsDuplicated": 0,
+            "projectionsInserted": 1, "projectionsDuplicated": 0,
+            "quarantinesInserted": 1, "quarantinesDuplicated": 0, "conflicts": 0,
+        }
+        response = {"ok": True, "complete": True, "receipt": receipt}
+        self.assertTrue(atomic_acknowledgement_is_complete(
+            200, response, batch=batch, payload_sha256=batch["payloadSha256"]))
+        checkpoint = checkpoint_after_atomic_complete_ack(
+            current_checkpoint=None, batch=batch, payload_sha256=batch["payloadSha256"],
+            http_status=200, response=response, consumed_prefix=source,
+            source_path="synthetic/events.jsonl", source_identity="synthetic-file-id")
+        self.assertEqual(checkpoint["consumedOffset"], len(source))
+        self.assertEqual(checkpoint["lastAcknowledgedBatchId"], receipt["batchId"])
+        self.assertFalse(atomic_acknowledgement_is_complete(
+            207, response, batch=batch, payload_sha256=batch["payloadSha256"]))
+        self.assertFalse(atomic_acknowledgement_is_complete(
+            200, response, batch=batch, payload_sha256="f" * 64))
+        bad = {**response, "receipt": {**receipt, "conflicts": 1}}
+        with self.assertRaisesRegex(RelaySafetyError, "atomic_batch_acknowledgement_incomplete"):
+            checkpoint_after_atomic_complete_ack(
+                current_checkpoint=None, batch=batch, payload_sha256=batch["payloadSha256"],
+                http_status=200, response=bad, consumed_prefix=source,
+                source_path="synthetic/events.jsonl", source_identity="synthetic-file-id")
