@@ -73,6 +73,30 @@ test("permission failure is closed before body processing", async () => {
   assert.equal(response.status, 403);
 });
 
+test("request byte limit is enforced on the exact raw body", async () => {
+  const bodyBytes = Buffer.from(JSON.stringify(envelope));
+  const route = createAtomicRunnerIngestAdminRoute({ maxBodyBytes: 16 });
+  const response = await route.handler(request(bodyBytes), { DB: {} }, context);
+  assert.equal(response.status, 413);
+  assert.equal((await response.json()).error, "request_too_large");
+});
+
+test("record count above the hard bound is rejected before repository invocation", async () => {
+  const tooMany = {
+    ...envelope,
+    sourceRecords: Array.from({ length: 501 }, () => envelope.sourceRecords[0]),
+  };
+  const bodyBytes = Buffer.from(JSON.stringify(tooMany));
+  let called = false;
+  const route = createAtomicRunnerIngestAdminRoute({
+    repositoryFactory: () => ({ async ingest() { called = true; throw new Error("must_not_run"); } }),
+  });
+  const response = await route.handler(request(bodyBytes), { DB: {} }, context);
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).error, "invalid_atomic_runner_envelope");
+  assert.equal(called, false);
+});
+
 test("audit failure withholds ACK even though a receipt may already exist for retry", async () => {
   const bodyBytes = Buffer.from(JSON.stringify(envelope));
   const payloadSha256 = hash(bodyBytes);
