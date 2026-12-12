@@ -41,7 +41,29 @@ function normalizePayload(payloadJson) {
     }
     result.parse_mode = payload.parseMode;
   }
+  if (payload.replyToMessageId !== undefined) {
+    const messageId = String(payload.replyToMessageId);
+    if (!/^[1-9][0-9]{0,19}$/.test(messageId)) throw fail("outbox_reply_target_invalid");
+    const chatId = String(payload.replyToChatId ?? "");
+    if (!/^-?[1-9][0-9]{0,19}$/.test(chatId)) throw fail("outbox_reply_target_invalid");
+    result.replyToMessageId = messageId;
+    result.replyToChatId = chatId;
+  } else if (payload.replyToChatId !== undefined) {
+    throw fail("outbox_reply_target_invalid");
+  }
   return result;
+}
+
+/** Build the exact Bot API body. Only whitelisted fields reach Telegram. */
+function buildTelegramBody(chatId, payload) {
+  const body = { chat_id: String(chatId), text: payload.text };
+  if (payload.parse_mode !== undefined) body.parse_mode = payload.parse_mode;
+  if (payload.replyToMessageId !== undefined) {
+    // The update must stay a reply. If the original message is gone, Telegram
+    // rejects the send instead of posting an orphan update.
+    body.reply_parameters = Object.freeze({ message_id: Number(payload.replyToMessageId) });
+  }
+  return body;
 }
 
 async function loadDelivery(db, idempotencyKey) {
@@ -100,6 +122,10 @@ export async function deliverTelegramOutboxItem(options) {
   const payloadDigest = await sha256Hex(delivery.payload_json);
   if (payloadDigest !== delivery.payload_sha256) throw fail("outbox_payload_digest_mismatch");
   const telegramPayload = normalizePayload(delivery.payload_json);
+  if (telegramPayload.replyToChatId !== undefined &&
+      telegramPayload.replyToChatId !== String(expectedChatId)) {
+    throw fail("outbox_reply_chat_mismatch");
+  }
   const authorized = await options.authorizeDelivery(Object.freeze({
     deliveryId: delivery.id,
     idempotencyKey,
@@ -132,7 +158,7 @@ export async function deliverTelegramOutboxItem(options) {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: String(expectedChatId), ...telegramPayload }),
+        body: JSON.stringify(buildTelegramBody(expectedChatId, telegramPayload)),
       },
     );
     responseText = await response.text();
@@ -272,6 +298,7 @@ export function createTelegramOutboxDeliveryAdminRoute(options = {}) {
         const code = typeof error?.code === "string" ? error.code : "telegram_delivery_unavailable";
         const status = code === "outbox_delivery_not_found" ? 404
           : code === "invalid_idempotency_key" ? 422
+          : code === "outbox_reply_target_invalid" || code === "outbox_reply_chat_mismatch" ? 422
           : 503;
         return new Response(JSON.stringify({ ok: false, error: code }), {
           status,

@@ -56,7 +56,7 @@ Implementation: `src/signals/signal-publication-filter.mjs`
 
 Input is an already-resolved signal record with a `verifiedOutcome`. The filter requires:
 - outcome status `VERIFIED`;
-- a supported outcome kind (`RR_REACHED` or `LOSS`);
+- a supported outcome kind (`RR_REACHED`, `RISK_FREE`, or `LOSS`);
 - source evidence references;
 - an identified pip convention;
 - a finite, signed result-pips value;
@@ -64,7 +64,7 @@ Input is an already-resolved signal record with a `verifiedOutcome`. The filter 
 
 The filter returns independent decisions for:
 - `vip`: always eligible for every valid signal;
-- `publicIndividual`: applies the strict +30/-40 pip thresholds;
+- `publicIndividual`: includes only a signal that reached TP1 or higher (`RR_REACHED`). A risk-free result or a stop loss is excluded;
 - `publicDailyReport`: always retains the result for aggregate completeness;
 - `quarantine`: flags missing, ambiguous, contradictory, or invalid outcome data.
 
@@ -105,7 +105,7 @@ The filter must fail closed for individual public result posts when these gates 
 
 `tests/signals/signal-publication-filter.test.mjs` covers:
 - VIP-all and daily-report-all retention;
-- strict +30 and -40 boundaries;
+- TP1-or-higher public selection and exclusion of risk-free and stop-loss results;
 - RR1–RR4 preservation;
 - no stop-loss replacement after RR achievement;
 - fail-closed unverified/ambiguous outcomes;

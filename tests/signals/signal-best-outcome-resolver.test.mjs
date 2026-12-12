@@ -88,6 +88,50 @@ test("unverified milestones cannot set the best outcome", () => {
   assert.equal(result.status, "UNCLASSIFIED");
 });
 
+test("risk free result outranks a later stop loss", () => {
+  const result = resolveBestSignalOutcomes([
+    event("sig", "TRAIL_UPDATE", 0),
+    event("sig", "STOP_LOSS_REACHED", -30),
+  ])[0];
+  assert.equal(result.status, "VERIFIED");
+  assert.equal(result.kind, "RISK_FREE");
+  assert.equal(result.resultPips, 0);
+  assert.equal(result.highestRrReached, null);
+  assert.equal(result.ignoredLaterStopLoss, true);
+});
+
+test("a reached target outranks risk free", () => {
+  const result = resolveBestSignalOutcomes([
+    event("sig", "RISK_FREE_FINAL_EXIT", 4),
+    event("sig", "RR_REACHED", 25, { rrLevel: 1 }),
+    event("sig", "TRAIL_UPDATE", 2),
+  ])[0];
+  assert.equal(result.kind, "RR_REACHED");
+  assert.equal(result.highestRrReached, 1);
+  assert.equal(result.resultPips, 25);
+});
+
+test("a risk-free event with negative pips is not a risk-free result", () => {
+  const alone = resolveBestSignalOutcomes([event("sig", "TRAIL_UPDATE", -6)])[0];
+  assert.equal(alone.status, "UNCLASSIFIED");
+
+  const withLoss = resolveBestSignalOutcomes([
+    event("sig", "TRAIL_UPDATE", -6),
+    event("sig", "STOP_LOSS_REACHED", -18),
+  ])[0];
+  assert.equal(withLoss.kind, "LOSS");
+  assert.equal(withLoss.resultPips, -18);
+});
+
+test("conflicting risk free evidence is quarantined", () => {
+  const result = resolveBestSignalOutcomes([
+    event("sig", "TRAIL_UPDATE", 0),
+    event("sig", "TRAILING_EXIT", 3),
+  ])[0];
+  assert.equal(result.status, "AMBIGUOUS");
+  assert.equal(result.reason, "CONFLICTING_RISK_FREE_EVIDENCE");
+});
+
 test("signals without a valid identity are excluded rather than merged", () => {
   const result = resolveBestSignalOutcomes([
     event("", "RR_REACHED", 100, { rrLevel: 4 }),

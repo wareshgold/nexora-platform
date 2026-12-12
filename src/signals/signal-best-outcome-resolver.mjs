@@ -7,13 +7,33 @@ function uniqueEvidence(events) {
 }
 
 /**
+ * Source event kinds that record the Runner's trailing system moving the stop
+ * loss to the break-even area, followed by a final exit. These names already
+ * exist in the repository; no new Runner event is introduced here.
+ */
+const RISK_FREE_EVENT_KINDS = new Set([
+  "RISK_FREE_REACHED",
+  "RISK_FREE_FINAL_EXIT",
+  "TRAILING_EXIT",
+  "TRAIL_UPDATE",
+]);
+
+/**
  * Resolve best outcome independently for each signal ID.
  *
  * This resolver consumes terminal/milestone events already verified by an
  * upstream source resolver. It deliberately ignores interim excursions such
  * as +10 pips and never derives RR touches, fills, pip values, or trade logic.
- * A verified RR milestone outranks any later stop-loss observation; among
- * RR milestones, the highest RR1-RR4 wins.
+ *
+ * Ranking, best first:
+ *   1. the highest verified RR milestone (RR1-RR4);
+ *   2. a verified Risk Free observation, which means the trailing system moved
+ *      the stop loss to break-even or better;
+ *   3. a verified stop loss.
+ *
+ * A reached RR milestone outranks any later observation. A Risk Free
+ * observation outranks a later stop loss. A risk-free observation with negative
+ * result pips is not risk free, so it never sets this kind.
  */
 export function resolveBestSignalOutcomes(events) {
   if (!Array.isArray(events)) throw new TypeError("events must be an array");
@@ -61,6 +81,27 @@ export function resolveBestSignalOutcomes(events) {
       });
     }
 
+    const riskFreeEvents = verified.filter((event) =>
+      RISK_FREE_EVENT_KINDS.has(event.kind) && event.resultPips >= 0
+    );
+    if (riskFreeEvents.length > 0) {
+      const pips = new Set(riskFreeEvents.map((event) => event.resultPips));
+      const conventions = new Set(riskFreeEvents.map((event) => event.pipConventionId));
+      if (pips.size !== 1 || conventions.size !== 1) {
+        return Object.freeze({ signalId, status: "AMBIGUOUS", reason: "CONFLICTING_RISK_FREE_EVIDENCE" });
+      }
+      return Object.freeze({
+        signalId,
+        status: "VERIFIED",
+        kind: "RISK_FREE",
+        highestRrReached: null,
+        resultPips: riskFreeEvents[0].resultPips,
+        pipConventionId: riskFreeEvents[0].pipConventionId,
+        evidenceRefs: Object.freeze(uniqueEvidence(riskFreeEvents)),
+        ignoredLaterStopLoss: verified.some((event) => event.kind === "STOP_LOSS_REACHED"),
+      });
+    }
+
     const losses = verified.filter((event) =>
       event.kind === "STOP_LOSS_REACHED" && event.resultPips < 0
     );
@@ -82,6 +123,8 @@ export function resolveBestSignalOutcomes(events) {
       });
     }
 
+    // A risk-free event is valid evidence that simply did not lock a result, so
+    // it leaves the signal UNCLASSIFIED rather than AMBIGUOUS.
     const invalidTerminal = rows.some((event) =>
       event.status === "VERIFIED" && ["RR_REACHED", "STOP_LOSS_REACHED"].includes(event.kind)
     );

@@ -1,6 +1,3 @@
-const PUBLIC_PROFIT_MIN_PIPS_EXCLUSIVE = 30;
-const PUBLIC_LOSS_MAX_PIPS_EXCLUSIVE = 40;
-
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -22,9 +19,15 @@ function rejected(reason, extra = {}, signalId = null) {
  * signal outcome. This function is a filter only: it does not derive BUY/SELL,
  * detect RR touches, calculate pips, infer fills, or classify source events.
  *
+ * Owner-confirmed rule:
+ *   - VIP receives every signal, whatever the result;
+ *   - the public channel receives only signals that reached TP1 or higher;
+ *   - a Risk Free result (trailing system moved the stop loss to break-even or
+ *     better) and a stop loss stay out of the public channel, but are kept in
+ *     the daily report.
+ *
  * The caller must supply a VERIFIED outcome from a separately approved
- * source/evidence resolver. VIP and daily reporting retain every valid signal;
- * public individual-result selection uses strict, exclusive pip thresholds.
+ * source/evidence resolver.
  */
 export function evaluateSignalPublicationFilter(signal) {
   if (!isRecord(signal) || typeof signal.signalId !== "string" || !signal.signalId.trim()) {
@@ -55,6 +58,11 @@ export function evaluateSignalPublicationFilter(signal) {
       return rejected("RR_LEVEL_OUT_OF_RANGE", {}, signal.signalId);
     }
     if (outcome.resultPips <= 0) return rejected("RR_OUTCOME_MUST_HAVE_POSITIVE_PIPS", {}, signal.signalId);
+  } else if (outcome.kind === "RISK_FREE") {
+    if (outcome.resultPips < 0) return rejected("RISK_FREE_OUTCOME_MUST_NOT_BE_NEGATIVE", {}, signal.signalId);
+    if (outcome.highestRrReached != null && outcome.highestRrReached > 0) {
+      return rejected("RISK_FREE_CONFLICTS_WITH_RECORDED_RR_REACH", {}, signal.signalId);
+    }
   } else if (outcome.kind === "LOSS") {
     if (outcome.resultPips >= 0) return rejected("LOSS_OUTCOME_MUST_BE_NEGATIVE", {}, signal.signalId);
     if (outcome.highestRrReached != null && outcome.highestRrReached > 0) {
@@ -64,13 +72,12 @@ export function evaluateSignalPublicationFilter(signal) {
     return rejected("UNSUPPORTED_VERIFIED_OUTCOME_KIND", {}, signal.signalId);
   }
 
-  const publicEligible = outcome.kind === "RR_REACHED"
-    ? outcome.resultPips > PUBLIC_PROFIT_MIN_PIPS_EXCLUSIVE
-    : Math.abs(outcome.resultPips) < PUBLIC_LOSS_MAX_PIPS_EXCLUSIVE;
-
+  // Public individual publication requires TP1 or higher, so a reached RR level
+  // is the only qualifying kind. Risk Free and stop loss never qualify.
+  const publicEligible = outcome.kind === "RR_REACHED";
   const publicReason = publicEligible
-    ? outcome.kind === "RR_REACHED" ? "VERIFIED_PROFIT_ABOVE_30_PIPS" : "VERIFIED_LOSS_BELOW_40_PIPS"
-    : outcome.kind === "RR_REACHED" ? "PROFIT_NOT_ABOVE_30_PIPS" : "LOSS_NOT_BELOW_40_PIPS";
+    ? "TARGET_1_OR_HIGHER_REACHED"
+    : outcome.kind === "RISK_FREE" ? "NO_TARGET_REACHED_RISK_FREE" : "NO_TARGET_REACHED_STOP_LOSS";
 
   return Object.freeze({
     signalId: signal.signalId,

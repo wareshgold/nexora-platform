@@ -20,6 +20,7 @@ function signal(kind, resultPips, extra = {}) {
 test("VIP retains every signal and daily public report retains every verified result", () => {
   for (const input of [
     signal("RR_REACHED", 31, { highestRrReached: 1 }),
+    signal("RISK_FREE", 0),
     signal("LOSS", -55),
   ]) {
     const result = evaluateSignalPublicationFilter(input);
@@ -29,15 +30,40 @@ test("VIP retains every signal and daily public report retains every verified re
   }
 });
 
-test("public individual result includes profit strictly greater than 30 pips", () => {
-  assert.equal(evaluateSignalPublicationFilter(signal("RR_REACHED", 30, { highestRrReached: 1 })).publicIndividual.eligible, false);
-  assert.equal(evaluateSignalPublicationFilter(signal("RR_REACHED", 30.01, { highestRrReached: 1 })).publicIndividual.eligible, true);
+test("public individual result requires TP1 or higher, independent of pip size", () => {
+  for (let rr = 1; rr <= 4; rr += 1) {
+    const result = evaluateSignalPublicationFilter(signal("RR_REACHED", rr * 10, { highestRrReached: rr }));
+    assert.equal(result.publicIndividual.eligible, true);
+    assert.equal(result.publicIndividual.reason, "TARGET_1_OR_HIGHER_REACHED");
+  }
+  const smallProfit = evaluateSignalPublicationFilter(signal("RR_REACHED", 5, { highestRrReached: 1 }));
+  assert.equal(smallProfit.publicIndividual.eligible, true);
 });
 
-test("public individual result includes loss magnitude strictly below 40 pips", () => {
-  assert.equal(evaluateSignalPublicationFilter(signal("LOSS", -39.99)).publicIndividual.eligible, true);
-  assert.equal(evaluateSignalPublicationFilter(signal("LOSS", -40)).publicIndividual.eligible, false);
-  assert.equal(evaluateSignalPublicationFilter(signal("LOSS", -40.01)).publicIndividual.eligible, false);
+test("risk free and stop loss results stay out of the public individual channel", () => {
+  const riskFree = evaluateSignalPublicationFilter(signal("RISK_FREE", 0));
+  assert.equal(riskFree.publicIndividual.eligible, false);
+  assert.equal(riskFree.publicIndividual.reason, "NO_TARGET_REACHED_RISK_FREE");
+  assert.equal(riskFree.vip.eligible, true);
+  assert.equal(riskFree.publicDailyReport.include, true);
+  assert.equal(riskFree.outcome.kind, "RISK_FREE");
+  assert.equal(riskFree.outcome.highestRrReached, null);
+
+  for (const pips of [-12, -39.99, -55]) {
+    const loss = evaluateSignalPublicationFilter(signal("LOSS", pips));
+    assert.equal(loss.publicIndividual.eligible, false);
+    assert.equal(loss.publicIndividual.reason, "NO_TARGET_REACHED_STOP_LOSS");
+  }
+});
+
+test("risk free outcomes reject negative pips and a recorded RR level", () => {
+  const negative = evaluateSignalPublicationFilter(signal("RISK_FREE", -1));
+  assert.equal(negative.quarantine, true);
+  assert.equal(negative.publicIndividual.reason, "RISK_FREE_OUTCOME_MUST_NOT_BE_NEGATIVE");
+
+  const conflict = evaluateSignalPublicationFilter(signal("RISK_FREE", 0, { highestRrReached: 2 }));
+  assert.equal(conflict.quarantine, true);
+  assert.equal(conflict.publicIndividual.reason, "RISK_FREE_CONFLICTS_WITH_RECORDED_RR_REACH");
 });
 
 test("RR1 through RR4 are retained as the highest reached signal outcome", () => {

@@ -27,7 +27,7 @@ test("preview labels synthetic data and independently resolves interleaved signa
   assert.deepEqual(preview.summary, {
     vipIncluded: 3,
     dailyReportIncluded: 3,
-    publicIndividualEligible: 2,
+    publicIndividualEligible: 1,
     quarantined: 0,
     unclassified: 1,
     ambiguous: 0,
@@ -40,7 +40,8 @@ test("preview labels synthetic data and independently resolves interleaved signa
   assert.equal(s3000.publication.publicIndividual.eligible, true);
   const s3001 = preview.signals.find((item) => item.signalId === "3001");
   assert.equal(s3001.bestOutcome.kind, "LOSS");
-  assert.equal(s3001.publication.publicIndividual.eligible, true);
+  assert.equal(s3001.publication.publicIndividual.eligible, false);
+  assert.equal(s3001.publication.publicIndividual.reason, "NO_TARGET_REACHED_STOP_LOSS");
   const s3002 = preview.signals.find((item) => item.signalId === "3002");
   assert.equal(s3002.bestOutcome.status, "UNCLASSIFIED");
   assert.equal(s3002.publication.quarantine, false);
@@ -68,5 +69,5 @@ test("preview retains every identified signal in VIP and daily report, including
   assert.equal(row.publication.vip.eligible, true);
   assert.equal(row.publication.publicDailyReport.include, true);
   assert.equal(row.publication.publicIndividual.eligible, false);
-  assert.equal(row.publication.publicIndividual.reason, "LOSS_NOT_BELOW_40_PIPS");
+  assert.equal(row.publication.publicIndividual.reason, "NO_TARGET_REACHED_STOP_LOSS");
 });

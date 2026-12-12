@@ -1,0 +1,268 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFile } from "node:fs/promises";
+import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-repository.mjs";
+import {
+  buildSignalResultUpdatePayload,
+  reserveSignalResultUpdate,
+  resolveSignalResultReplyTarget,
+  signalResultUpdateSourceEventId,
+} from "../../src/signals/signal-result-followup.mjs";
+
+const migrations = await Promise.all([
+  "../../db/migrations/0004_signal_publication_outbox.sql",
+  "../../db/migrations/0005_signal_publication_attempt_ledger.sql",
+  "../../db/migrations/0006_attempt_ledger_evidence_transition_guard.sql",
+].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
+
+function makeD1() {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("PRAGMA foreign_keys = ON");
+  for (const migration of migrations) sqlite.exec(migration);
+  const db = {
+    prepare(sql) {
+      let values = [];
+      const statement = {
+        bind(...args) { values = args; return statement; },
+        run() {
+          const result = sqlite.prepare(sql).run(...values);
+          return { meta: { changes: Number(result.changes) } };
+        },
+        first() { return sqlite.prepare(sql).get(...values) ?? null; },
+        all() { return { results: sqlite.prepare(sql).all(...values) }; },
+      };
+      return statement;
+    },
+    async batch(statements) {
+      sqlite.exec("BEGIN IMMEDIATE");
+      try {
+        const results = statements.map((statement) => statement.run());
+        sqlite.exec("COMMIT");
+        return results;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    close() { sqlite.close(); },
+  };
+  return { sqlite, db };
+}
+
+const CHAT_ID = "-1001234567890";
+
+function setup() {
+  const { sqlite, db } = makeD1();
+  let id = 0;
+  const repository = new D1SignalOutboxRepository(db, {
+    now: () => "2026-12-12T09:00:00.000Z",
+    newId: () => "followup-test-" + (++id),
+    leaseMs: 30_000,
+    retryDelayMs: 60_000,
+    maxAttempts: 2,
+  });
+  return { sqlite, db, repository };
+}
+
+async function reserveOriginal(repository, eventId = "NEXORA-SIGNAL-000001") {
+  const reservation = await repository.reserveSignal({
+    sourceSystem: "SP2L_V31",
+    sourceVersion: "V31-SYNTHETIC-1",
+    sourceEventId: eventId,
+    payload: { text: "XAUUSD BUY 4324.5 SL 4320.5 TP1 4332.5", parseMode: "HTML" },
+  }, ["PUBLIC_FA", "VIP_FA"]);
+  return reservation;
+}
+
+async function markSent(repository, reservation, destinationKey, messageId) {
+  const row = reservation.deliveries.find((item) => item.destination_key === destinationKey);
+  const lease = await repository.claimDelivery(row.idempotency_key);
+  await repository.markSent(
+    row.idempotency_key,
+    lease.leaseToken,
+    messageId,
+    CHAT_ID,
+    200,
+    "c".repeat(64),
+  );
+  return row.idempotency_key;
+}
+
+const tp2 = Object.freeze({
+  kind: "RR_REACHED",
+  highestRrReached: 2,
+  resultPips: 400,
+  pipConventionId: "XAUUSD_PIP_0_1",
+  evidenceRefs: Object.freeze(["runner:event:tp2"]),
+});
+
+const tp1 = Object.freeze({
+  kind: "RR_REACHED",
+  highestRrReached: 1,
+  resultPips: 200,
+  pipConventionId: "XAUUSD_PIP_0_1",
+  evidenceRefs: Object.freeze(["runner:event:tp1"]),
+});
+
+test("the reply target is the Telegram message of the original sent signal", async () => {
+  const ctx = setup();
+  try {
+    const reservation = await reserveOriginal(ctx.repository);
+    await markSent(ctx.repository, reservation, "PUBLIC_FA", "78123");
+
+    const target = await resolveSignalResultReplyTarget(ctx.db, {
+      signalId: reservation.signalId,
+      destinationKey: "PUBLIC_FA",
+    });
+    assert.deepEqual(target, {
+      sourceSystem: "SP2L_V31",
+      sourceVersion: "V31-SYNTHETIC-1",
+      sourceEventId: "NEXORA-SIGNAL-000001",
+      chatId: CHAT_ID,
+      messageId: "78123",
+    });
+
+    const vipTarget = await resolveSignalResultReplyTarget(ctx.db, {
+      signalId: reservation.signalId,
+      destinationKey: "VIP_FA",
+    });
+    assert.equal(vipTarget, null);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a result update is a new Outbox event that replies to the original signal", async () => {
+  const ctx = setup();
+  try {
+    const reservation = await reserveOriginal(ctx.repository);
+    const originalKey = await markSent(ctx.repository, reservation, "PUBLIC_FA", "78123");
+
+    const update = await reserveSignalResultUpdate({
+      db: ctx.db,
+      repository: ctx.repository,
+      originalSignalId: reservation.signalId,
+      destinationKey: "PUBLIC_FA",
+      outcome: tp2,
+      text: "XAUUSD BUY — TP2 reached",
+      parseMode: "HTML",
+    });
+
+    assert.equal(update.reserved, true);
+    assert.equal(update.destinationKey, "PUBLIC_FA");
+    assert.equal(update.replyToMessageId, "78123");
+    assert.equal(update.replyToChatId, CHAT_ID);
+    assert.equal(update.sourceEventId, "NEXORA-SIGNAL-000001:RESULT:v1:RR_REACHED:TP2");
+    assert.equal(update.status, "RESERVED");
+    assert.notEqual(update.signalId, reservation.signalId);
+    assert.notEqual(update.idempotencyKey, originalKey);
+
+    const stored = await ctx.db.prepare(
+      "SELECT payload_json FROM signal_publication_events WHERE id=?",
+    ).bind(update.signalId).first();
+    const payload = JSON.parse(stored.payload_json);
+    assert.equal(payload.text, "XAUUSD BUY — TP2 reached");
+    assert.equal(payload.parseMode, "HTML");
+    assert.equal(payload.replyToMessageId, "78123");
+    assert.equal(payload.replyToChatId, CHAT_ID);
+    assert.deepEqual(payload.result, {
+      signalId: reservation.signalId,
+      kind: "RR_REACHED",
+      highestRrReached: 2,
+      resultPips: 400,
+      pipConventionId: "XAUUSD_PIP_0_1",
+      evidenceRefs: ["runner:event:tp2"],
+    });
+
+    const original = await ctx.db.prepare(
+      "SELECT status,telegram_message_id,attempts FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(originalKey).first();
+    assert.equal(original.status, "SENT");
+    assert.equal(original.telegram_message_id, "78123");
+    assert.equal(original.attempts, 1);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("repeating the same recorded result reserves the same update delivery", async () => {
+  const ctx = setup();
+  try {
+    const reservation = await reserveOriginal(ctx.repository);
+    await markSent(ctx.repository, reservation, "PUBLIC_FA", "78123");
+    const input = {
+      db: ctx.db,
+      repository: ctx.repository,
+      originalSignalId: reservation.signalId,
+      destinationKey: "PUBLIC_FA",
+      outcome: tp2,
+      text: "XAUUSD BUY — TP2 reached",
+    };
+    const first = await reserveSignalResultUpdate(input);
+    const second = await reserveSignalResultUpdate(input);
+    assert.equal(second.idempotencyKey, first.idempotencyKey);
+    assert.equal(second.signalId, first.signalId);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a later target level records a separate update instead of editing the earlier reply", async () => {
+  const ctx = setup();
+  try {
+    const reservation = await reserveOriginal(ctx.repository);
+    await markSent(ctx.repository, reservation, "PUBLIC_FA", "78123");
+    const base = {
+      db: ctx.db,
+      repository: ctx.repository,
+      originalSignalId: reservation.signalId,
+      destinationKey: "PUBLIC_FA",
+    };
+    const first = await reserveSignalResultUpdate({ ...base, outcome: tp1, text: "TP1 reached" });
+    const second = await reserveSignalResultUpdate({ ...base, outcome: tp2, text: "TP2 reached" });
+    assert.notEqual(second.sourceEventId, first.sourceEventId);
+    assert.notEqual(second.idempotencyKey, first.idempotencyKey);
+    assert.equal(second.replyToMessageId, "78123");
+
+    const events = await ctx.db.prepare(
+      "SELECT COUNT(*) AS total FROM signal_publication_events",
+    ).first();
+    assert.equal(events.total, 3);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a signal that was not sent to a destination has no reply target", async () => {
+  const ctx = setup();
+  try {
+    const reservation = await reserveOriginal(ctx.repository);
+    const update = await reserveSignalResultUpdate({
+      db: ctx.db,
+      repository: ctx.repository,
+      originalSignalId: reservation.signalId,
+      destinationKey: "PUBLIC_FA",
+      outcome: tp2,
+      text: "TP2 reached",
+    });
+    assert.equal(update.reserved, false);
+    assert.equal(update.reason, "ORIGINAL_SIGNAL_NOT_SENT_TO_DESTINATION");
+  } finally { ctx.sqlite.close(); }
+});
+
+test("the update payload rejects a reply target without a valid message identity", () => {
+  const replyTarget = { chatId: CHAT_ID, messageId: "0" };
+  assert.throws(() => buildSignalResultUpdatePayload({
+    originalSignalId: "signal-1", replyTarget, outcome: tp1, text: "TP1 reached",
+  }), /invalid_reply_to_message_id/);
+  assert.throws(() => buildSignalResultUpdatePayload({
+    originalSignalId: "signal-1", replyTarget: { chatId: "channel", messageId: "78123" },
+    outcome: tp1, text: "TP1 reached",
+  }), /invalid_reply_to_chat_id/);
+});
+
+test("the update event ID carries the recorded target level", () => {
+  assert.equal(
+    signalResultUpdateSourceEventId("NEXORA-SIGNAL-9", tp1),
+    "NEXORA-SIGNAL-9:RESULT:v1:RR_REACHED:TP1",
+  );
+  assert.equal(
+    signalResultUpdateSourceEventId("NEXORA-SIGNAL-9", { kind: "RISK_FREE" }),
+    "NEXORA-SIGNAL-9:RESULT:v1:RISK_FREE",
+  );
+  assert.throws(() => signalResultUpdateSourceEventId("x".repeat(190), tp1),
+    /signal_result_update_event_id_too_long/);
+});

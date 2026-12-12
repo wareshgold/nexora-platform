@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-repository.mjs";
 import { createD1PublicationAuthorizationGuard, D1PublicationAuthorizationRepository } from "../../src/signals/d1-publication-authorization-repository.mjs";
 import { createTelegramOutboxDeliveryAdminRoute, deliverTelegramOutboxItem } from "../../src/signals/telegram-outbox-delivery-adapter.mjs";
+import { reserveSignalResultUpdate } from "../../src/signals/signal-result-followup.mjs";
 
 const migrations = await Promise.all([
   "../../db/migrations/0004_signal_publication_outbox.sql",
@@ -68,6 +69,16 @@ async function reserve(repository, eventId = "adapter-event-1") {
     sourceVersion: "adapter-test-v1",
     sourceEventId: eventId,
     payload: { text: "Synthetic delivery test", parseMode: "HTML" },
+  }, ["PUBLIC_FA"]);
+  return result.deliveries[0].idempotency_key;
+}
+
+async function reserveWithPayload(repository, payload, eventId = "adapter-event-1") {
+  const result = await repository.reserveSignal({
+    sourceSystem: "NEXORA_SYNTHETIC_TEST",
+    sourceVersion: "adapter-test-v1",
+    sourceEventId: eventId,
+    payload,
   }, ["PUBLIC_FA"]);
   return result.deliveries[0].idempotency_key;
 }
@@ -347,6 +358,106 @@ test("authorization revoked after reservation but before Outbox claim prevents n
   } finally { ctx.sqlite.close(); }
 });
 
+
+test("a result update is sent as a reply to the original signal message and never edits it", async () => {
+  const ctx = setup();
+  try {
+    const originalKey = await reserve(ctx.repository, "adapter-signal-1");
+    const lease = await ctx.repository.claimDelivery(originalKey);
+    await ctx.repository.markSent(originalKey, lease.leaseToken, "78123", "-1001234567890", 200, "b".repeat(64));
+    const original = await ctx.db.prepare(
+      "SELECT signal_id FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(originalKey).first();
+
+    const update = await reserveSignalResultUpdate({
+      db: ctx.db,
+      repository: ctx.repository,
+      originalSignalId: original.signal_id,
+      destinationKey: "PUBLIC_FA",
+      outcome: {
+        kind: "RR_REACHED",
+        highestRrReached: 2,
+        resultPips: 400,
+        pipConventionId: "XAUUSD_PIP_0_1",
+        evidenceRefs: ["runner:event:tp2"],
+      },
+      text: "XAUUSD BUY - TP2 reached",
+    });
+    assert.equal(update.reserved, true);
+    assert.notEqual(update.idempotencyKey, originalKey);
+
+    let calls = 0;
+    const result = await deliverTelegramOutboxItem(common(
+      ctx.db, ctx.repository, update.idempotencyKey,
+      async (url, init) => {
+        calls += 1;
+        assert.match(String(url), /\/sendMessage$/);
+        assert.doesNotMatch(String(url), /editMessage/);
+        assert.deepEqual(JSON.parse(init.body), {
+          chat_id: "-1001234567890",
+          text: "XAUUSD BUY - TP2 reached",
+          reply_parameters: { message_id: 78123 },
+        });
+        return acceptedResponse(-1001234567890, 90001);
+      },
+    ));
+    assert.equal(calls, 1);
+    assert.equal(result.state, "SENT");
+    assert.equal(result.messageId, 90001);
+
+    const originalRow = await ctx.db.prepare(
+      "SELECT status,telegram_message_id,attempts FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(originalKey).first();
+    assert.equal(originalRow.status, "SENT");
+    assert.equal(originalRow.telegram_message_id, "78123");
+    assert.equal(originalRow.attempts, 1);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a reply target outside the destination chat is rejected before any send", async () => {
+  const ctx = setup();
+  try {
+    const key = await reserveWithPayload(ctx.repository, {
+      text: "Orphan update",
+      replyToMessageId: "78123",
+      replyToChatId: "-1009999999999",
+    });
+    let calls = 0;
+    await assert.rejects(
+      () => deliverTelegramOutboxItem(common(
+        ctx.db, ctx.repository, key,
+        async () => { calls += 1; return acceptedResponse(); },
+      )),
+      /outbox_reply_chat_mismatch/,
+    );
+    assert.equal(calls, 0);
+    const row = await ctx.db.prepare(
+      "SELECT status,attempts FROM signal_publication_deliveries WHERE idempotency_key=?",
+    ).bind(key).first();
+    assert.equal(row.status, "RESERVED");
+    assert.equal(row.attempts, 0);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("an invalid reply message ID is rejected before authorization", async () => {
+  const ctx = setup();
+  try {
+    const key = await reserveWithPayload(ctx.repository, {
+      text: "Bad update",
+      replyToMessageId: "0",
+      replyToChatId: "-1001234567890",
+    });
+    let calls = 0;
+    await assert.rejects(
+      () => deliverTelegramOutboxItem(common(
+        ctx.db, ctx.repository, key,
+        async () => { calls += 1; return acceptedResponse(); },
+      )),
+      /outbox_reply_target_invalid/,
+    );
+    assert.equal(calls, 0);
+  } finally { ctx.sqlite.close(); }
+});
 
 test("isolated Admin route completes Outbox-to-mock-Telegram delivery using durable human-approval evidence", async () => {
   const ctx = setup();
