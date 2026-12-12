@@ -76,8 +76,11 @@ export function createAtomicRunnerIngestAdminRoute(options = {}) {
           payloadSha256: computedDigest,
         });
       } catch (error) {
-        return json({ ok: false, error: "atomic_runner_ingestion_rejected",
-          reason: error instanceof Error ? error.message : "unknown_error" }, 409);
+        const reason = error instanceof Error ? error.message : "unknown_error";
+        const conflict = /^(batch_id_reused_|source_range_overlap_|source_range_already_|source_cursor_discontinuity)/.test(reason);
+        const invalid = error instanceof TypeError || /^(invalid_|unsupported_|source_|malformed_|jsonl_|parsed_event_)/.test(reason);
+        const status = conflict ? 409 : (invalid ? 422 : 503);
+        return json({ ok: false, error: conflict ? "source_conflict" : (invalid ? "invalid_source_batch" : "ingestion_unavailable") }, status);
       }
 
       try {
