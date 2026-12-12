@@ -135,6 +135,9 @@ test("projection inserted and duplicate counters are measured inside the transac
   const nextSource = makeBatch({ sourceIdentity: "second-source-generation",
     batchId: "f".repeat(64), payloadSha256: "1".repeat(64),
     records: [{ line, event: validEvent, disposition: "ACCEPTED_PROJECTION" }] });
+  assert.notEqual(twoRecords.relay.batchId, nextSource.relay.batchId);
+  assert.equal(nextSource.relay.batchId, "f".repeat(64));
+  assert.equal(await d1.prepare("SELECT batch_id FROM runner_ingest_batch_receipts WHERE batch_id=?").bind(nextSource.relay.batchId).first(), null);
   const crossBatchDuplicate = await repository.ingest(nextSource);
   assert.equal(crossBatchDuplicate.receipt.projectionsInserted, 0);
   assert.equal(crossBatchDuplicate.receipt.projectionsDuplicated, 1);
