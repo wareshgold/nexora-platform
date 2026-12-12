@@ -1,0 +1,151 @@
+import { createNexoraWorker } from "../../../src/worker/create-worker.mjs";
+import { sha256Hex } from "../../../src/security/session-security.mjs";
+
+const encoder = new TextEncoder();
+const sessionToken = "ci-atomic-runner-session-token";
+const csrfToken = "ci-atomic-runner-csrf-token";
+const principalId = "ci-atomic-runner-owner";
+
+async function digest(bytes) {
+  const value = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(value), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+function base64(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+async function makeEnvelope() {
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const acceptedEvent = {
+    event: "TRAIL_UPDATE",
+    symbol: "XAUUSD.ecn",
+    ts_utc: "2026-12-12T00:00:00.000Z",
+    synthetic_ci_nonce: nonce,
+  };
+  const quarantinedEvent = {
+    event: "CANDIDATE",
+    symbol: "XAUUSD.ecn",
+    ts_utc: "2026-12-12T00:00:01.000Z",
+    synthetic_ci_nonce: nonce,
+  };
+  const rawRecords = [acceptedEvent, quarantinedEvent].map((event) => encoder.encode(JSON.stringify(event) + "\n"));
+  const sourceRecords = [];
+  let cursor = 0;
+  for (const raw of rawRecords) {
+    const end = cursor + raw.byteLength;
+    sourceRecords.push({
+      byteStart: cursor,
+      byteEnd: end,
+      rawRecordBase64: base64(raw),
+      rawRecordSha256: await digest(raw),
+      event: JSON.parse(new TextDecoder().decode(raw.slice(0, -1))),
+    });
+    cursor = end;
+  }
+  return {
+    account: {
+      serverNamespace: "CI-LOCAL-WORKERS-D1",
+      accountFingerprint: "sha256:" + "a".repeat(64),
+    },
+    relay: {
+      protocolVersion: 1,
+      batchId: await digest(encoder.encode("atomic-runner-worker-e2e:" + nonce)),
+      sourceIdentity: "synthetic-worker-e2e-" + nonce,
+      framingMode: "JSONL",
+      startOffset: 0,
+      endOffset: cursor,
+    },
+    sourceRecords,
+  };
+}
+
+const worker = createNexoraWorker({
+  async dispatchTelegramUpdate() {},
+  repositoryFactory: () => ({
+    async findActiveAdminByEmail(email) {
+      return email === "ci-owner@nexora.invalid"
+        ? { principalId, roles: ["owner"] }
+        : null;
+    },
+    async findActiveSession(sessionHash) {
+      if (sessionHash !== await sha256Hex(sessionToken)) return null;
+      return {
+        principal_id: principalId,
+        csrf_token_hash: await sha256Hex(csrfToken),
+      };
+    },
+    async writeAuditEvent() {},
+  }),
+  async verifyAccessToken() {
+    return { email: "ci-owner@nexora.invalid" };
+  },
+  enableAtomicRunnerIngest: true,
+  atomicRunnerIngestOptions: {
+    // The actual atomic repository uses the Wrangler-provided local D1 binding.
+    securityRepositoryFactory: () => ({ async writeAuditEvent() {} }),
+  },
+});
+
+export default {
+  async fetch(_request, env) {
+    const envelope = await makeEnvelope();
+    const bodyBytes = encoder.encode(JSON.stringify(envelope));
+    const payloadSha256 = await digest(bodyBytes);
+    const request = new Request("https://ci.local/admin/api/reporting/runner-source/atomic-ingest", {
+      method: "POST",
+      headers: {
+        Origin: "https://admin.nexora.example",
+        Cookie: "__Host-nexora-session=" + sessionToken,
+        "X-CSRF-Token": csrfToken,
+        "Cf-Access-Jwt-Assertion": "synthetic-ci-access-assertion",
+        "X-NEXORA-Payload-SHA256": payloadSha256,
+        "content-type": "application/json",
+      },
+      body: bodyBytes,
+    });
+    const response = await worker.fetch(request, {
+      ...env,
+      ACCESS_TEAM_DOMAIN: "ci.cloudflareaccess.invalid",
+      ACCESS_AUD: "ci-audience-identifier",
+      ADMIN_TRUSTED_ORIGIN: "https://admin.nexora.example",
+    });
+    const body = await response.json();
+    const batchId = envelope.relay.batchId;
+    const source = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM runner_source_record_evidence WHERE batch_id=?"
+    ).bind(batchId).first();
+    const projections = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM runner_lifecycle_event_evidence WHERE server_namespace=? AND account_fingerprint=?"
+    ).bind(envelope.account.serverNamespace, envelope.account.accountFingerprint).first();
+    const quarantines = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM runner_source_record_quarantine q JOIN runner_source_record_evidence s ON s.id=q.source_record_id WHERE s.batch_id=?"
+    ).bind(batchId).first();
+    const receipt = await env.DB.prepare(
+      "SELECT * FROM runner_ingest_batch_receipts WHERE batch_id=?"
+    ).bind(batchId).first();
+    const staging = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM runner_ingest_projection_batch_staging WHERE batch_id=?"
+    ).bind(batchId).first();
+
+    const valid = response.status === 200 && body.ok === true && body.complete === true &&
+      body.receipt?.batchId === batchId && body.receipt?.payloadSha256 === payloadSha256 &&
+      body.receipt?.sourceReceived === 2 && body.receipt?.sourceAccepted === 1 &&
+      body.receipt?.sourceQuarantined === 1 && source.n === 2 && projections.n === 1 &&
+      quarantines.n === 1 && Boolean(receipt) && receipt.payload_sha256 === payloadSha256 &&
+      receipt.source_received === 2 && receipt.source_accepted === 1 &&
+      receipt.source_quarantined === 1 && staging.n === 0;
+    return Response.json({
+      state: valid ? "PASS" : "FAIL",
+      httpStatus: response.status,
+      authenticatedAdminAndCsrf: response.status !== 401 && response.status !== 403,
+      sourceRecords: source.n,
+      acceptedProjections: projections.n,
+      quarantinedRecords: quarantines.n,
+      receiptComplete: Boolean(receipt) && receipt.source_received === 2,
+      payloadDigestMatched: receipt?.payload_sha256 === payloadSha256,
+      stagingRowsAfterCommit: staging.n,
+      routeError: body.error ?? null,
+    }, { status: valid ? 200 : 500 });
+  },
+};
