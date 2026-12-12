@@ -59,7 +59,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Run synthetic relay parser and atomic ACK/checkpoint tests
-        run: python -m unittest tests.reporting.test_v31_runner_jsonl_relay_core -v
+        run: python -m unittest discover -s tests/reporting -p 'test_v31_runner_jsonl_relay_core.py' -v
       - name: Apply migrations and validate source evidence on isolated local D1
         shell: bash
         run: |
