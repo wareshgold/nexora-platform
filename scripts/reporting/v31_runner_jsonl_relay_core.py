@@ -302,22 +302,34 @@ def atomic_acknowledgement_is_complete(http_status: int, response: dict[str, Any
     if not isinstance(source_records, list) or not source_records:
         return False
     try:
+        if json.loads(body_bytes.decode("utf-8")) != envelope:
+            return False
         event_hashes = []
+        cursor = relay["startOffset"]
         for item in source_records:
+            if not isinstance(item, dict) or item.get("byteStart") != cursor:
+                return False
             raw = base64.b64decode(item["rawRecordBase64"], validate=True)
-            if not raw.endswith(b"\n"):
+            if not raw.endswith(b"\n") or item.get("byteEnd") != cursor + len(raw):
+                return False
+            if hashlib.sha256(raw).hexdigest() != item.get("rawRecordSha256"):
                 return False
             raw_json = raw[:-1]
             if raw_json.endswith(b"\r"):
                 raw_json = raw_json[:-1]
+            if json.loads(raw_json.decode("utf-8")) != item.get("event"):
+                return False
             event_hashes.append(hashlib.sha256(raw_json).hexdigest())
+            cursor = item["byteEnd"]
+        if cursor != relay["endOffset"]:
+            return False
         batch_material = {"sourceIdentity": relay["sourceIdentity"],
                           "startOffset": relay["startOffset"], "endOffset": relay["endOffset"],
                           "eventSha256": event_hashes}
         expected_batch_id = hashlib.sha256(json.dumps(
             batch_material, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
         ).hexdigest()
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, UnicodeDecodeError):
         return False
     if relay.get("batchId") != expected_batch_id:
         return False
