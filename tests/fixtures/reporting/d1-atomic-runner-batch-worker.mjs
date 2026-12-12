@@ -10,6 +10,12 @@ function base64(bytes) {
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
+function stableJson(value) {
+  if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
+  if (value && typeof value === "object") return "{" + Object.keys(value).sort()
+    .map((key) => JSON.stringify(key) + ":" + stableJson(value[key])).join(",") + "}";
+  return JSON.stringify(value);
+}
 async function makeBatch(nonce) {
   const event = {
     event: "TRAIL_UPDATE",
@@ -85,7 +91,7 @@ export default {
       try { await repository.ingest(batch); }
       catch { rejected = true; }
       await env.DB.prepare("DROP TRIGGER " + triggerName).run();
-      const eventJson = JSON.stringify(batch.sourceRecords[0].event);
+      const eventJson = stableJson(batch.sourceRecords[0].event);
       const eventSha = await sha256(encoder.encode(eventJson));
       const counts = await env.DB.prepare("SELECT " +
         "(SELECT COUNT(*) FROM runner_source_record_evidence WHERE batch_id=?) AS source_rows," +
