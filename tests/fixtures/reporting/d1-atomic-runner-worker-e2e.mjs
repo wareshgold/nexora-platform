@@ -151,6 +151,7 @@ export default {
       payloadDigestMatched: receipt?.payload_sha256 === payloadSha256,
       stagingRowsAfterCommit: staging.n,
       routeError: body.error ?? null,
+      ack: body,
     }, { status: valid ? 200 : 500 });
   },
 };
