@@ -32,7 +32,9 @@ async function fixture(events = [candidate(), order()]) {
       disposition: "QUARANTINED", batch_id: identity.batchId });
     offset += bytes.length;
   }
-  const receipt = { ...identity, framing_mode: "JSONL", byte_start: 0, byte_end: offset,
+  const receipt = { batch_id: identity.batchId, server_namespace: identity.serverNamespace,
+    account_fingerprint: identity.accountFingerprint, source_identity: identity.sourceIdentity,
+    framing_mode: "JSONL", byte_start: 0, byte_end: offset,
     source_received: rows.length, source_accepted: 0, source_quarantined: rows.length, conflicts: 0 };
   const db = { prepare(sql) { return { bind(...args) { this.args = args; return this; },
     async first() { return sql.includes("runner_ingest_batch_receipts") ? receipt : null; },
