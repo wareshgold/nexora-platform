@@ -185,8 +185,13 @@ export class D1AtomicRunnerIngestRepository {
       throw new Error("source_range_overlap_or_replay_conflict");
     }
 
+    for (const item of prepared) {
+      if (!item.accepted) continue;
+      const priorProjection = await this.db.prepare("SELECT id FROM runner_lifecycle_event_evidence WHERE server_namespace=? AND account_fingerprint=? AND event_sha256=?").bind(serverNamespace, accountFingerprint, item.eventSha).first();
+      item.projectionDuplicate = Boolean(priorProjection);
+    }
+
     const statements = [];
-    const projectionIndexes = [];
     const quarantineIndexes = [];
     for (const item of prepared) {
       if (item.accepted) {
@@ -197,7 +202,6 @@ export class D1AtomicRunnerIngestRepository {
           .bind(serverNamespace, accountFingerprint, item.symbolName, item.eventType, item.sourceTsUtc,
             item.signalId, item.orderTicket, item.positionTicket, item.dealTicket,
             item.eventSha, item.rawEventJson, now));
-        projectionIndexes.push(statements.length - 1);
       }
       const projectionSubquery = item.accepted
         ? "(SELECT id FROM runner_lifecycle_event_evidence WHERE server_namespace=? AND account_fingerprint=? AND event_sha256=?)"
@@ -222,6 +226,8 @@ export class D1AtomicRunnerIngestRepository {
 
     const acceptedCount = prepared.filter((item) => item.accepted).length;
     const quarantinedCount = prepared.length - acceptedCount;
+    const projectionsDuplicated = prepared.filter((item) => item.accepted && item.projectionDuplicate).length;
+    const projectionsInserted = acceptedCount - projectionsDuplicated;
     const receiptInsertIndex = statements.length;
     statements.push(this.db.prepare(`INSERT INTO runner_ingest_batch_receipts
       (batch_id,payload_sha256,server_namespace,account_fingerprint,source_identity,framing_mode,
@@ -231,7 +237,7 @@ export class D1AtomicRunnerIngestRepository {
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(
         batchId, payloadSha256, serverNamespace, accountFingerprint, sourceIdentity, "JSONL",
         byteStart, byteEnd, prepared.length, acceptedCount, quarantinedCount,
-        prepared.length, 0, acceptedCount, 0, quarantinedCount, 0, 0, now));
+        prepared.length, 0, projectionsInserted, projectionsDuplicated, quarantinedCount, 0, 0, now));
 
     const results = await this.db.batch(statements);
     if (!Array.isArray(results) || results.length !== statements.length) throw new Error("atomic_batch_result_shape_invalid");
