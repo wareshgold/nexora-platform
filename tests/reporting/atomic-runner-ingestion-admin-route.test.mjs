@@ -38,12 +38,13 @@ test("route hashes exact raw request bytes and emits a complete ACK only for mat
   const bodyBytes = Buffer.from(JSON.stringify(envelope));
   const payloadSha256 = hash(bodyBytes);
   let received;
+  let auditEvent;
   const route = createAtomicRunnerIngestAdminRoute({
     repositoryFactory: () => ({ async ingest(input) {
       received = input;
       return { state: "COMMITTED", complete: true, receipt: { ...receipt, payloadSha256 } };
     } }),
-    securityRepositoryFactory: () => ({ async writeAuditEvent() {} }),
+    securityRepositoryFactory: () => ({ async writeAuditEvent(event) { auditEvent = event; } }),
   });
   const response = await route.handler(request(bodyBytes), { DB: {} }, context);
   const body = await response.json();
@@ -52,6 +53,8 @@ test("route hashes exact raw request bytes and emits a complete ACK only for mat
   assert.equal(body.complete, true);
   assert.equal(received.payloadSha256, payloadSha256);
   assert.equal(body.receipt.payloadSha256, payloadSha256);
+  assert.equal(auditEvent.action, "reporting.runner_lifecycle_event_ingest");
+  assert.deepEqual(auditEvent.metadata, { reason: "atomic_source_receipt_committed" });
 });
 
 test("digest mismatch is rejected before repository invocation", async () => {
