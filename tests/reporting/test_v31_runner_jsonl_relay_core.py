@@ -206,9 +206,6 @@ class JsonlRelayCoreTests(unittest.TestCase):
                 http_status=200, response=ack, consumed_prefix=raw,
                 source_path="synthetic/events.jsonl", source_identity="synthetic-id")
 
-if __name__ == "__main__":
-    unittest.main()
-
 
     def test_atomic_payload_preserves_exact_lf_and_crlf_bytes_and_hashes_exact_body(self):
         first = b'{"event":"TRAIL_UPDATE","symbol":"XAUUSD.ecn"}\r\n'
@@ -263,3 +260,6 @@ if __name__ == "__main__":
                 current_checkpoint=None, batch=batch, payload_sha256=batch["payloadSha256"],
                 http_status=200, response=bad, consumed_prefix=source,
                 source_path="synthetic/events.jsonl", source_identity="synthetic-file-id")
+
+if __name__ == "__main__":
+    unittest.main()
