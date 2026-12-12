@@ -82,18 +82,12 @@ export function createAtomicRunnerIngestAdminRoute(options = {}) {
 
       try {
         await securityRepositoryFactory(env.DB).writeAuditEvent({
-          action: "reporting.atomic_runner_source_ingest",
+          action: "reporting.runner_lifecycle_event_ingest",
           outcome: "success",
           resourceType: "reporting",
           actorPrincipalId: context.principalId,
           correlationId: context.correlationId,
-          metadata: {
-            batchId: result.receipt.batchId,
-            sourceReceived: result.receipt.sourceReceived,
-            sourceAccepted: result.receipt.sourceAccepted,
-            sourceQuarantined: result.receipt.sourceQuarantined,
-            receiptState: result.state,
-          },
+          metadata: { reason: "atomic_source_receipt_committed" },
         });
       } catch {
         return json({ ok: false, error: "reporting_audit_unavailable" }, 503);
