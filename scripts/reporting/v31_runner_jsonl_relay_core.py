@@ -293,7 +293,33 @@ def atomic_acknowledgement_is_complete(http_status: int, response: dict[str, Any
     relay = envelope.get("relay") if isinstance(envelope, dict) else None
     account = envelope.get("account") if isinstance(envelope, dict) else None
     receipt = response.get("receipt")
+    body_bytes = batch.get("bodyBytes") if isinstance(batch, dict) else None
     if not isinstance(relay, dict) or not isinstance(account, dict) or not isinstance(receipt, dict):
+        return False
+    if not isinstance(body_bytes, bytes) or hashlib.sha256(body_bytes).hexdigest() != payload_sha256:
+        return False
+    source_records = envelope.get("sourceRecords")
+    if not isinstance(source_records, list) or not source_records:
+        return False
+    try:
+        event_hashes = []
+        for item in source_records:
+            raw = base64.b64decode(item["rawRecordBase64"], validate=True)
+            if not raw.endswith(b"\n"):
+                return False
+            raw_json = raw[:-1]
+            if raw_json.endswith(b"\r"):
+                raw_json = raw_json[:-1]
+            event_hashes.append(hashlib.sha256(raw_json).hexdigest())
+        batch_material = {"sourceIdentity": relay["sourceIdentity"],
+                          "startOffset": relay["startOffset"], "endOffset": relay["endOffset"],
+                          "eventSha256": event_hashes}
+        expected_batch_id = hashlib.sha256(json.dumps(
+            batch_material, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        ).hexdigest()
+    except (KeyError, TypeError, ValueError):
+        return False
+    if relay.get("batchId") != expected_batch_id:
         return False
     expected = {
         "batchId": relay.get("batchId"),
