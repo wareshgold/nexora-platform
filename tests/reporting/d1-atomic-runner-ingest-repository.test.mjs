@@ -193,7 +193,7 @@ test("aligned 176-record synthetic event-type profile reconciles 55 projections 
 });
 
 test("malformed complete JSON and non-object JSON remain fail-closed, not quarantined", async () => {
-  for (const line of ['{"event":}\\n', '[1,2]\\n']) {
+  for (const line of ['{"event":}\n', '[1,2]\n']) {
     const { d1, sqlite } = database();
     const batch = makeBatch({ records: [{ line }] });
     await assert.rejects(() => new D1AtomicRunnerIngestRepository(d1).ingest(batch),
