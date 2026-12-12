@@ -7,6 +7,7 @@ import { D1AtomicRunnerIngestRepository } from "../../src/reporting/d1-atomic-ru
 
 const migration8 = readFileSync(new URL("../../db/migrations/0008_runner_lifecycle_event_evidence.sql", import.meta.url), "utf8");
 const migration9 = readFileSync(new URL("../../db/migrations/0009_runner_source_record_quarantine_receipts.sql", import.meta.url), "utf8");
+const migration12 = readFileSync(new URL("../../db/migrations/0012_runner_ingest_projection_batch_staging.sql", import.meta.url), "utf8");
 const account = {
   serverNamespace: "OtetGroup-MT5",
   accountFingerprint: "sha256:" + "a".repeat(64),
@@ -17,6 +18,7 @@ function database() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(migration8);
   sqlite.exec(migration9);
+  sqlite.exec(migration12);
   const d1 = {
     prepare(sql) {
       return {
@@ -113,6 +115,30 @@ test("quarantined source record receives durable quarantine and complete transpo
   assert.equal(result.receipt.sourceQuarantined, 1);
   assert.equal(result.receipt.quarantinesInserted, 1);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_source_record_quarantine").get().n, 1);
+});
+
+test("projection inserted and duplicate counters are measured inside the transaction", async () => {
+  const { d1, sqlite } = database();
+  const line = JSON.stringify(validEvent) + "\n";
+  const twoRecords = makeBatch({ sourceIdentity: "duplicate-projection-source", records: [
+    { line, event: validEvent, disposition: "ACCEPTED_PROJECTION" },
+    { line, event: validEvent, disposition: "ACCEPTED_PROJECTION" },
+  ] });
+  const repository = new D1AtomicRunnerIngestRepository(d1);
+  const sameBatch = await repository.ingest(twoRecords);
+  assert.equal(sameBatch.receipt.sourceAccepted, 2);
+  assert.equal(sameBatch.receipt.projectionsInserted, 1);
+  assert.equal(sameBatch.receipt.projectionsDuplicated, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_lifecycle_event_evidence").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_ingest_projection_batch_staging").get().n, 0);
+
+  const nextSource = makeBatch({ sourceIdentity: "second-source-generation",
+    records: [{ line, event: validEvent, disposition: "ACCEPTED_PROJECTION" }] });
+  const crossBatchDuplicate = await repository.ingest(nextSource);
+  assert.equal(crossBatchDuplicate.receipt.projectionsInserted, 0);
+  assert.equal(crossBatchDuplicate.receipt.projectionsDuplicated, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_lifecycle_event_evidence").get().n, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runner_ingest_projection_batch_staging").get().n, 0);
 });
 
 test("same batch replay returns the original durable receipt without duplicate rows", async () => {
