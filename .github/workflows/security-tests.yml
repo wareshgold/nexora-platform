@@ -39,6 +39,7 @@ on:
       - "tests/fixtures/reporting/**"
       - "wrangler.d1-attempt-ledger-ci.toml"
       - "wrangler.d1-history-evidence-ci.toml"
+      - "wrangler.d1-atomic-runner-worker-e2e-ci.toml"
       - ".github/workflows/security-tests.yml"
   push:
     branches:
@@ -80,6 +81,7 @@ on:
       - "tests/reporting/**"
       - "tests/fixtures/reporting/**"
       - "wrangler.d1-history-evidence-ci.toml"
+      - "wrangler.d1-atomic-runner-worker-e2e-ci.toml"
       - ".github/workflows/security-tests.yml"
 
 permissions:
@@ -374,3 +376,38 @@ jobs:
           echo "D1_LOCAL_RUNNER_QUARANTINE=PASS"
           echo "D1_LOCAL_RUNNER_BATCH_RECEIPTS=PASS"
           echo "D1_LOCAL_RUNNER_SOURCE_IMMUTABILITY=PASS"
+
+      - name: Validate authenticated Worker atomic Runner ingestion against isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-atomic-runner-worker-e2e"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-atomic-runner-worker-e2e-ci \
+            --local --config wrangler.d1-atomic-runner-worker-e2e-ci.toml --persist-to "${PERSIST_DIR}"
+
+          WORKER_LOG="${RUNNER_TEMP}/atomic-runner-worker-e2e.log"
+          WORKER_BODY="${RUNNER_TEMP}/atomic-runner-worker-e2e.json"
+          npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8789 \
+            --config wrangler.d1-atomic-runner-worker-e2e-ci.toml --persist-to "${PERSIST_DIR}" \
+            >"${WORKER_LOG}" 2>&1 &
+          WORKER_PID=$!
+          cleanup_worker() { kill "${WORKER_PID}" 2>/dev/null || true; wait "${WORKER_PID}" 2>/dev/null || true; }
+          trap cleanup_worker EXIT
+          HTTP_STATUS=""
+          for attempt in $(seq 1 30); do
+            HTTP_STATUS="$(curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
+              -X POST http://127.0.0.1:8789/ci/atomic-runner-worker-e2e 2>/dev/null || true)"
+            if [ -n "${HTTP_STATUS}" ] && [ "${HTTP_STATUS}" != "000" ]; then break; fi
+            sleep 1
+          done
+          if [ "${HTTP_STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
+            cat "${WORKER_LOG}"
+            cat "${WORKER_BODY}" 2>/dev/null || true
+            echo "Authenticated Worker to local D1 atomic Runner ingestion E2E failed."
+            exit 1
+          fi
+          cat "${WORKER_BODY}"
+          echo "D1_WORKER_ATOMIC_RUNNER_INGEST_E2E=PASS"
+          cleanup_worker
+          trap - EXIT
+
