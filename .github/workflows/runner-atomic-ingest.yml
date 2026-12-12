@@ -1,0 +1,52 @@
+name: Atomic Runner ingestion contract
+
+on:
+  push:
+    branches:
+      - research/v31-atomic-ingest-receipts-20261212
+    paths:
+      - "src/reporting/d1-atomic-runner-ingest-repository.mjs"
+      - "src/reporting/atomic-runner-ingestion-service.mjs"
+      - "src/reporting/atomic-runner-ingestion-admin-route.mjs"
+      - "db/migrations/0008_runner_lifecycle_event_evidence.sql"
+      - "db/migrations/0009_runner_source_record_quarantine_receipts.sql"
+      - "tests/reporting/d1-atomic-runner-ingest-repository.test.mjs"
+      - "wrangler.d1-runner-source-evidence-ci.toml"
+      - ".github/workflows/runner-atomic-ingest.yml"
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - "src/reporting/d1-atomic-runner-ingest-repository.mjs"
+      - "src/reporting/atomic-runner-ingestion-service.mjs"
+      - "src/reporting/atomic-runner-ingestion-admin-route.mjs"
+      - "db/migrations/0008_runner_lifecycle_event_evidence.sql"
+      - "db/migrations/0009_runner_source_record_quarantine_receipts.sql"
+      - "tests/reporting/d1-atomic-runner-ingest-repository.test.mjs"
+      - "wrangler.d1-runner-source-evidence-ci.toml"
+      - ".github/workflows/runner-atomic-ingest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  atomic-runner-ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Run transactional SQLite contract tests
+        run: node --test tests/reporting/d1-atomic-runner-ingest-repository.test.mjs
+      - name: Apply migrations and validate source evidence on isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-atomic-runner"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-evidence-local-smoke.sql
+          echo "D1_LOCAL_ATOMIC_RUNNER_SOURCE_EVIDENCE=PASS"
