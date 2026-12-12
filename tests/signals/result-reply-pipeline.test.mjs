@@ -426,7 +426,7 @@ const ORDER_RESULT = (signalId, ticket) => ({
   result: { ok: true, order: ticket },
 });
 
-test("an accepted Runner candidate publishes one signal event per VIP channel", async () => {
+test("an accepted Runner candidate publishes one signal event per channel", async () => {
   const ctx = setup();
   try {
     const signalId = "XAUUSD.ecn:7100:BUY";
@@ -444,8 +444,10 @@ test("an accepted Runner candidate publishes one signal event per VIP channel", 
     });
     assert.equal(first.status, "OK");
     assert.equal(first.candidates, 1);
-    assert.deepEqual(first.published.map((item) => item.destinationKey).sort(), ["VIP_EN", "VIP_FA"]);
+    assert.deepEqual(first.published.map((item) => item.destinationKey).sort(), ["PUBLIC_EN", "PUBLIC_FA", "VIP_EN", "VIP_FA"]);
     assert.deepEqual(first.published.map((item) => item.sourceEventId).sort(), [
+      signalId + ":SIGNAL:v1:PUBLIC_EN",
+      signalId + ":SIGNAL:v1:PUBLIC_FA",
       signalId + ":SIGNAL:v1:VIP_EN",
       signalId + ":SIGNAL:v1:VIP_FA",
     ]);
@@ -474,7 +476,7 @@ test("an accepted Runner candidate publishes one signal event per VIP channel", 
     const events = await ctx.db.prepare(
       "SELECT COUNT(*) AS total FROM signal_publication_events",
     ).first();
-    assert.equal(events.total, 2);
+    assert.equal(events.total, 4);
   } finally { ctx.sqlite.close(); }
 });
 
@@ -493,7 +495,7 @@ test("a scheduled run publishes the signal, sends VIP replies and a public resul
       db: ctx.db, repository: ctx.repository,
       serverNamespace: SERVER_NAMESPACE, accountFingerprint: ACCOUNT_FINGERPRINT,
     });
-    assert.equal(publication.published.length, 2);
+    assert.equal(publication.published.length, 4);
 
     // Each VIP channel sent its own original signal message.
     let messageId = 61000;
@@ -536,12 +538,12 @@ test("a scheduled run publishes the signal, sends VIP replies and a public resul
     const resultReplies = run.replies.filter((reply) => reply.reserved);
     assert.deepEqual(resultReplies.map((reply) => reply.destinationKey).sort(),
       ["PUBLIC_EN", "PUBLIC_FA", "VIP_EN", "VIP_FA"]);
-    assert.equal(resultReplies.filter((reply) => reply.standalone === true).length, 2);
+    assert.equal(resultReplies.filter((reply) => reply.standalone === true).length, 0);
     assert.equal(run.delivered, 4);
     assert.ok(run.deliveries.every((item) => item.state === "SENT"));
     assert.equal(bodies.length, 4);
-    for (const reply of resultReplies.filter((item) => item.standalone !== true)) {
-      assert.ok(["61000", "61001"].includes(String(reply.replyToMessageId)));
+    for (const reply of resultReplies) {
+      assert.ok(["61000", "61001", "61002", "61003"].includes(String(reply.replyToMessageId)));
     }
     for (const body of bodies) {
       assert.match(body.text, /TP1/);

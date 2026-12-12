@@ -1,6 +1,6 @@
 import { resolveBestSignalOutcomes } from "./signal-best-outcome-resolver.mjs";
 import { evaluateSignalPublicationFilter } from "./signal-publication-filter.mjs";
-import { reserveSignalResultPost, reserveSignalResultUpdate } from "./signal-result-followup.mjs";
+import { reserveSignalResultUpdate } from "./signal-result-followup.mjs";
 
 const AUDIENCES = new Set(["PUBLIC", "VIP"]);
 const ALLOWED_DATA_CLASSES = new Set(["SYNTHETIC", "RUNNER_LIFECYCLE"]);
@@ -42,7 +42,7 @@ function normalizeDestinations(destinations) {
  *
  * The original signal message is never edited. Each reply replies to the
  * original message of the same destination, so a destination without a sent
- * original is skipped.
+ * original is skipped. Every destination now receives the initial signal.
  *
  * Events must state their data class. `SYNTHETIC` events come from fixtures.
  * `RUNNER_LIFECYCLE` events come from stored Runner evidence and must carry a
@@ -100,20 +100,8 @@ export async function reserveResultReplies(input) {
         parseMode: input.parseMode,
       };
       const update = await reserveSignalResultUpdate(updateInput);
-      // The public channel gets no initial signal, so its first post is the
-      // recorded result. VIP always has the original message to reply to.
-      if (update.reserved !== true &&
-          destination.audience === "PUBLIC" &&
-          (update.reason === "ORIGINAL_SIGNAL_NOT_SENT_TO_DESTINATION" ||
-            update.reason === "ORIGINAL_SIGNAL_NOT_FOUND")) {
-        const post = await reserveSignalResultPost(updateInput);
-        replies.push(Object.freeze({
-          ...post,
-          signalId: outcome.signalId,
-          updateSignalId: post.signalId,
-        }));
-        continue;
-      }
+      // Every destination now receives the initial signal, so a result is always
+      // a reply to that message. There is no standalone result post.
       replies.push(Object.freeze({
         ...update,
         signalId: outcome.signalId,

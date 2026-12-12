@@ -14,12 +14,12 @@ import { renderPersianGoldInitialSignal } from "../reporting/persian-gold-messag
  * The initial signal text is the existing Persian/English renderer format.
  * RR1-RR4 prices follow from Entry, SL and TP.
  *
- * Owner rule: VIP receives every signal. The public channel is a results
- * showcase, so no initial signal goes to public; a public post is created when
- * a target is reached, see `verified-result-reply-reservation.mjs`.
+ * Owner rule: VIP and public both receive the initial signal. The public
+ * channel is no longer a results-only showcase; it receives the signal too,
+ * and any result is sent as a reply to that same message.
  */
 
-const DEFAULT_DESTINATIONS = Object.freeze(["VIP_FA", "VIP_EN"]);
+const DEFAULT_DESTINATIONS = Object.freeze(["VIP_FA", "VIP_EN", "PUBLIC_FA", "PUBLIC_EN"]);
 const SOURCE_SYSTEM = "SP2L_V3_1_RUNNER";
 const SOURCE_VERSION = "V31-LIVE-1";
 const MAX_EVENTS = 5000;

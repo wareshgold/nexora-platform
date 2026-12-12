@@ -11,10 +11,10 @@ migration, or runtime code.
 | Destination | Which signals |
 | --- | --- |
 | VIP | All signals. No result filter. |
-| Public | Only signals that reached TP1 or a higher target. |
+| Public | Initial signal and, as a reply, signals that reached TP1 or a higher target. |
 
-The public channel is a results showcase, not a live signal feed. The owner
-wants buyers to see the best results and be encouraged to subscribe.
+The public channel now receives the initial signal too. A result is sent as a
+reply to that same message, never as an independent post.
 
 ## 2. Result rule
 
@@ -211,14 +211,13 @@ Runner evidence. It reads D1 read-only and sends nothing by itself.
 - One Outbox event is reserved per destination, named
   `<runnerSignalId>:SIGNAL:v1:<destination>`, because each channel has its own
   text and a reply must reply to its own channel message.
-- VIP receives every signal. The public channel receives no initial signal: it
-  is a results showcase.
+- VIP and public both receive the initial signal.
 - Repeating a run reserves nothing new. The same source event id gives the same
   event and delivery.
 
-When a target is reached, the sweep sends a reply in each VIP channel. The
-public channel has no original message, so its first post is a standalone result
-post with the result and the pips. No code calls `editMessageText`.
+When a target is reached, the sweep sends a reply in every channel, including
+public, replying to the channel's own initial message. No code calls
+`editMessageText` and no standalone result post is created.
 
 The scheduled run does this in order:
 
