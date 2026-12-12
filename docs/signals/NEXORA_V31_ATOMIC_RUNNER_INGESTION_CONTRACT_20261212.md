@@ -13,8 +13,9 @@ The ingest request MUST carry:
 - `relay.sourceIdentity`, `relay.framingMode = JSONL`.
 - `relay.startOffset`, `relay.endOffset`.
 - One source-record item for every complete newline-terminated source record, in byte order:
-  `byteStart`, `byteEnd`, `rawRecordBase64`, `rawRecordSha256`, and the parsed JSON object when parseable.
-- A source record is classified exactly once as `ACCEPTED_PROJECTION` or `QUARANTINED`. Unknown event types and invalid event projections are quarantined, never silently dropped or reinterpreted.
+  `byteStart`, `byteEnd`, `rawRecordBase64`, `rawRecordSha256`, and the parsed JSON object.
+- The server-side reviewed adapter classifies each valid JSON object exactly once as `ACCEPTED_PROJECTION` or `QUARANTINED`. The client MUST NOT choose or override the disposition. Unknown event types and invalid event projections are quarantined, never silently dropped or reinterpreted.
+- Malformed complete JSON, invalid UTF-8, and non-object JSON remain fail-closed and reject the entire batch; they are not ordinary quarantine records. An incomplete trailing line is not part of the batch.
 
 The payload digest is carried in the HTTP header `X-NEXORA-Payload-SHA256`, not inside the JSON body. This avoids a self-referential digest. The Worker MUST read the request body as raw bytes, calculate SHA-256 over those exact bytes before decoding or parsing, and compare the result with the header. The relay must calculate the digest over the exact serialized body bytes it sends. Neither side may parse and reserialize the JSON before hashing. The validated digest is persisted in the durable receipt and returned in the ACK.
 
