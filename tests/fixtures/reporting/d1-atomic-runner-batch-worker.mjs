@@ -24,6 +24,7 @@ async function makeBatch(nonce) {
     synthetic_ci_nonce: nonce,
   };
   const raw = encoder.encode(JSON.stringify(event) + "\n");
+  const rawDigest = await sha256(raw);
   const batchId = await sha256(encoder.encode("atomic-runner-ci:" + nonce));
   const envelope = {
     account: {
@@ -36,15 +37,15 @@ async function makeBatch(nonce) {
       sourceIdentity: "synthetic-ci-source-" + nonce,
       framingMode: "JSONL",
       startOffset: 0,
-      endOffset: raw.byteLength,
+      endOffset: raw.byteLength * 2,
     },
-    sourceRecords: [{
-      byteStart: 0,
-      byteEnd: raw.byteLength,
+    sourceRecords: [0, 1].map((index) => ({
+      byteStart: index * raw.byteLength,
+      byteEnd: (index + 1) * raw.byteLength,
       rawRecordBase64: base64(raw),
-      rawRecordSha256: await sha256(raw),
+      rawRecordSha256: rawDigest,
       event,
-    }],
+    })),
   };
   const bodyBytes = encoder.encode(JSON.stringify(envelope));
   return { ...envelope, payloadSha256: await sha256(bodyBytes) };
@@ -63,7 +64,7 @@ export default {
     if (path === "/test/atomic-runner-batch-commit") {
       const result = await repository.ingest(batch);
       const row = await env.DB.prepare(
-        "SELECT raw_record_bytes,raw_record_sha256,disposition FROM runner_source_record_evidence WHERE batch_id=?"
+        "SELECT raw_record_bytes,raw_record_sha256,disposition FROM runner_source_record_evidence WHERE batch_id=? ORDER BY byte_start LIMIT 1"
       ).bind(batch.relay.batchId).first();
       const receipt = await env.DB.prepare(
         "SELECT * FROM runner_ingest_batch_receipts WHERE batch_id=?"
@@ -74,11 +75,22 @@ export default {
       const expectedRaw = Uint8Array.from(atob(batch.sourceRecords[0].rawRecordBase64), (c) => c.charCodeAt(0));
       const exact = rawStored.length === expectedRaw.length &&
         rawStored.every((value, index) => value === expectedRaw[index]);
-      if (result.state !== "COMMITTED" || !receipt || !exact ||
-          row.disposition !== "ACCEPTED_PROJECTION" || receipt.payload_sha256 !== batch.payloadSha256) {
-        return Response.json({ state: "FAIL", exact, receipt: Boolean(receipt), disposition: row?.disposition }, { status: 500 });
+      const sourceCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM runner_source_record_evidence WHERE batch_id=?")
+        .bind(batch.relay.batchId).first();
+      const projectionCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM runner_lifecycle_event_evidence WHERE server_namespace=? AND account_fingerprint=?")
+        .bind(batch.account.serverNamespace, batch.account.accountFingerprint).first();
+      const stagingCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM runner_ingest_projection_batch_staging WHERE batch_id=?")
+        .bind(batch.relay.batchId).first();
+      if (result.state !== "COMMITTED" || !receipt || !exact || sourceCount.n !== 2 ||
+          projectionCount.n !== 1 || stagingCount.n !== 0 ||
+          row.disposition !== "ACCEPTED_PROJECTION" || receipt.payload_sha256 !== batch.payloadSha256 ||
+          receipt.projections_inserted !== 1 || receipt.projections_duplicated !== 1) {
+        return Response.json({ state: "FAIL", exact, receipt: Boolean(receipt), disposition: row?.disposition,
+          sourceCount: sourceCount.n, projectionCount: projectionCount.n, stagingCount: stagingCount.n,
+          projectionsInserted: receipt?.projections_inserted, projectionsDuplicated: receipt?.projections_duplicated }, { status: 500 });
       }
-      return Response.json({ state: "PASS", exactRawBytes: true, receipt: true });
+      return Response.json({ state: "PASS", exactRawBytes: true, sourceRecords: 2,
+        projectionsInserted: 1, projectionsDuplicated: 1, stagingRowsAfterCommit: 0 });
     }
 
     if (path === "/test/atomic-runner-batch-rollback") {
