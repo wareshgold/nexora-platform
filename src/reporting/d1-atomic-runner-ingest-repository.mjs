@@ -35,9 +35,6 @@ function decodeBase64(value) {
   const binary = atob(value);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
-function d1Changes(result) {
-  return Number(result?.meta?.changes ?? 0);
-}
 function receiptShape(row) {
   return {
     batchId: row.batch_id,
@@ -160,7 +157,7 @@ export class D1AtomicRunnerIngestRepository {
       const accepted = Boolean(adapted && adapted.events.length === 1 && adapted.quarantined.length === 0);
       const requestedDisposition = accepted ? "ACCEPTED_PROJECTION" : "QUARANTINED";
       if (item.disposition !== requestedDisposition) throw new Error("source_record_disposition_mismatch");
-      const eventType = hasEvent && typeof parsedLine.event === "string" ? parsedLine.event.slice(0, 80) : null;
+      const eventType = parsedLine && typeof parsedLine.event === "string" ? parsedLine.event.slice(0, 80) : null;
       const rawEventJson = accepted ? stableJson(parsedLine) : null;
       const eventSha = accepted ? await sha256Hex(new TextEncoder().encode(rawEventJson)) : null;
       const symbolName = accepted ? requiredString(parsedLine.symbol, "symbol_name", 64) : null;
@@ -208,7 +205,6 @@ export class D1AtomicRunnerIngestRepository {
     }
 
     const statements = [];
-    const quarantineIndexes = [];
     for (const item of prepared) {
       if (item.accepted) {
         statements.push(this.db.prepare(`INSERT OR IGNORE INTO runner_lifecycle_event_evidence
@@ -236,7 +232,6 @@ export class D1AtomicRunnerIngestRepository {
           (source_record_id,reason_code,reason_detail_json,quarantined_at)
           VALUES ((SELECT id FROM runner_source_record_evidence WHERE batch_id=? AND byte_start=? AND byte_end=?),?,?,?)`)
           .bind(batchId, item.start, item.end, item.reasonCode, item.reasonDetailJson, now));
-        quarantineIndexes.push(statements.length - 1);
       }
     }
 
@@ -244,7 +239,6 @@ export class D1AtomicRunnerIngestRepository {
     const quarantinedCount = prepared.length - acceptedCount;
     const projectionsDuplicated = prepared.filter((item) => item.accepted && item.projectionDuplicate).length;
     const projectionsInserted = acceptedCount - projectionsDuplicated;
-    const receiptInsertIndex = statements.length;
     statements.push(this.db.prepare(`INSERT INTO runner_ingest_batch_receipts
       (batch_id,payload_sha256,server_namespace,account_fingerprint,source_identity,framing_mode,
        byte_start,byte_end,source_received,source_accepted,source_quarantined,
