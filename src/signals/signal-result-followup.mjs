@@ -121,10 +121,10 @@ export function buildSignalResultUpdatePayload(input) {
  * Reserve a standalone result post for a destination that never received the
  * original signal.
  *
- * The public channel is a results showcase, so it receives no initial signal.
- * Its first message is this result post, which is honest: it names the result
- * and the pips of a signal the reader did not see at entry time. No message is
- * edited and no reply points at a message that does not exist.
+ * This path is now only a fallback for a destination whose original signal was
+ * never sent. With the current rule every destination receives the initial
+ * signal, so this path is normally unused. No message is edited and no reply
+ * points at a message that does not exist.
  */
 export async function reserveSignalResultPost(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
