@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { D1SignalOutboxRepository } from "../../src/signals/d1-signal-outbox-repository.mjs";
+import { reservePublicResultReplies } from "../../src/signals/verified-result-reply-reservation.mjs";
 import {
   buildSignalResultUpdatePayload,
   reserveSignalResultUpdate,
@@ -252,6 +253,63 @@ test("the update payload rejects a reply target without a valid message identity
     originalSignalId: "signal-1", replyTarget: { chatId: "channel", messageId: "78123" },
     outcome: tp1, text: "TP1 reached",
   }), /invalid_reply_to_chat_id/);
+});
+
+test("verified public results reserve one reply per signal and skip the rest", async () => {
+  const ctx = setup();
+  try {
+    const reservation = await reserveOriginal(ctx.repository);
+    await markSent(ctx.repository, reservation, "PUBLIC_FA", "78123");
+    const replies = await reservePublicResultReplies({
+      db: ctx.db,
+      repository: ctx.repository,
+      destinationKey: "PUBLIC_FA",
+      textFor: (outcome) => `Reached TP${outcome.highestRrReached}`,
+      events: [
+        {
+          dataClass: "SYNTHETIC", signalId: reservation.signalId, eventId: "e1", status: "VERIFIED",
+          kind: "RR_REACHED", rrLevel: 2, resultPips: 400, pipConventionId: "XAUUSD_PIP_0_1",
+          evidenceRefs: ["runner:event:tp2"], occurredAtUtc: "2026-12-12T09:00:00.000Z",
+        },
+        {
+          dataClass: "SYNTHETIC", signalId: "UNSENT-SIGNAL", eventId: "e2", status: "VERIFIED",
+          kind: "STOP_LOSS_REACHED", resultPips: -50, pipConventionId: "XAUUSD_PIP_0_1",
+          evidenceRefs: ["runner:event:sl"], occurredAtUtc: "2026-12-12T09:01:00.000Z",
+        },
+      ],
+    });
+
+    assert.equal(replies.length, 2);
+    const eligible = replies.find((reply) => reply.signalId === reservation.signalId);
+    assert.equal(eligible.reserved, true);
+    assert.equal(eligible.replyToMessageId, "78123");
+    assert.equal(eligible.sourceEventId, "NEXORA-SIGNAL-000001:RESULT:v1:RR_REACHED:TP2");
+    assert.deepEqual(
+      replies.find((reply) => reply.signalId === "UNSENT-SIGNAL"),
+      { signalId: "UNSENT-SIGNAL", reserved: false, reason: "NO_TARGET_REACHED_STOP_LOSS" },
+    );
+    const events = await ctx.db.prepare(
+      "SELECT COUNT(*) AS total FROM signal_publication_events",
+    ).first();
+    assert.equal(events.total, 2);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("result replies reject events that are not synthetic", async () => {
+  const ctx = setup();
+  try {
+    await assert.rejects(() => reservePublicResultReplies({
+      db: ctx.db,
+      repository: ctx.repository,
+      destinationKey: "PUBLIC_FA",
+      events: [{ dataClass: "LIVE", signalId: "live-1" }],
+      textFor: () => "Reached TP1",
+    }), /synthetic events only/);
+    const events = await ctx.db.prepare(
+      "SELECT COUNT(*) AS total FROM signal_publication_events",
+    ).first();
+    assert.equal(events.total, 0);
+  } finally { ctx.sqlite.close(); }
 });
 
 test("the update event ID carries the recorded target level", () => {

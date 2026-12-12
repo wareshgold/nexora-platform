@@ -87,5 +87,10 @@ The original signal message is the record of the entry. It is never edited.
   chat, the send stops with `outbox_reply_chat_mismatch`.
 - If the original message no longer exists, Telegram rejects the send. The
   update is then not posted as an orphan message.
+- The verified-result path calls the reply module in one place:
+  `reservePublicResultReplies` in `verified-result-reply-reservation.mjs`.
+  It resolves the best result, applies the publication filter, and reserves a
+  reply only for a public-eligible signal. Other signals return the filter
+  reason. The preview module stays read-only and never writes to D1.
 - The normal Outbox approval and delivery path still applies to each update.
 
