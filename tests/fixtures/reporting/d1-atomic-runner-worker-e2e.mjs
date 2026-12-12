@@ -1,5 +1,4 @@
 import { createNexoraWorker } from "../../../src/worker/create-worker.mjs";
-import { sha256Hex } from "../../../src/security/session-security.mjs";
 
 const encoder = new TextEncoder();
 const sessionToken = "ci-atomic-runner-session-token";
@@ -88,10 +87,16 @@ const worker = createNexoraWorker({
 });
 
 export default {
-  async fetch(_request, env) {
-    const envelope = await makeEnvelope();
-    const bodyBytes = encoder.encode(JSON.stringify(envelope));
-    const payloadSha256 = await digest(bodyBytes);
+  async fetch(incomingRequest, env) {
+    if (new URL(incomingRequest.url).pathname !== "/ci/atomic-runner-worker-e2e") {
+      return new Response("not_found", { status: 404 });
+    }
+    const bodyBytes = new Uint8Array(await incomingRequest.arrayBuffer());
+    const payloadSha256 = incomingRequest.headers.get("X-NEXORA-Payload-SHA256");
+    if (!payloadSha256) return Response.json({ state: "FAIL", error: "payload_digest_header_missing" }, { status: 400 });
+    let envelope;
+    try { envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bodyBytes)); }
+    catch { return Response.json({ state: "FAIL", error: "invalid_test_envelope" }, { status: 400 }); }
     const request = new Request("https://ci.local/admin/api/reporting/runner-source/atomic-ingest", {
       method: "POST",
       headers: {
