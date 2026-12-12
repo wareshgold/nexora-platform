@@ -8,14 +8,15 @@ No live Runner, Worker activation, remote D1 migration, deployment, or Telegram 
 The ingest request MUST carry:
 
 - `account.serverNamespace` and `account.accountFingerprint`.
-- `relay.protocolVersion = 1`, `relay.batchId`, `relay.payloadSha256`.
+- `relay.protocolVersion = 1`, `relay.batchId`.
+- HTTP header `X-NEXORA-Payload-SHA256` containing the lowercase hexadecimal SHA-256 digest of the exact request-body bytes.
 - `relay.sourceIdentity`, `relay.framingMode = JSONL`.
 - `relay.startOffset`, `relay.endOffset`.
 - One source-record item for every complete newline-terminated source record, in byte order:
   `byteStart`, `byteEnd`, `rawRecordBase64`, `rawRecordSha256`, and the parsed JSON object when parseable.
 - A source record is classified exactly once as `ACCEPTED_PROJECTION` or `QUARANTINED`. Unknown event types and invalid event projections are quarantined, never silently dropped or reinterpreted.
 
-The payload digest is SHA-256 over the exact UTF-8 request body bytes received by the Worker. The relay must calculate it over the exact serialized body it sends; it must not hash a reserialized object on either side.
+The payload digest is carried in the HTTP header `X-NEXORA-Payload-SHA256`, not inside the JSON body. This avoids a self-referential digest. The Worker MUST read the request body as raw bytes, calculate SHA-256 over those exact bytes before decoding or parsing, and compare the result with the header. The relay must calculate the digest over the exact serialized body bytes it sends. Neither side may parse and reserialize the JSON before hashing. The validated digest is persisted in the durable receipt and returned in the ACK.
 
 ## 2. Source byte evidence
 
@@ -80,7 +81,7 @@ HTTP 207, any non-200 response, missing receipt, digest/identity/range mismatch,
 
 ## 6. Checkpoint gate
 
-The relay may atomically advance its checkpoint to `endOffset` only after validating the complete receipt against the exact in-flight batch, including batch ID, exact-body digest, source identity, framing, byte range, and all counts. On timeout or uncertain transport outcome, retry the exact same body and batch ID. Never construct a new batch from the same bytes until the prior outcome is resolved.
+The relay may atomically advance its checkpoint to `endOffset` only after validating the complete receipt against the exact in-flight batch, including batch ID, exact-body digest from `X-NEXORA-Payload-SHA256`, source identity, framing, byte range, and all counts. On timeout or uncertain transport outcome, retry the exact same body and batch ID. Never construct a new batch from the same bytes until the prior outcome is resolved.
 
 ## 7. Required synthetic integration tests
 
