@@ -93,6 +93,17 @@ The vars are still empty, so the cron run stops at `SWEEP_NOT_CONFIGURED` and se
 
 ## 3. Variables and secrets
 
+Status on 2026-12-13: **partly done**.
+- `TELEGRAM_BOT_TOKEN` is stored as a Worker secret (`@NEXORA_officialVIPBot`).
+- All four chat ids are set in the local config and are live on the Worker.
+  Each id was checked with `getChat` and returned `type=channel`.
+- `RESULT_REPLY_SERVER_NAMESPACE` is `OtetGroup-MT5`.
+- `RESULT_REPLY_ACCOUNT_FINGERPRINT` is still empty, so the cron run stops at
+  `SWEEP_NOT_CONFIGURED` and sends nothing.
+- `RESULT_REPLY_AUTO_DELIVER` is `false`.
+- The bot webhook already points at `https://nexora-assistant.alismith9204-8be.workers.dev/telegram/webhook`.
+  The bot is shared with that Worker; sending to a channel still works.
+
 Set these on the deployed Worker (Cloudflare dashboard or `wrangler secret put` / `vars`).
 
 Secrets:
