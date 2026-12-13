@@ -19,8 +19,8 @@ Rules for this checklist:
    `git log --oneline -1` (expect `7066c89` or later).
 3. Confirm the local test suite is green:
    `node --test tests/` (expect 664 pass, 0 fail).
-4. Confirm no remote D1 migration and no Worker deploy has been run yet:
-   `npx wrangler d1 migrations list <D1_DATABASE_NAME> --remote` (expect pending 0007-0012).
+4. Confirm the remote D1 migrations are already applied and no Worker deploy has been run yet:
+   `npx wrangler d1 migrations list <D1_DATABASE_NAME> --remote` (expect no migrations to apply).
 5. Confirm the Runner process is running and its event file is being written.
    Do not restart, pause, or modify the Runner.
 6. Confirm the MT5 terminal is running and untouched.
@@ -30,16 +30,39 @@ Rules for this checklist:
 Database: `<D1_DATABASE_NAME>` (id `<D1_DATABASE_ID>`).
 Database confirmed on 2026-12-13: `nexora-ledger-wb-20261206`
 (id `71767c9a-5433-4b17-8f6d-23fe7b585547`, account `alismith9204`).
-Applied so far: `0001`-`0006`.
-Migrations to apply: `0007`, `0008`, `0009_gold`, `0009_runner`, `0010`, `0011`, `0012`.
-Do not apply `0001`-`0006` again; they are already applied.
+Status on 2026-12-13: **done**. Applied `0001`-`0012`.
+The owner approved the remote apply on 2026-12-13, and step 1 is complete.
+
+Applied on 2026-12-13 (remote, account `alismith9204`):
+- `0007_mt5_history_deal_evidence.sql`
+- `0008_runner_lifecycle_event_evidence.sql`
+- `0009_gold_report_publication_atomicity.sql`
+- `0009_runner_source_record_quarantine_receipts.sql`
+- `0010_durable_publication_authorization.sql`
+- `0011_publication_approval_evidence.sql`
+- `0012_runner_ingest_projection_batch_staging.sql`
+
+Backup taken before the apply:
+`C:\\nexora-backups\\nexora-ledger-wb-20261206-pre-0007-0012-20261213.sql`.
+Run with `--config wrangler.remote-ledger.local.toml` (local only, gitignored).
+
+Result: `d1_migrations` holds 13 rows, and `migrations list --remote` reports no migrations to apply.
+The table count went from 18 to 34. The new tables are:
+`gold_report_publication_receipts`, `gold_report_revision_records`, `gold_report_supersession_events`,
+`mt5_history_deal_conflicts`, `mt5_history_deal_evidence`, `runner_ingest_batch_conflicts`,
+`runner_ingest_batch_receipts`, `runner_ingest_projection_batch_staging`, `runner_lifecycle_event_conflicts`,
+`runner_lifecycle_event_evidence`, `runner_source_record_conflicts`, `runner_source_record_evidence`,
+`runner_source_record_quarantine`, `signal_publication_authorization_audit`,
+`signal_publication_authorization_reservations`, `signal_publication_authorizations`.
+
+Do not apply `0001`-`0012` again; they are already applied.
 
 1. Back up the current D1 database (export to a local file). Store it outside the repo.
 2. Dry-run the migration list:
    `npx wrangler d1 migrations list <D1_DATABASE_NAME> --remote`
 3. Apply:
    `npx wrangler d1 migrations apply <D1_DATABASE_NAME> --remote`
-4. Verify each pending migration now shows as applied:
+4. Verify each pending migration now shows as applied (done on 2026-12-13):
    `npx wrangler d1 migrations list <D1_DATABASE_NAME> --remote`
 5. Verify the new tables exist:
    `npx wrangler d1 execute <D1_DATABASE_NAME> --remote --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;"`
