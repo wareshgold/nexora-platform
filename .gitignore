@@ -42,6 +42,7 @@ Thumbs.db
 
 # Local-only wrangler configs that point at the real database
 wrangler.remote-ledger.local.toml
+wrangler.result-reply.local.toml
 
 # Local test artifacts
 playwright-report/
