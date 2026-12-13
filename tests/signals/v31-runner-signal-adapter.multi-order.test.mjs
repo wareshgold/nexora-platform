@@ -19,47 +19,43 @@ test("BASELINE: one candidate + one accepted order produces ORDER_ACCEPTED_SIGNA
   assert.equal(r.summary.orderAcceptedCandidates, 1);
 });
 
-test("CURRENT BEHAVIOR (blocked by D1): Case A two candidates -> QUARANTINED DUPLICATE_CANDIDATE_EVENTS", () => {
+test("M1 (first wins): Case A two candidates -> first accepted pair wins (candidate 1 + order 1)", () => {
   const r = adaptV31RunnerSignalCandidates(fx("case-a-two-candidates-buy-deeper.jsonl"));
   assert.equal(r.signals.length, 1);
-  assert.equal(r.signals[0].status, "QUARANTINED");
-  assert.equal(r.signals[0].reason, "DUPLICATE_CANDIDATE_EVENTS");
-  assert.equal(r.summary.orderAcceptedCandidates, 0);
+  assert.equal(r.signals[0].status, "ORDER_ACCEPTED_SIGNAL_CANDIDATE");
+  assert.equal(r.signals[0].signal.entry, 3000.40);
+  assert.equal(r.signals[0].source.brokerOrderTicket, 10000002);
+  assert.equal(r.summary.orderAcceptedCandidates, 1);
 });
 
-test("CURRENT BEHAVIOR (blocked by D1): Case B accepted then rejected -> QUARANTINED", () => {
+test("M1 (first wins): Case B first accepted, second rejected -> first pair wins", () => {
   const r = adaptV31RunnerSignalCandidates(fx("case-b-accepted-then-rejected.jsonl"));
   assert.equal(r.signals.length, 1);
-  assert.equal(r.signals[0].status, "QUARANTINED");
-  assert.equal(r.signals[0].reason, "DUPLICATE_CANDIDATE_EVENTS");
+  assert.equal(r.signals[0].status, "ORDER_ACCEPTED_SIGNAL_CANDIDATE");
+  assert.equal(r.signals[0].signal.entry, 3000.40);
+  assert.equal(r.signals[0].source.brokerOrderTicket, 10000004);
 });
 
-test("CURRENT BEHAVIOR (blocked by D1): Case C two accepted orders -> QUARANTINED", () => {
+test("M1 (first wins): Case C two accepted orders -> first pair wins", () => {
   const r = adaptV31RunnerSignalCandidates(fx("case-c-two-accepted-lower.jsonl"));
   assert.equal(r.signals.length, 1);
-  assert.equal(r.signals[0].status, "QUARANTINED");
-  assert.equal(r.signals[0].reason, "DUPLICATE_CANDIDATE_EVENTS");
+  assert.equal(r.signals[0].status, "ORDER_ACCEPTED_SIGNAL_CANDIDATE");
+  assert.equal(r.signals[0].signal.entry, 3570.97);
+  assert.equal(r.signals[0].source.brokerOrderTicket, 10000005);
 });
 
-test("CURRENT BEHAVIOR (blocked by D1): Case D two accepted SELL orders -> QUARANTINED", () => {
+test("M1 (first wins): Case D two accepted SELL orders -> first pair wins", () => {
   const r = adaptV31RunnerSignalCandidates(fx("case-d-two-accepted-sell-higher.jsonl"));
   assert.equal(r.signals.length, 1);
-  assert.equal(r.signals[0].status, "QUARANTINED");
-  assert.equal(r.signals[0].reason, "DUPLICATE_CANDIDATE_EVENTS");
+  assert.equal(r.signals[0].status, "ORDER_ACCEPTED_SIGNAL_CANDIDATE");
+  assert.equal(r.signals[0].signal.direction, "SELL");
+  assert.equal(r.signals[0].signal.entry, 3665.22);
+  assert.equal(r.signals[0].source.brokerOrderTicket, 10000007);
 });
 
-// ==== FUTURE: after D1 (model choice) is decided, replace each todo ====
-test.todo("M1 (first wins): Case A publishes first candidate + first order, second stays in evidence only");
+// Deferred models (M2/M3/M4) and open decisions
 test.todo("M2 (per attempt): Case A publishes two publications, one per accepted ticket");
 test.todo("M3 (attempt child list): Case A publishes one publication with both attempts as child list");
 test.todo("M4 (settled geometry only): Case A publishes nothing until the bar closes");
-
-test.todo("M1: Case B publishes first accepted order, rejected order recorded but not merged");
-test.todo("M2: Case B publishes first accepted order only (second rejected)");
-test.todo("M3: Case B publishes accepted attempt, rejected attempt as child entry");
-test.todo("M4: Case B waits for bar close then publishes the accepted attempt");
-
-test.todo("D4 rule: one accepted + one rejected under same signal_id produces deterministic status");
 test.todo("D5 rule: ORDER_RESULT projected order_ticket = tracked_order or documented null");
-test.todo("D9 rule: geometry change for same signal_id does/does not require second identity");
 test.todo("D8 rule: replaying the 4 historical signals publishes N backfill messages or none");

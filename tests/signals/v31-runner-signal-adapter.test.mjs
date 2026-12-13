@@ -80,14 +80,14 @@ test("mismatched broker order ticket is quarantined", () => {
   assert.equal(result.signals[0].reason, "BROKER_ORDER_TICKET_CONFLICT");
 });
 
-test("duplicate source candidate or order result is quarantined", () => {
+test("M1: duplicate candidate with single accepted order pairs first candidate with first order", () => {
   const result = adaptV31RunnerSignalCandidates([
     candidateEvent(),
     candidateEvent({ ts_utc: "2026-12-09T10:00:02.000Z" }),
     acceptedOrderEvent(),
   ]);
-  assert.equal(result.signals[0].status, "QUARANTINED");
-  assert.equal(result.signals[0].reason, "DUPLICATE_CANDIDATE_EVENTS");
+  assert.equal(result.signals[0].status, "ORDER_ACCEPTED_SIGNAL_CANDIDATE");
+  assert.equal(result.signals[0].source.brokerOrderTicket, 9001);
 });
 
 test("foreign symbols and unsupported execution semantics are quarantined", () => {

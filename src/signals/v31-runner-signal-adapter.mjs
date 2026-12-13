@@ -7,6 +7,12 @@
  *   order submission. Only a successful, Demo-only, ticket-backed pending-limit
  *   result can become an order-accepted signal candidate.
  *
+ * Model M1 (owner decision 2026-12-13):
+ *   When more than one candidate or more than one order result exists for the
+ *   same signal_id, exactly one publication is produced: the first candidate
+ *   paired with the first accepted order result, by source order. The
+ *   remaining pairs stay in source evidence but are not published.
+ *
  * This module never connects to MT5, infers fills/outcomes, calculates pips,
  * renders a customer message, writes D1, authorizes publication, or sends.
  */
@@ -118,14 +124,10 @@ export function adaptV31RunnerSignalCandidates(input) {
 
   const signals = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([signalId, group]) => {
     const indexes = [...group.candidates, ...group.orders].map((item) => item.index).sort((a, b) => a - b);
-    if (group.candidates.length !== 1) {
-      return rejected(signalId, group.candidates.length === 0
-        ? "CANDIDATE_EVENT_MISSING"
-        : "DUPLICATE_CANDIDATE_EVENTS", indexes);
+
+    if (group.candidates.length === 0) {
+      return rejected(signalId, "CANDIDATE_EVENT_MISSING", indexes);
     }
-    const candidateRecord = group.candidates[0].event;
-    const candidateError = validateCandidate(candidateRecord);
-    if (candidateError) return rejected(signalId, candidateError, indexes);
     if (group.orders.length === 0) {
       return Object.freeze({
         signalId,
@@ -136,24 +138,38 @@ export function adaptV31RunnerSignalCandidates(input) {
         publishNotification: false,
       });
     }
-    if (group.orders.length !== 1) {
-      return rejected(signalId, "DUPLICATE_ORDER_RESULT_EVENTS", indexes);
+
+    // M1: pair candidates and orders by source index. Iterate in source order;
+    // use the first pair where BOTH the candidate and order pass validation.
+    const sortedCandidates = [...group.candidates].sort((a, b) => a.index - b.index);
+    const sortedOrders = [...group.orders].sort((a, b) => a.index - b.index);
+    const pairCount = Math.min(sortedCandidates.length, sortedOrders.length);
+    let chosen = null;
+    let lastError = null;
+    for (let i = 0; i < pairCount; i++) {
+      const candidateError = validateCandidate(sortedCandidates[i].event);
+      if (candidateError) { lastError = candidateError; continue; }
+      const orderError = validateAcceptedOrder(
+        sortedOrders[i].event, signalId, sortedCandidates[i].event.symbol);
+      if (orderError === null) { chosen = { candidate: sortedCandidates[i], order: sortedOrders[i] }; break; }
+      lastError = orderError;
     }
 
-    const orderRecord = group.orders[0].event;
-    const orderError = validateAcceptedOrder(orderRecord, signalId, candidateRecord.symbol);
-    if (orderError) {
-      const notAccepted = orderRecord.success === false || orderRecord.result?.ok === false;
+    if (chosen === null) {
+      const firstOrder = sortedOrders[0].event;
+      const notAccepted = firstOrder.success === false || firstOrder.result?.ok === false;
       return Object.freeze({
         signalId,
         status: notAccepted ? "ORDER_NOT_ACCEPTED" : "QUARANTINED",
-        reason: orderError,
+        reason: lastError || "NO_ACCEPTED_ORDER",
         sourceIndexes: Object.freeze(indexes),
         publicationAuthorized: false,
         publishNotification: false,
       });
     }
 
+    const candidateRecord = chosen.candidate.event;
+    const orderRecord = chosen.order.event;
     const sourceCandidate = candidateRecord.candidate;
     return Object.freeze({
       signalId,
