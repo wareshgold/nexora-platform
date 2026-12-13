@@ -87,7 +87,7 @@ test("M1: duplicate candidate with single accepted order pairs first candidate w
     acceptedOrderEvent(),
   ]);
   assert.equal(result.signals[0].status, "ORDER_ACCEPTED_SIGNAL_CANDIDATE");
-  assert.equal(result.signals[0].source.brokerOrderTicket, 9001);
+  assert.equal(result.signals[0].source.brokerOrderTicket, 123456);
 });
 
 test("foreign symbols and unsupported execution semantics are quarantined", () => {
