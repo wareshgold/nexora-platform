@@ -2,7 +2,7 @@
 """Generate INSERT SQL for runner_lifecycle_event_evidence from a JSONL file."""
 import json, hashlib, sys, sqlite3
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 
 SERVER_NAMESPACE = "OtetGroup-MT5"
 ACCOUNT_FINGERPRINT = "sha256:21ced0d97e32f5e8f29b28bc60252c13ee31e25d2b8206960f0c8a442b727d86"
@@ -20,7 +20,7 @@ def sql_int(value):
 def generate_inserts(jsonl_path):
     data = Path(jsonl_path).read_bytes()
     lines = data.splitlines(keepends=True)
-    now = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     statements = []
     stats = {"total": 0, "included": 0, "skipped_event_type": 0, "skipped_parse": 0, "skipped_no_signal": 0}
     for line in lines:
@@ -99,7 +99,7 @@ def main(argv):
     if not ok: return 1
     if validate_only: print("validate-only mode, SQL file not written"); return 0
     if output_sql is None:
-        ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         output_sql = "F:\\NEXORA\\_work\\inject-" + ts + ".sql"
     Path(output_sql).parent.mkdir(parents=True, exist_ok=True)
     Path(output_sql).write_text("\n".join(statements) + "\n", encoding="utf-8")
