@@ -72,8 +72,16 @@ Do not apply `0001`-`0012` again; they are already applied.
 
 ## 2. Worker deploy (result-reply Worker)
 
-Config file: `wrangler.result-reply.toml`.
+Config file: `wrangler.result-reply.toml` (tracked, placeholder id).
 Worker name: `nexora-result-reply-ci` (rename in the toml if a production name is required).
+
+Status on 2026-12-13: **deployed**.
+The deploy used a local-only config, `wrangler.result-reply.local.toml` (in `.gitignore`),
+with `database_id = "71767c9a-5433-4b17-8f6d-23fe7b585547"`.
+Worker URL: `https://nexora-result-reply-ci.alismith9204-8be.workers.dev`.
+Version ID: `b271fb2e-f8f4-4a60-b868-3f5e74c42db7`.
+`GET /health` returned `{"service":"nexora-isolated-worker","status":"ok"}`.
+The vars are still empty, so the cron run stops at `SWEEP_NOT_CONFIGURED` and sends nothing.
 
 1. Set the real D1 database id in `wrangler.result-reply.toml`
    (`database_id = "<D1_DATABASE_ID>"`). Do this in a local copy only; do not commit secrets.
