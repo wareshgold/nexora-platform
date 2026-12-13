@@ -93,6 +93,7 @@ export async function runResultReplySweep(env, options = {}) {
 const worker = createNexoraWorker({
   async dispatchTelegramUpdate() {},
   enableResultReply: true,
+  enableAtomicRunnerIngest: true,
   resultReplyOptions: {
     delivery: { fetchImpl: (input, init) => fetch(input, init) },
   },
