@@ -20,7 +20,7 @@ Rules for this checklist:
 3. Confirm the local test suite is green:
    `node --test tests/` (expect 664 pass, 0 fail).
 4. Confirm no remote D1 migration and no Worker deploy has been run yet:
-   `npx wrangler d1 migrations list <D1_DATABASE_NAME> --remote` (expect pending 0008-0012).
+   `npx wrangler d1 migrations list <D1_DATABASE_NAME> --remote` (expect pending 0007-0012).
 5. Confirm the Runner process is running and its event file is being written.
    Do not restart, pause, or modify the Runner.
 6. Confirm the MT5 terminal is running and untouched.
@@ -28,8 +28,11 @@ Rules for this checklist:
 ## 1. Remote D1 migrations (owner approval required)
 
 Database: `<D1_DATABASE_NAME>` (id `<D1_DATABASE_ID>`).
-Migrations to apply: `0008`, `0009_gold`, `0009_runner`, `0010`, `0011`, `0012`.
-Do not apply `0001`-`0007` again; they are already applied.
+Database confirmed on 2026-12-13: `nexora-ledger-wb-20261206`
+(id `71767c9a-5433-4b17-8f6d-23fe7b585547`, account `alismith9204`).
+Applied so far: `0001`-`0006`.
+Migrations to apply: `0007`, `0008`, `0009_gold`, `0009_runner`, `0010`, `0011`, `0012`.
+Do not apply `0001`-`0006` again; they are already applied.
 
 1. Back up the current D1 database (export to a local file). Store it outside the repo.
 2. Dry-run the migration list:
