@@ -1,4 +1,4 @@
-function isRecord(value) {
+﻿function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -6,7 +6,7 @@ function rejected(reason, extra = {}, signalId = null) {
   const hasIdentity = typeof signalId === "string" && signalId.trim().length > 0;
   return Object.freeze({
     signalId: hasIdentity ? signalId : null,
-    vip: Object.freeze({ eligible: hasIdentity, reason: hasIdentity ? "VIP_ALL_SIGNALS" : "SIGNAL_ID_REQUIRED" }),
+    vip: Object.freeze({ eligible: false, reason }),
     publicIndividual: Object.freeze({ eligible: false, reason }),
     publicDailyReport: Object.freeze({ include: hasIdentity, reason: hasIdentity ? "ALL_RESULTS_RETAINED" : "SIGNAL_ID_REQUIRED" }),
     quarantine: true,

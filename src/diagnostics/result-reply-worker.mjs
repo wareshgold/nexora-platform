@@ -1,4 +1,4 @@
-import { createNexoraWorker } from "../worker/create-worker.mjs";
+﻿import { createNexoraWorker } from "../worker/create-worker.mjs";
 import { D1SignalOutboxRepository } from "../signals/d1-signal-outbox-repository.mjs";
 import { createResultReplyAutoApprover } from "../signals/result-reply-auto-approval.mjs";
 import { publishRunnerSignals } from "../signals/runner-signal-publication.mjs";
@@ -55,18 +55,43 @@ export async function runResultReplySweep(env, options = {}) {
         serverNamespace: env.RESULT_REPLY_SERVER_NAMESPACE,
         accountFingerprint: env.RESULT_REPLY_ACCOUNT_FINGERPRINT,
       });
-  const sweep = await sweepResultReplies({
-    db: env.DB,
-    repository,
-    serverNamespace: env.RESULT_REPLY_SERVER_NAMESPACE,
-    accountFingerprint: env.RESULT_REPLY_ACCOUNT_FINGERPRINT,
-  });
+  let sweep = { replies: [], status: "SWEEP_SKIPPED" };
+  try {
+    sweep = await sweepResultReplies({
+      db: env.DB,
+      repository,
+      serverNamespace: env.RESULT_REPLY_SERVER_NAMESPACE,
+      accountFingerprint: env.RESULT_REPLY_ACCOUNT_FINGERPRINT,
+    });
+  } catch (e) {
+    console.error("REPLY_SWEEP_ERR", e?.message, "| continuing with publications only");
+  }
   const reserved = [
     ...publication.published
       .filter((item) => ["RESERVED", "FAILED_RETRYABLE"].includes(item.status))
       .map((item) => item.idempotencyKey),
     ...sweep.replies.filter((reply) => reply.reserved === true).map((reply) => reply.idempotencyKey),
   ];
+
+  // Backfill: if nothing to reserve from this run, pick up any RESERVED deliveries
+  // directly from DB. This breaks the circular dependency where publications
+  // were created in a previous cron run and are waiting for send.
+  if (env.RESULT_REPLY_AUTO_DELIVER === "true" && reserved.length === 0) {
+    try {
+      const pending = await env.DB.prepare(
+        "SELECT idempotency_key FROM signal_publication_deliveries WHERE status='RESERVED' ORDER BY created_at ASC LIMIT 20"
+      ).all();
+      const pendingKeys = (pending?.results ?? []).map((r) => r.idempotency_key);
+      if (pendingKeys.length > 0) {
+        console.error("BACKFILL_PICKED_UP", pendingKeys.length);
+        reserved.push(...pendingKeys);
+      } else {
+        console.error("BACKFILL_EMPTY");
+      }
+    } catch (e) {
+      console.error("BACKFILL_ERR", e?.message);
+    }
+  }
   if (env.RESULT_REPLY_AUTO_DELIVER !== "true" || reserved.length === 0) {
     return Object.freeze({ ...sweep, publication, delivered: 0 });
   }
@@ -102,7 +127,7 @@ const worker = createNexoraWorker({
 export default Object.freeze({
   fetch: (request, env) => worker.fetch(request, env),
   async scheduled(_controller, env, ctx) {
-    const run = () => runResultReplySweep(env).catch(() => ({ status: "SWEEP_FAILED" }));
+    const run = async () => { try { const r = await runResultReplySweep(env); console.error("SCHEDULED_OK", JSON.stringify({delivered: r?.delivered, pubStatus: r?.publication?.status, pubCount: r?.publication?.published?.length ?? 0, autoDeliver: env.RESULT_REPLY_AUTO_DELIVER, autoPublish: env.RESULT_REPLY_AUTO_PUBLISH})); return r; } catch (e) { console.error("SCHEDULED_ERR", e?.message, "| STACK:", (e?.stack||"").substring(0,400)); return { status: "SWEEP_FAILED", error: e?.message }; } };
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(run());
     else await run();
   },
