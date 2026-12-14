@@ -1,0 +1,2 @@
+{"event":"CANDIDATE","symbol":"XAUUSD.ecn","signal_id":"XAUUSD.ecn:1767604500:BUY","execution_semantics":"PENDING_LIMIT_RESEARCH","ts_utc":"2026-01-05T09:15:07Z","candidate":{"direction":"BUY","symbol":"XAUUSD.ecn","signal_id":"XAUUSD.ecn:1767604500:BUY","trigger_time":1767604500,"theoretical_entry":3000.40,"sl":2993.46,"tp":3028.16,"risk":6.94,"volume":0.01}}
+{"event":"ORDER_RESULT","symbol":"XAUUSD.ecn","signal_id":"XAUUSD.ecn:1767604500:BUY","success":true,"demo_only":true,"tracked_order":10000001,"result":{"ok":true,"order":10000001},"ts_utc":"2026-01-05T09:15:08Z"}

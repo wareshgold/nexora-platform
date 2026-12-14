@@ -1,0 +1,289 @@
+{
+  "fixture_set": "NEXORA_TELEGRAM_SEND_RESPONSE_EVIDENCE_SYNTHETIC_001",
+  "synthetic_only": true,
+  "research_only": true,
+  "cases": [
+    {
+      "id": "valid_channel_success",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 501,
+            "chat": {
+              "id": -1005762786145,
+              "type": "channel"
+            },
+            "date": 1796457600
+          }
+        },
+        "attemptContext": "VALID"
+      },
+      "expected": "ACCEPTED"
+    },
+    {
+      "id": "message_id_zero",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 0,
+            "chat": {
+              "id": -1005762786145,
+              "type": "channel"
+            },
+            "date": 1796457600
+          }
+        },
+        "attemptContext": "VALID"
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "optional_from_absent",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 502,
+            "chat": {
+              "id": -1005762786145,
+              "type": "channel"
+            },
+            "date": 1796457600
+          }
+        },
+        "attemptContext": "VALID"
+      },
+      "expected": "ACCEPTED"
+    },
+    {
+      "id": "chat_id_mismatch",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 503,
+            "chat": {
+              "id": -1005762786144,
+              "type": "channel"
+            },
+            "date": 1796457600
+          }
+        },
+        "attemptContext": "VALID"
+      },
+      "expected": "QUARANTINED"
+    },
+    {
+      "id": "chat_type_mismatch",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 504,
+            "chat": {
+              "id": -1005762786145,
+              "type": "supergroup"
+            },
+            "date": 1796457600
+          }
+        },
+        "attemptContext": "VALID"
+      },
+      "expected": "QUARANTINED"
+    },
+    {
+      "id": "api_rejection",
+      "input": {
+        "httpStatus": 400,
+        "bodyComplete": true,
+        "body": {
+          "ok": false,
+          "error_code": 400,
+          "description": "Bad Request"
+        }
+      },
+      "expected": "DEFINITELY_REJECTED"
+    },
+    {
+      "id": "flood_control_retry_after",
+      "input": {
+        "httpStatus": 429,
+        "bodyComplete": true,
+        "body": {
+          "ok": false,
+          "error_code": 429,
+          "parameters": {
+            "retry_after": 17
+          }
+        }
+      },
+      "expected": "DEFINITELY_REJECTED"
+    },
+    {
+      "id": "unknown_error_code_not_retry_policy",
+      "input": {
+        "httpStatus": 400,
+        "bodyComplete": true,
+        "body": {
+          "ok": false,
+          "error_code": 499
+        }
+      },
+      "expected": "DEFINITELY_REJECTED"
+    },
+    {
+      "id": "server_error_ambiguous",
+      "input": {
+        "httpStatus": 503,
+        "bodyComplete": true,
+        "body": {
+          "ok": false,
+          "error_code": 500
+        }
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "timeout_or_missing_body",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": false,
+        "body": null
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "truncated_body",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": false,
+        "body": {
+          "ok": true
+        }
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "malformed_envelope",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": "not-json"
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "missing_ok",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "result": {}
+        }
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "http_envelope_contradiction",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": false,
+          "error_code": 400
+        }
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "missing_attempt_context",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 505,
+            "chat": {
+              "id": -1005762786145,
+              "type": "channel"
+            },
+            "date": 1796457600
+          }
+        }
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "missing_message_date",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 506,
+            "chat": {
+              "id": -1005762786145,
+              "type": "channel"
+            }
+          }
+        },
+        "attemptContext": "VALID"
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "wrong_http_status_for_success",
+      "input": {
+        "httpStatus": 502,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 507,
+            "chat": {
+              "id": -1005762786145,
+              "type": "channel"
+            },
+            "date": 1796457600
+          }
+        },
+        "attemptContext": "VALID"
+      },
+      "expected": "AMBIGUOUS"
+    },
+    {
+      "id": "large_safe_chat_id",
+      "input": {
+        "httpStatus": 200,
+        "bodyComplete": true,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 508,
+            "chat": {
+              "id": -1006020687950,
+              "type": "channel"
+            },
+            "date": 1796457600
+          }
+        },
+        "attemptContext": "VALID_EN"
+      },
+      "expected": "ACCEPTED"
+    }
+  ]
+}

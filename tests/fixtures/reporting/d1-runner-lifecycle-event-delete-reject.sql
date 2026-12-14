@@ -1,0 +1,2 @@
+DELETE FROM runner_lifecycle_event_evidence
+WHERE deal_ticket=66415507;

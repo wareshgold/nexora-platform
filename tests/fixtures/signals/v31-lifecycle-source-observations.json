@@ -1,0 +1,73 @@
+{
+  "fixture_set": "NEXORA_V31_LIFECYCLE_SOURCE_OBSERVATIONS_001",
+  "synthetic_only": true,
+  "source_version": "SP2L_V3_1_XAUUSD_RR4_ACT40_TRAIL40_20261101",
+  "canonical": false,
+  "cases": [
+    {
+      "id": "pending_order_placed",
+      "source_event": "PENDING_ORDER_LIFECYCLE",
+      "raw_state": "PLACED",
+      "expected_handling": "STORE_RAW_ORDER_OBSERVATION_ONLY"
+    },
+    {
+      "id": "pending_order_partial",
+      "source_event": "PENDING_ORDER_LIFECYCLE",
+      "raw_state": "PARTIAL",
+      "expected_handling": "DO_NOT_INFER_FULL_FILL_OR_REMAINING_VOLUME"
+    },
+    {
+      "id": "pending_order_filled_snapshot_without_deal",
+      "source_event": "PENDING_ORDER_LIFECYCLE",
+      "raw_state": "FILLED",
+      "expected_handling": "AWAIT_OR_RECONCILE_BROKER_DEAL_EVIDENCE"
+    },
+    {
+      "id": "ttl_elapsed_but_cancel_failed",
+      "source_event": "PENDING_ORDER_EXPIRED",
+      "cancel": { "ok": false, "dry_run": false },
+      "expected_handling": "DO_NOT_MARK_CANCELLED"
+    },
+    {
+      "id": "ttl_dry_run",
+      "source_event": "PENDING_ORDER_EXPIRED",
+      "cancel": { "ok": true, "dry_run": true },
+      "expected_handling": "DO_NOT_MARK_CANCELLED"
+    },
+    {
+      "id": "deal_entry_observed",
+      "source_event": "TELEGRAM_DEAL_LIFECYCLE",
+      "entry_class": "SOURCE_MT5_DEAL_ENTRY_IN",
+      "expected_handling": "APPEND_RAW_DEAL_LINKED_TO_EXISTING_SIGNAL_ONLY"
+    },
+    {
+      "id": "deal_exit_without_known_entry_price",
+      "source_event": "TELEGRAM_DEAL_LIFECYCLE",
+      "entry_price": null,
+      "expected_handling": "DEFER_AND_DO_NOT_INVENT_ENTRY_PRICE"
+    },
+    {
+      "id": "multiple_linked_orders_with_signal_metadata",
+      "source_event": "TELEGRAM_DEAL_LIFECYCLE",
+      "linked_signal_metadata_count": 2,
+      "expected_handling": "QUARANTINE_AMBIGUOUS_SIGNAL_CORRELATION"
+    },
+    {
+      "id": "position_snapshot_profit",
+      "source_event": "POSITION_LIFECYCLE",
+      "profit": 12.34,
+      "expected_handling": "DO_NOT_REPORT_AS_REALIZED_RESULT"
+    },
+    {
+      "id": "trailing_sl_change",
+      "source_event": "TRAIL_UPDATE",
+      "expected_handling": "APPEND_OPERATIONAL_EVENT_NOT_NEW_SIGNAL_OR_ORIGINAL_SL_MUTATION"
+    },
+    {
+      "id": "unknown_order_state_code",
+      "source_event": "PENDING_ORDER_LIFECYCLE",
+      "raw_state": "UNKNOWN_999",
+      "expected_handling": "PRESERVE_RAW_CODE_AND_QUARANTINE_UNMAPPED_STATE"
+    }
+  ]
+}

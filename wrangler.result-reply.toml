@@ -1,0 +1,30 @@
+name = "nexora-result-reply-ci"
+main = "src/diagnostics/result-reply-worker.mjs"
+compatibility_date = "2026-12-12"
+
+# Isolated binding. The placeholder ID is never used with --remote, and nothing
+# in this file deploys a Worker or applies a migration.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nexora-result-reply-ci"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "db/migrations"
+
+# Chat IDs and the bot token stay unset here. Set real values only for a
+# separately approved local run.
+[vars]
+TELEGRAM_PUBLIC_FA_CHAT_ID = ""
+TELEGRAM_PUBLIC_EN_CHAT_ID = ""
+TELEGRAM_VIP_FA_CHAT_ID = ""
+TELEGRAM_VIP_EN_CHAT_ID = ""
+# The scheduled sweep stays idle while these are empty.
+RESULT_REPLY_SERVER_NAMESPACE = ""
+RESULT_REPLY_ACCOUNT_FINGERPRINT = ""
+RESULT_REPLY_AUTO_DELIVER = "false"
+RESULT_REPLY_AUTO_PUBLISH = "true"
+
+# The sweep reserves replies only. Set RESULT_REPLY_AUTO_DELIVER to "true" to
+# also send them. Change the cadence only after an explicit decision.
+[triggers]
+crons = ["*/5 * * * *"]

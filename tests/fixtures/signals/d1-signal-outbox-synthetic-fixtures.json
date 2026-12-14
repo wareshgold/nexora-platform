@@ -1,0 +1,16 @@
+{
+  "fixture_set": "NEXORA_D1_SIGNAL_OUTBOX_SYNTHETIC_001",
+  "synthetic_only": true,
+  "migration": "0004_signal_publication_outbox.sql",
+  "cases": [
+    { "id": "reserve_four_destinations", "expected": "ONE_SIGNAL_FOUR_UNIQUE_DESTINATION_ROWS" },
+    { "id": "duplicate_reservation", "expected": "RETURN_EXISTING_ROWS_WITHOUT_RESETTING_STATE" },
+    { "id": "same_source_event_changed_payload", "expected": "IMMUTABLE_PAYLOAD_CONFLICT_NO_NEW_DELIVERY" },
+    { "id": "concurrent_claim", "expected": "ONLY_ONE_LEASE_CLAIM_SUCCEEDS" },
+    { "id": "definite_retryable_failure", "expected": "SAME_KEY_RETRY_ONLY_AFTER_RETRY_AT" },
+    { "id": "ambiguous_telegram_timeout", "expected": "UNKNOWN_NO_AUTOMATIC_RETRY" },
+    { "id": "worker_crash_after_claim", "expected": "EXPIRED_SENDING_LEASE_TRANSITIONS_TO_UNKNOWN" },
+    { "id": "terminal_failure", "expected": "NO_FURTHER_CLAIM" },
+    { "id": "unknown_manual_reconciliation", "expected": "QUARANTINE_AND_NO_AUTOMATIC_RESEND" }
+  ]
+}

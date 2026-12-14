@@ -1,0 +1,55 @@
+{
+  "fixture_set": "NEXORA_DELIVERY_IDEMPOTENCY_SYNTHETIC_001",
+  "synthetic_only": true,
+  "destination_keys": ["PUBLIC_FA", "VIP_FA", "PUBLIC_EN", "VIP_EN"],
+  "cases": [
+    {
+      "id": "same_event_same_destination_retry",
+      "input": {
+        "source_system": "SP2L_V31",
+        "source_version": "SYNTHETIC_VERSION_1",
+        "source_event_id": "SYNTH-EVENT-001",
+        "destination_key": "VIP_FA",
+        "attempts": 3
+      },
+      "expected": "ONE_IDEMPOTENCY_KEY_AND_ONE_LOGICAL_DELIVERY_RECORD"
+    },
+    {
+      "id": "same_event_four_destinations",
+      "input": {
+        "source_event_id": "SYNTH-EVENT-001",
+        "destinations": ["PUBLIC_FA", "VIP_FA", "PUBLIC_EN", "VIP_EN"]
+      },
+      "expected": "FOUR_DISTINCT_DESTINATION_KEYS"
+    },
+    {
+      "id": "different_event_same_destination",
+      "input": {
+        "source_event_ids": ["SYNTH-EVENT-001", "SYNTH-EVENT-002"],
+        "destination_key": "VIP_FA"
+      },
+      "expected": "TWO_DISTINCT_KEYS"
+    },
+    {
+      "id": "telegram_acceptance_then_local_crash",
+      "input": {
+        "telegram_accepted": true,
+        "local_sent_state_persisted": false
+      },
+      "expected": "DELIVERY_STATE_UNKNOWN_RECONCILE_BEFORE_RESEND"
+    },
+    {
+      "id": "concurrent_duplicate_reservations",
+      "input": {
+        "same_idempotency_key": true,
+        "concurrent_workers": 2
+      },
+      "expected": "ATOMIC_UNIQUE_CONSTRAINT_ALLOWS_ONE_RESERVATION"
+    },
+    {
+      "id": "source_event_id_missing",
+      "input": { "source_event_id": null },
+      "expected": "REJECT_BEFORE_RESERVATION_OR_SEND"
+    }
+  ]
+}

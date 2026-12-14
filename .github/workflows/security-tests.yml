@@ -1,0 +1,421 @@
+name: Security and signal safety tests
+# Research E2E lab branch: full suite remains synthetic and local-D1 only.
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - feature/security-p0-20261203
+      - feature/daily-weekly-gold-performance-20261207
+      - feature/english-gold-renderer-parity-20261208
+      - test/bilingual-gold-view-model-contract-20261208
+      - feature/gold-account-report-view-model-20261208
+      - research/mt5-history-snapshot-completeness-contract-20261208
+      - research/gold-report-repository-validator-bridge-20261209
+      - research/gold-report-outbox-receipt-e2e-lab-20261209
+      - research/mt5-history-deal-count-diagnostic-20261209
+      - research/telegram-outbox-delivery-adapter-20261209
+      - research/durable-publication-authorization-20261209
+      - research/admin-publication-approval-evidence-20261209
+      - research/admin-publication-approval-workflow-20261209
+      - research/signal-publication-filter-policy-20261209
+      - research/signal-publication-preview-harness-20261209
+      - research/v31-runner-signal-adapter-20261209
+      - research/v31-runner-live-relay-contract-20261209
+      - research/v31-runner-relay-jsonl-core-20261209
+      - research/v31-relay-ack-recovery-20261209
+      - research/v31-atomic-ingest-receipts-20261212
+      - research/v31-persisted-signal-projection-20261212
+      - research/post-pr36-integration-audit-20261212
+      - research/p0-stabilization-20261212
+    paths:
+      - "src/security/**"
+      - "src/repositories/**"
+      - "src/worker/**"
+      - "src/diagnostics/**"
+      - "src/signals/**"
+      - "src/reporting/**"
+      - "scripts/reporting/**"
+      - "scripts/signals/**"
+      - "db/migrations/**"
+      - "tests/security/**"
+      - "tests/signals/**"
+      - "tests/reporting/**"
+      - "tests/fixtures/signals/**"
+      - "tests/fixtures/reporting/**"
+      - "wrangler.d1-attempt-ledger-ci.toml"
+      - "wrangler.d1-history-evidence-ci.toml"
+      - "wrangler.d1-atomic-runner-worker-e2e-ci.toml"
+      - ".github/workflows/security-tests.yml"
+  push:
+    branches:
+      - develop
+      - feature/security-p0-20261203
+      - "fix/ci-security-signals-*"
+      - "feat/isolated-telegram-access-diagnostics-*"
+      - "ci/verify-full-suite-*"
+      - "audit/attempt-ledger-*"
+      - "test/remote-d1-worker-binding-*"
+      - "feature/daily-weekly-gold-performance-*"
+      - "feature/english-gold-renderer-parity-*"
+      - "test/bilingual-gold-view-model-contract-*"
+      - "feature/gold-account-report-view-model-*"
+      - "research/mt5-history-snapshot-completeness-*"
+      - "research/gold-report-repository-validator-bridge-*"
+      - "research/gold-report-outbox-receipt-e2e-lab-*"
+      - "research/mt5-history-deal-count-diagnostic-*"
+      - "research/telegram-outbox-delivery-adapter-*"
+      - "research/durable-publication-authorization-*"
+      - "research/admin-publication-approval-evidence-*"
+      - "research/admin-publication-approval-workflow-*"
+      - "research/signal-publication-filter-policy-*"
+      - "research/v31-runner-signal-adapter-*"
+      - "research/v31-runner-live-relay-contract-*"
+      - "research/v31-runner-relay-jsonl-core-*"
+      - "research/v31-atomic-ingest-receipts-*"
+      - "research/v31-relay-ack-recovery-*"
+      - "research/v31-persisted-signal-projection-*"
+      - "research/post-pr36-integration-audit-*"
+      - "research/p0-stabilization-*"
+    paths:
+      - "src/security/**"
+      - "src/repositories/**"
+      - "src/worker/**"
+      - "src/diagnostics/**"
+      - "src/signals/**"
+      - "src/reporting/**"
+      - "scripts/reporting/**"
+      - "db/migrations/**"
+      - "tests/security/**"
+      - "tests/signals/**"
+      - "tests/fixtures/signals/**"
+      - "tests/reporting/**"
+      - "tests/fixtures/reporting/**"
+      - "wrangler.d1-history-evidence-ci.toml"
+      - "wrangler.d1-atomic-runner-worker-e2e-ci.toml"
+      - ".github/workflows/security-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security-and-signal-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Initialize SHA-256 Git repository and fetch branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256
+          test "$(git rev-parse --show-object-format)" = "sha256"
+          git remote add origin "https://github.com/${REPOSITORY}.git"
+          AUTH_HEADER="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" fetch --no-tags --depth=1 origin "refs/heads/${REF_NAME}"
+          git checkout --detach FETCH_HEAD
+      - name: Run available security and signal test suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          SECURITY_COUNT="$(find tests/security -maxdepth 1 -type f -name '*.test.mjs' | wc -l)"
+          SIGNAL_COUNT=0
+          if [ -d tests/signals ]; then
+            SIGNAL_COUNT="$(find tests/signals -maxdepth 1 -type f -name '*.test.mjs' | wc -l)"
+          fi
+          printf 'SECURITY_TEST_FILES=%s\n' "${SECURITY_COUNT}"
+          printf 'SIGNAL_TEST_FILES=%s\n' "${SIGNAL_COUNT}"
+          mapfile -t TEST_FILES < <(find tests -type f \( -path 'tests/security/*.test.mjs' -o -path 'tests/signals/*.test.mjs' -o -path 'tests/reporting/*.test.mjs' \) -print | sort)
+          test "${#TEST_FILES[@]}" -gt 0
+          printf 'TOTAL_TEST_FILES=%s\n' "${#TEST_FILES[@]}"
+          node --test "${TEST_FILES[@]}"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run read-only MT5 collector tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests/reporting -p "test_*.py" -v
+
+      - name: Validate migrations and attempt ledger against local Cloudflare D1 runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-attempt-ledger"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-attempt-ledger-ci \
+            --local --config wrangler.d1-attempt-ledger-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-attempt-ledger-ci \
+            --local --config wrangler.d1-attempt-ledger-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/signals/d1-attempt-ledger-local-smoke.sql
+          set +e
+          TAMPER_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-attempt-ledger-ci \
+            --local --config wrangler.d1-attempt-ledger-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/signals/d1-attempt-ledger-audit-tamper-reject.sql 2>&1)"
+          TAMPER_STATUS=$?
+          set -e
+          if [ "${TAMPER_STATUS}" -eq 0 ] || ! grep -q "attempt_audit_append_only" <<< "${TAMPER_OUTPUT}"; then
+            printf '%s\\n' "${TAMPER_OUTPUT}"
+            echo "Expected append-only audit trigger rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_ATTEMPT_LEDGER_SMOKE=PASS"
+          echo "D1_LOCAL_AUDIT_IMMUTABILITY=PASS"
+
+      - name: Validate immutable MT5 history evidence in isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-mt5-history"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-mt5-history-local-smoke.sql
+
+          set +e
+          UPDATE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-mt5-history-evidence-update-reject.sql 2>&1)"
+          UPDATE_STATUS=$?
+          DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-mt5-history-evidence-delete-reject.sql 2>&1)"
+          DELETE_STATUS=$?
+          CONFLICT_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-mt5-history-conflict-delete-reject.sql 2>&1)"
+          CONFLICT_DELETE_STATUS=$?
+          set -e
+
+          if [ "${UPDATE_STATUS}" -eq 0 ] || ! grep -q "mt5_history_deal_evidence_immutable" <<< "${UPDATE_OUTPUT}"; then
+            printf '%s\\n' "${UPDATE_OUTPUT}"
+            echo "Expected MT5 evidence update rejection was not observed."
+            exit 1
+          fi
+          if [ "${DELETE_STATUS}" -eq 0 ] || ! grep -q "mt5_history_deal_evidence_immutable" <<< "${DELETE_OUTPUT}"; then
+            printf '%s\\n' "${DELETE_OUTPUT}"
+            echo "Expected MT5 evidence delete rejection was not observed."
+            exit 1
+          fi
+          if [ "${CONFLICT_DELETE_STATUS}" -eq 0 ] || ! grep -q "mt5_history_deal_conflicts_append_only" <<< "${CONFLICT_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${CONFLICT_DELETE_OUTPUT}"
+            echo "Expected MT5 conflict delete rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_MT5_HISTORY_EVIDENCE_SMOKE=PASS"
+          echo "D1_LOCAL_MT5_HISTORY_IMMUTABILITY=PASS"
+
+
+      - name: Validate atomic gold report publication and supersession in isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-mt5-history"
+          npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-gold-report-publication-atomic-local-smoke.sql
+          set +e
+          BYPASS_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-gold-report-status-bypass-reject.sql 2>&1)"
+          BYPASS_STATUS=$?
+          set -e
+          if [ "${BYPASS_STATUS}" -eq 0 ] || ! grep -q "gold_report_status_requires_supersession_event" <<< "${BYPASS_OUTPUT}"; then
+            printf '%s\\n' "${BYPASS_OUTPUT}"
+            echo "Expected report status bypass rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_GOLD_REPORT_ATOMIC_SUPERSESSION=PASS"
+          echo "D1_LOCAL_GOLD_REPORT_STATUS_GUARD=PASS"
+
+          WORKER_LOG="${RUNNER_TEMP}/gold-report-d1-batch-worker.log"
+          WORKER_BODY="${RUNNER_TEMP}/gold-report-d1-batch-worker.json"
+          npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8788 \
+            --config wrangler.d1-gold-report-batch-ci.toml --persist-to "${PERSIST_DIR}" \
+            >"${WORKER_LOG}" 2>&1 &
+          WORKER_PID=$!
+          cleanup_worker() { kill "${WORKER_PID}" 2>/dev/null || true; wait "${WORKER_PID}" 2>/dev/null || true; }
+          trap cleanup_worker EXIT
+          HTTP_STATUS=""
+          for attempt in $(seq 1 30); do
+            HTTP_STATUS="$(curl -sS -o "${WORKER_BODY}" -w '%{http_code}' \
+              -X POST http://127.0.0.1:8788/test/d1-batch-rollback 2>/dev/null || true)"
+            if [ -n "${HTTP_STATUS}" ] && [ "${HTTP_STATUS}" != "000" ]; then break; fi
+            sleep 1
+          done
+          if [ "${HTTP_STATUS}" != "200" ] || ! grep -q '"state":"PASS"' "${WORKER_BODY}"; then
+            cat "${WORKER_LOG}"
+            cat "${WORKER_BODY}" 2>/dev/null || true
+            echo "Actual Workers D1 batch rollback verification failed."
+            exit 1
+          fi
+          cat "${WORKER_BODY}"
+          echo "D1_WORKER_BATCH_ROLLBACK=PASS"
+          cleanup_worker
+          trap - EXIT
+
+      - name: Validate immutable Runner lifecycle event evidence in isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-runner-events"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-lifecycle-event-local-smoke.sql
+
+          set +e
+          UPDATE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-lifecycle-event-update-reject.sql 2>&1)"
+          UPDATE_STATUS=$?
+          DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-lifecycle-event-delete-reject.sql 2>&1)"
+          DELETE_STATUS=$?
+          CONFLICT_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-mt5-history-evidence-ci \
+            --local --config wrangler.d1-history-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-lifecycle-event-conflict-delete-reject.sql 2>&1)"
+          CONFLICT_DELETE_STATUS=$?
+          set -e
+
+          if [ "${UPDATE_STATUS}" -eq 0 ] || ! grep -q "runner_lifecycle_event_evidence_immutable" <<< "${UPDATE_OUTPUT}"; then
+            printf '%s\\n' "${UPDATE_OUTPUT}"
+            echo "Expected Runner event evidence update rejection was not observed."
+            exit 1
+          fi
+          if [ "${DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_lifecycle_event_evidence_immutable" <<< "${DELETE_OUTPUT}"; then
+            printf '%s\\n' "${DELETE_OUTPUT}"
+            echo "Expected Runner event evidence delete rejection was not observed."
+            exit 1
+          fi
+          if [ "${CONFLICT_DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_lifecycle_event_conflicts_append_only" <<< "${CONFLICT_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${CONFLICT_DELETE_OUTPUT}"
+            echo "Expected Runner event conflict delete rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_RUNNER_EVENT_EVIDENCE_SMOKE=PASS"
+          echo "D1_LOCAL_RUNNER_EVENT_IMMUTABILITY=PASS"
+
+      - name: Validate durable Runner source records, quarantine, and complete receipts in isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-runner-source-evidence"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}"
+          npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-evidence-local-smoke.sql
+
+          set +e
+          RANGE_OVERLAP_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-range-overlap-reject.sql 2>&1)"
+          RANGE_OVERLAP_STATUS=$?
+          RECEIPT_INCOMPLETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-batch-receipt-incomplete-reject.sql 2>&1)"
+          RECEIPT_INCOMPLETE_STATUS=$?
+          SOURCE_UPDATE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-record-update-reject.sql 2>&1)"
+          SOURCE_UPDATE_STATUS=$?
+          SOURCE_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-source-record-delete-reject.sql 2>&1)"
+          SOURCE_DELETE_STATUS=$?
+          QUARANTINE_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-quarantine-delete-reject.sql 2>&1)"
+          QUARANTINE_DELETE_STATUS=$?
+          RECEIPT_UPDATE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-batch-receipt-update-reject.sql 2>&1)"
+          RECEIPT_UPDATE_STATUS=$?
+          BATCH_CONFLICT_DELETE_OUTPUT="$(npx --yes wrangler@4.171.0 d1 execute nexora-runner-source-evidence-ci \
+            --local --config wrangler.d1-runner-source-evidence-ci.toml --persist-to "${PERSIST_DIR}" \
+            --file tests/fixtures/reporting/d1-runner-batch-conflict-delete-reject.sql 2>&1)"
+          BATCH_CONFLICT_DELETE_STATUS=$?
+          set -e
+
+          if [ "${RANGE_OVERLAP_STATUS}" -eq 0 ] || ! grep -q "runner_source_record_range_overlap" <<< "${RANGE_OVERLAP_OUTPUT}"; then
+            printf '%s\\n' "${RANGE_OVERLAP_OUTPUT}"
+            echo "Expected overlapping source range rejection was not observed."
+            exit 1
+          fi
+          if [ "${RECEIPT_INCOMPLETE_STATUS}" -eq 0 ] || ! grep -q "runner_ingest_batch_receipt_reconciliation_failed" <<< "${RECEIPT_INCOMPLETE_OUTPUT}"; then
+            printf '%s\\n' "${RECEIPT_INCOMPLETE_OUTPUT}"
+            echo "Expected incomplete batch receipt rejection was not observed."
+            exit 1
+          fi
+          if [ "${SOURCE_UPDATE_STATUS}" -eq 0 ] || ! grep -q "runner_source_record_evidence_immutable" <<< "${SOURCE_UPDATE_OUTPUT}"; then
+            printf '%s\\n' "${SOURCE_UPDATE_OUTPUT}"
+            echo "Expected source record update rejection was not observed."
+            exit 1
+          fi
+          if [ "${SOURCE_DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_source_record_evidence_immutable" <<< "${SOURCE_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${SOURCE_DELETE_OUTPUT}"
+            echo "Expected source record delete rejection was not observed."
+            exit 1
+          fi
+          if [ "${QUARANTINE_DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_source_record_quarantine_append_only" <<< "${QUARANTINE_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${QUARANTINE_DELETE_OUTPUT}"
+            echo "Expected quarantine delete rejection was not observed."
+            exit 1
+          fi
+          if [ "${RECEIPT_UPDATE_STATUS}" -eq 0 ] || ! grep -q "runner_ingest_batch_receipts_immutable" <<< "${RECEIPT_UPDATE_OUTPUT}"; then
+            printf '%s\\n' "${RECEIPT_UPDATE_OUTPUT}"
+            echo "Expected batch receipt update rejection was not observed."
+            exit 1
+          fi
+          if [ "${BATCH_CONFLICT_DELETE_STATUS}" -eq 0 ] || ! grep -q "runner_ingest_batch_conflicts_append_only" <<< "${BATCH_CONFLICT_DELETE_OUTPUT}"; then
+            printf '%s\\n' "${BATCH_CONFLICT_DELETE_OUTPUT}"
+            echo "Expected batch conflict delete rejection was not observed."
+            exit 1
+          fi
+          echo "D1_LOCAL_RUNNER_SOURCE_RECORDS=PASS"
+          echo "D1_LOCAL_RUNNER_QUARANTINE=PASS"
+          echo "D1_LOCAL_RUNNER_BATCH_RECEIPTS=PASS"
+          echo "D1_LOCAL_RUNNER_SOURCE_IMMUTABILITY=PASS"
+
+      - name: Validate authenticated Worker atomic Runner ingestion against isolated local D1
+        shell: bash
+        run: |
+          set -euo pipefail
+          PERSIST_DIR="${RUNNER_TEMP}/nexora-d1-atomic-runner-worker-e2e"
+          npx --yes wrangler@4.171.0 d1 migrations apply nexora-atomic-runner-worker-e2e-ci \
+            --local --config wrangler.d1-atomic-runner-worker-e2e-ci.toml --persist-to "${PERSIST_DIR}"
+
+          WORKER_LOG="${RUNNER_TEMP}/atomic-runner-worker-e2e.log"
+          npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8789 \
+            --config wrangler.d1-atomic-runner-worker-e2e-ci.toml --persist-to "${PERSIST_DIR}" \
+            >"${WORKER_LOG}" 2>&1 &
+          WORKER_PID=$!
+          cleanup_worker() { kill "${WORKER_PID}" 2>/dev/null || true; wait "${WORKER_PID}" 2>/dev/null || true; }
+          trap cleanup_worker EXIT
+          READY=0
+          for attempt in $(seq 1 30); do
+            if curl -sS http://127.0.0.1:8789/health >/dev/null 2>&1; then READY=1; break; fi
+            sleep 1
+          done
+          if [ "${READY}" -ne 1 ]; then
+            cat "${WORKER_LOG}"
+            echo "Local atomic Runner Worker did not become ready."
+            exit 1
+          fi
+          python tests/reporting/v31_runner_worker_atomic_e2e.py
+          echo "D1_WORKER_ATOMIC_RUNNER_INGEST_E2E=PASS"
+          cleanup_worker
+          trap - EXIT
+
