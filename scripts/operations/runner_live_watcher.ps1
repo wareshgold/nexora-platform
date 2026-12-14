@@ -80,6 +80,12 @@ function Build-LinkageMaps {
             $positionToSignal[$pos] = $orderToSignal[$ord]
         }
     }
+    # Fallback: filled pending-limit orders share the ticket with their position
+    foreach ($ord in $orderToSignal.Keys) {
+        if (-not $positionToSignal.ContainsKey($ord)) {
+            $positionToSignal[$ord] = $orderToSignal[$ord]
+        }
+    }
     return @{
         orderToSignal = $orderToSignal
         orderToPosition = $orderToPosition
