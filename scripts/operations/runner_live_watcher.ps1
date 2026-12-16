@@ -59,7 +59,8 @@ function Build-LinkageMaps {
     $orderToSignal = @{}
     $orderToPosition = @{}
     $positionToSignal = @{}
-    $reader = [IO.File]::OpenText($FilePath)
+    $fs = [IO.File]::Open($FilePath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $reader = New-Object System.IO.StreamReader($fs, [Text.Encoding]::UTF8)
     try {
         while ($null -ne ($line = $reader.ReadLine())) {
             if ($line.Trim().Length -eq 0) { continue }
