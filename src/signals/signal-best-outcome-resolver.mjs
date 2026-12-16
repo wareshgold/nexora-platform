@@ -1,4 +1,4 @@
-function isRecord(value) {
+﻿function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -11,7 +11,7 @@ function uniqueEvidence(events) {
  * loss to the break-even area, followed by a final exit. These names already
  * exist in the repository; no new Runner event is introduced here.
  */
-const RISK_FREE_EVENT_KINDS = new Set([
+const RISK_FREE_EVENT_KINDS = new Set(["RISK_FREE", 
   "RISK_FREE_REACHED",
   "RISK_FREE_FINAL_EXIT",
   "TRAILING_EXIT",

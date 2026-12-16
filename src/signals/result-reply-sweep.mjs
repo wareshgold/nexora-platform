@@ -1,4 +1,4 @@
-import { D1SignalOutboxRepository } from "./d1-signal-outbox-repository.mjs";
+﻿import { D1SignalOutboxRepository } from "./d1-signal-outbox-repository.mjs";
 import { readRunnerResultReplyEvents } from "./runner-result-reply-source.mjs";
 import { RESULT_REPLY_DESTINATIONS, resultReplyTextFor } from "./signal-result-reply-text.mjs";
 import { reserveResultReplies } from "./verified-result-reply-reservation.mjs";
@@ -58,7 +58,7 @@ export async function sweepResultReplies(input) {
   const clauses = runnerSignalIds.map(() => "(source_event_id=? OR source_event_id LIKE ?)").join(" OR ");
   const params = runnerSignalIds.flatMap((signalId) => [signalId, signalId + ":SIGNAL:v1:%"]);
   const published = await db.prepare(
-    `SELECT id,source_event_id FROM signal_publication_events WHERE ${clauses}`,
+    `SELECT id,source_event_id FROM signal_publication_events WHERE (${clauses}) AND source_event_id NOT LIKE '%:RESULT:%'`,
   ).bind(...params).all();
 
   const originsByRunner = new Map();

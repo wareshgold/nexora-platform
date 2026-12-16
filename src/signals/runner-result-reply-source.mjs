@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Read-only source of result evidence for the reply path.
  *
  * It reads Runner lifecycle events that are already stored in
@@ -140,6 +140,9 @@ function normalizeLinks(links) {
 }
 
 function classifyRow(row, raw, profile) {
+  if ((row.event_type === "TRAIL_UPDATE" || row.event_type === "TRAILING_EXIT") && raw?.success === false) {
+    return { reason: "TRAIL_UPDATE_FAILED" };
+  }
   if (!RESULT_EVENT_TYPES.has(row.event_type)) {
     return { reason: "RUNNER_EVENT_TYPE_NOT_APPROVED_AS_RESULT" };
   }
