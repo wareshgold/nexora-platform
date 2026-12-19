@@ -7,13 +7,11 @@ import {
   runScheduledPublicContent,
 } from "../../src/signals/public-content-campaign.mjs";
 
-const migrations = await Promise.all([
-  "../../db/migrations/0016_public_content_posts.sql",
-].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
+const migration = await readFile(new URL("../../db/migrations/0016_public_content_posts.sql", import.meta.url), "utf8");
 
 function makeDb() {
   const sqlite = new DatabaseSync(":memory:");
-  for (const migration of migrations) sqlite.exec(migration);
+  sqlite.exec(migration);
   const db = {
     prepare(sql) {
       let values = [];

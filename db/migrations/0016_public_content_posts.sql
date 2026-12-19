@@ -1,5 +1,6 @@
--- Track the scheduled public-channel content campaign posts so each item is
--- sent once per channel.
+-- Public-channel growth campaign ledger.
+-- Records one row per campaign item and public channel, so a post is sent
+-- once per channel and never twice.
 CREATE TABLE IF NOT EXISTS public_content_posts (
   campaign_id TEXT NOT NULL,
   channel_key TEXT NOT NULL CHECK (channel_key IN ('PUBLIC_FA', 'PUBLIC_EN')),
