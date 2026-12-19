@@ -5,6 +5,7 @@ import { publishRunnerSignals } from "../signals/runner-signal-publication.mjs";
 import { sweepResultReplies } from "../signals/result-reply-sweep.mjs";
 import { runScheduledPerformanceReports } from "../signals/performance-report.mjs";
 import { runScheduledOldSignalCleanup } from "../signals/old-signal-cleanup.mjs";
+import { runScheduledPublicContent } from "../signals/public-content-campaign.mjs";
 import { deliverTelegramOutboxItem } from "../signals/telegram-outbox-delivery-adapter.mjs";
 
 /**
@@ -151,6 +152,14 @@ export default Object.freeze({
         }
       } catch (e) {
         console.error("CLEANUP_ERR", e?.message);
+      }
+      try {
+        const content = await runScheduledPublicContent(env);
+        if (content.status === "DONE" && (content.posted.length > 0 || content.errors.length > 0)) {
+          console.error("CONTENT_OK", JSON.stringify(content));
+        }
+      } catch (e) {
+        console.error("CONTENT_ERR", e?.message);
       }
       return r;
     };
