@@ -14,7 +14,9 @@
  *   (`gold-pip-convention.mjs`).
  * - A reached target comes from price. The CANDIDATE record of the same signal
  *   gives Entry, SL and TP, and the RR1-RR4 prices follow from them. A recorded
- *   price at or past a target records that target.
+ *   price at or past a target records that target. For trail updates the best
+ *   observed price (`favorable_extreme`) is used before the stop level, so the
+ *   highest TP actually reached becomes the best result.
  * - A trailing price at or past the entry, with no target reached, records Risk
  *   Free with 0 pips.
  *
@@ -35,7 +37,11 @@ const TRAILING_EVENT_TYPES = new Set([
 ]);
 const FINAL_EXIT_EVENT_TYPE = "TELEGRAM_DEAL_LIFECYCLE";
 const RESULT_EVENT_TYPES = new Set([...TRAILING_EVENT_TYPES, "RR_REACHED", FINAL_EXIT_EVENT_TYPE]);
-const PRICE_FIELDS = Object.freeze(["close_price", "exit_price", "price", "new_sl", "normalized_sl"]);
+// `favorable_extreme` is the best price the trade actually reached on a
+// TRAIL_UPDATE (Runner reports it as the extreme in the favorable direction),
+// so a target reached there counts as the best result even when the trailing
+// stop level (new_sl) stayed at a lower target or at break-even.
+const PRICE_FIELDS = Object.freeze(["close_price", "exit_price", "price", "favorable_extreme", "new_sl", "normalized_sl"]);
 const MAX_EVENTS = 5000;
 
 function requiredString(value, field, max) {

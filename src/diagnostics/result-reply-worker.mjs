@@ -3,6 +3,7 @@ import { D1SignalOutboxRepository } from "../signals/d1-signal-outbox-repository
 import { createResultReplyAutoApprover } from "../signals/result-reply-auto-approval.mjs";
 import { publishRunnerSignals } from "../signals/runner-signal-publication.mjs";
 import { sweepResultReplies } from "../signals/result-reply-sweep.mjs";
+import { runScheduledPerformanceReports } from "../signals/performance-report.mjs";
 import { deliverTelegramOutboxItem } from "../signals/telegram-outbox-delivery-adapter.mjs";
 
 /**
@@ -127,7 +128,23 @@ const worker = createNexoraWorker({
 export default Object.freeze({
   fetch: (request, env) => worker.fetch(request, env),
   async scheduled(_controller, env, ctx) {
-    const run = async () => { try { const r = await runResultReplySweep(env); console.error("SCHEDULED_OK", JSON.stringify({delivered: r?.delivered, pubStatus: r?.publication?.status, pubCount: r?.publication?.published?.length ?? 0, autoDeliver: env.RESULT_REPLY_AUTO_DELIVER, autoPublish: env.RESULT_REPLY_AUTO_PUBLISH})); return r; } catch (e) { console.error("SCHEDULED_ERR", e?.message, "| STACK:", (e?.stack||"").substring(0,400)); return { status: "SWEEP_FAILED", error: e?.message }; } };
+    const run = async () => {
+      let r;
+      try {
+        r = await runResultReplySweep(env);
+        console.error("SCHEDULED_OK", JSON.stringify({delivered: r?.delivered, pubStatus: r?.publication?.status, pubCount: r?.publication?.published?.length ?? 0, autoDeliver: env.RESULT_REPLY_AUTO_DELIVER, autoPublish: env.RESULT_REPLY_AUTO_PUBLISH}));
+      } catch (e) {
+        console.error("SCHEDULED_ERR", e?.message, "| STACK:", (e?.stack||"").substring(0,400));
+        r = { status: "SWEEP_FAILED", error: e?.message };
+      }
+      try {
+        const reports = await runScheduledPerformanceReports(env);
+        if (reports.status === "DONE") console.error("REPORT_SCHEDULED_OK", JSON.stringify(reports));
+      } catch (e) {
+        console.error("REPORT_SCHEDULED_ERR", e?.message);
+      }
+      return r;
+    };
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(run());
     else await run();
   },

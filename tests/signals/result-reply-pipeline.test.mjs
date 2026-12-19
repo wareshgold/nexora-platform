@@ -200,7 +200,7 @@ test("stored Runner evidence reserves a VIP reply and stays out of public", asyn
     const payload = JSON.parse(stored.payload_json);
     assert.equal(payload.replyToMessageId, "70002");
     assert.equal(payload.result.kind, "RISK_FREE");
-    assert.match(payload.text, /^XAUUSD \| نتیجه سیگنال\nنتیجه: ریسک‌فری \(بدون ضرر\)\nپیپ: 0\nشناسه سیگنال: /);
+    assert.match(payload.text, /^⚡️ XAUUSD \| نتیجه سیگنال\n🛡️ نتیجه: ریسک‌فری \(بدون ضرر\)\n📊 پیپ: 0\n🔖 شناسه سیگنال: /);
     assert.equal(vipFa.signalId, reservation.signalId);
     assert.notEqual(vipFa.updateSignalId, reservation.signalId);
   } finally { ctx.sqlite.close(); }
@@ -289,9 +289,12 @@ test("every destination gets its own reply text in the same format", () => {
     const text = renderSignalResultReplyText(outcome, destination.destinationKey);
     const lines = text.split("\n");
     assert.equal(lines.length, 4);
-    assert.equal(lines[1].split(": ")[1], "TP2");
-    assert.equal(lines[2], destination.destinationKey.endsWith("_EN") ? "Pips: +400" : "پیپ: +400");
-    assert.equal(lines[3].split(": ")[1], "SIG-9");
+    assert.match(lines[0], /^⚡️ XAUUSD \| /);
+    assert.match(lines[1], /^🎯 /);
+    assert.match(lines[1], /: TP2$/);
+    assert.equal(lines[2], destination.destinationKey.endsWith("_EN") ? "📊 Pips: +400" : "📊 پیپ: +400");
+    assert.match(lines[3], /^🔖 /);
+    assert.match(lines[3], /: SIG-9$/);
     assert.doesNotMatch(text, /<[a-z/]/i);
   }
   assert.notEqual(
@@ -349,6 +352,32 @@ test("a recorded price at the RR1 level records TP1 from the candidate levels", 
     assert.equal(source.events[0].resultPips, 100);
     assert.equal(source.events[0].pipConventionId, XAUUSD_PIP_CONVENTION_ID);
     assert.deepEqual(source.unclassified.map((item) => item.eventType), ["CANDIDATE"]);
+  } finally { ctx.sqlite.close(); }
+});
+
+test("a target reached by the favorable price extreme wins over the lower trail stop", async () => {
+  const ctx = setup();
+  try {
+    const id = "XAUUSD.ecn:9011:BUY";
+    await insertRunnerEvent(ctx.db, {
+      signalId: id, eventType: "CANDIDATE", sha: "1".repeat(63) + "a",
+      raw: { event: "CANDIDATE", signal_id: id, symbol: "XAUUSD.ecn", digits: 2,
+        candidate: { direction: "BUY", theoretical_entry: 3000, sl: 2990, tp: 3040, risk: 10 } },
+    });
+    await insertRunnerEvent(ctx.db, {
+      signalId: id, eventType: "TRAIL_UPDATE", sha: "1".repeat(63) + "b",
+      raw: { event: "TRAIL_UPDATE", signal_id: id, symbol: "XAUUSD.ecn",
+        new_sl: 2995, favorable_extreme: 3012 },
+    });
+    const source = await readRunnerResultReplyEvents(ctx.db, {
+      serverNamespace: SERVER_NAMESPACE,
+      accountFingerprint: ACCOUNT_FINGERPRINT,
+      links: [{ originalSignalId: "PUBLISHED-12", runnerSignalId: id }],
+    });
+    assert.equal(source.events.length, 1);
+    assert.equal(source.events[0].kind, "RR_REACHED");
+    assert.equal(source.events[0].rrLevel, 1);
+    assert.equal(source.events[0].resultPips, 100);
   } finally { ctx.sqlite.close(); }
 });
 
