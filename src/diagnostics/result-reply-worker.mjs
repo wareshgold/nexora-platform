@@ -4,6 +4,7 @@ import { createResultReplyAutoApprover } from "../signals/result-reply-auto-appr
 import { publishRunnerSignals } from "../signals/runner-signal-publication.mjs";
 import { sweepResultReplies } from "../signals/result-reply-sweep.mjs";
 import { runScheduledPerformanceReports } from "../signals/performance-report.mjs";
+import { runScheduledOldSignalCleanup } from "../signals/old-signal-cleanup.mjs";
 import { deliverTelegramOutboxItem } from "../signals/telegram-outbox-delivery-adapter.mjs";
 
 /**
@@ -142,6 +143,14 @@ export default Object.freeze({
         if (reports.status === "DONE") console.error("REPORT_SCHEDULED_OK", JSON.stringify(reports));
       } catch (e) {
         console.error("REPORT_SCHEDULED_ERR", e?.message);
+      }
+      try {
+        const cleanup = await runScheduledOldSignalCleanup(env);
+        if (cleanup.status === "DONE" || cleanup.status === "NOTHING_TO_CLEAN") {
+          console.error("CLEANUP_OK", JSON.stringify({ date: cleanup.date, deleted: cleanup.deleted, failed: cleanup.failed }));
+        }
+      } catch (e) {
+        console.error("CLEANUP_ERR", e?.message);
       }
       return r;
     };

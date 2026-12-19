@@ -117,6 +117,12 @@ function Invoke-Cycle {
     $cp = Load-Checkpoint
     if (-not (Test-Path $Source)) { Warn "Source not found"; return }
     $srcFile = Get-Item $Source
+    # Runner started a fresh events file (truncated or rotated): read from 0.
+    if ($srcFile.Length -lt $cp.lastOffset) {
+        Warn ("Source smaller than checkpoint (" + $srcFile.Length + " < " + $cp.lastOffset + "). Resetting offset to 0.")
+        $cp.lastOffset = 0
+        Save-Checkpoint $cp
+    }
     if ($srcFile.Length -le $cp.lastOffset) {
         Info ("No new data. Size: " + $srcFile.Length + " / offset: " + $cp.lastOffset)
         $cp.cyclesRun = [int]$cp.cyclesRun + 1
