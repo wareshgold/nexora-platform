@@ -55,11 +55,20 @@ export async function sweepResultReplies(input) {
     return Object.freeze({ status: "SWEEP_LIMIT_EXCEEDED", linked: 0, replies: Object.freeze([]) });
   }
 
-  const clauses = runnerSignalIds.map(() => "(source_event_id=? OR source_event_id LIKE ?)").join(" OR ");
-  const params = runnerSignalIds.flatMap((signalId) => [signalId, signalId + ":SIGNAL:v1:%"]);
-  const published = await db.prepare(
-    `SELECT id,source_event_id FROM signal_publication_events WHERE (${clauses}) AND source_event_id NOT LIKE '%:RESULT:%'`,
-  ).bind(...params).all();
+  // D1 allows at most 100 bound variables per query, so the published lookup
+  // runs in chunks of 40 signals (80 bound values per chunk).
+  const PUBLISHED_QUERY_CHUNK = 40;
+  const publishedRows = [];
+  for (let i = 0; i < runnerSignalIds.length; i += PUBLISHED_QUERY_CHUNK) {
+    const idChunk = runnerSignalIds.slice(i, i + PUBLISHED_QUERY_CHUNK);
+    const clauses = idChunk.map(() => "(source_event_id=? OR source_event_id LIKE ?)").join(" OR ");
+    const params = idChunk.flatMap((signalId) => [signalId, signalId + ":SIGNAL:v1:%"]);
+    const chunkPublished = await db.prepare(
+      `SELECT id,source_event_id FROM signal_publication_events WHERE (${clauses}) AND source_event_id NOT LIKE '%:RESULT:%'`,
+    ).bind(...params).all();
+    publishedRows.push(...(chunkPublished?.results ?? []));
+  }
+  const published = { results: publishedRows };
 
   const originsByRunner = new Map();
   for (const row of published?.results ?? []) {
