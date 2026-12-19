@@ -55,6 +55,7 @@ export const PUBLIC_CONTENT_CAMPAIGN = Object.freeze([
       "⚠️ Trading risk is your own responsibility.",
     ], { vip: "https://t.me/+qABbLxNDqUsyZDE0", channel: "@nexora_en_official" }),
   }),
+
   Object.freeze({
     id: "risk-management", date: "2026-12-21", hour: 13,
     fa: fa([
@@ -80,6 +81,7 @@ export const PUBLIC_CONTENT_CAMPAIGN = Object.freeze([
       "⚠️ Trading risk is your own responsibility.",
     ], { vip: "https://t.me/+qABbLxNDqUsyZDE0", channel: "@nexora_en_official" }),
   }),
+
   Object.freeze({
     id: "public-vs-vip", date: "2026-12-23", hour: 13,
     fa: fa([
@@ -113,6 +115,7 @@ export const PUBLIC_CONTENT_CAMPAIGN = Object.freeze([
       "⚠️ Trading risk is your own responsibility.",
     ], { vip: "https://t.me/+qABbLxNDqUsyZDE0", channel: "@nexora_en_official" }),
   }),
+
   Object.freeze({
     id: "trailing-stop", date: "2026-12-25", hour: 13,
     fa: fa([
@@ -136,6 +139,7 @@ export const PUBLIC_CONTENT_CAMPAIGN = Object.freeze([
       "📡 Trailing management on VIP signals",
     ], { vip: "https://t.me/+qABbLxNDqUsyZDE0", channel: "@nexora_en_official" }),
   }),
+
   Object.freeze({
     id: "pre-trade-checklist", date: "2026-12-27", hour: 13,
     fa: fa([
@@ -163,6 +167,7 @@ export const PUBLIC_CONTENT_CAMPAIGN = Object.freeze([
       "⚠️ This is general education, not investment advice.",
     ], { vip: "https://t.me/+qABbLxNDqUsyZDE0", channel: "@nexora_en_official" }),
   }),
+
   Object.freeze({
     id: "how-to-join", date: "2026-12-29", hour: 13,
     fa: fa([
@@ -188,6 +193,7 @@ export const PUBLIC_CONTENT_CAMPAIGN = Object.freeze([
       "⚠️ Trading risk is your own responsibility.",
     ], { vip: "https://t.me/+qABbLxNDqUsyZDE0", channel: "@nexora_en_official" }),
   }),
+
 ]);
 
 function tehranParts(now) {
@@ -243,7 +249,10 @@ export async function runScheduledPublicContent(env, options = {}) {
       await env.DB.prepare(
         "INSERT OR REPLACE INTO public_content_posts (campaign_id, channel_key, message_id, posted_at) VALUES (?,?,?,?)",
       ).bind(item.id, channelKey, sent.messageId, now.toISOString()).run();
-      posted.push(Object.freeze({ campaignId: item.id, channelKey, messageId: sent.messageId }));
+      posted.push(Object.freeze({
+        campaignId: item.id, channelKey, messageId: sent.messageId,
+        sentAt: now.toISOString(),
+      }));
     }
   }
   return Object.freeze({
