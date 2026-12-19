@@ -212,11 +212,17 @@ function Invoke-Cycle {
     [IO.File]::WriteAllText($sqlFile, ($stmts -join "`r`n"), $utf8)
     Info ("SQL: " + $sqlFile + " (" + $stmts.Count + " statements)")
     
-    # Execute
-    $exec = & cmd /c "npx wrangler d1 execute nexora-ledger-wb-20261206 --remote --file `"$sqlFile`" 2>&1" | Out-String
+    # Execute (--yes prevents npx from waiting on the install prompt)
+    $exec = & cmd /c "npx --yes wrangler@4.173.1 d1 execute nexora-ledger-wb-20261206 --remote --file `"$sqlFile`" 2>&1" | Out-String
+    $execExit = $LASTEXITCODE
     $execLines = $exec -split "`r?`n"
-    $success = $execLines | Where-Object { $_ -match 'rows_written|Executed' } | Select-Object -First 2
+    $success = $execLines | Where-Object { $_ -match 'rows_written|"success": true' } | Select-Object -First 2
     $success | ForEach-Object { Ok ("  " + $_) }
+    if ($execExit -ne 0 -or -not ($exec -match '"success": true')) {
+        Err ("D1 execute failed (exit " + $execExit + "). Checkpoint NOT advanced; will retry.")
+        $execLines | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -Last 8 | ForEach-Object { Err ("  " + $_) }
+        return
+    }
     
     $cp.lastOffset = $readResult.newOffset
     $cp.lastFileSize = $srcFile.Length
