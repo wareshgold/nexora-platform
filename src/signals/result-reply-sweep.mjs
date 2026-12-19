@@ -94,11 +94,30 @@ export async function sweepResultReplies(input) {
     });
   }
 
-  const source = await readRunnerResultReplyEvents(db, {
-    serverNamespace,
-    accountFingerprint,
-    links,
-  });
+  // readRunnerResultReplyEvents accepts at most 50 links per call. Sweep all
+  // linked signals in chunks so more than 50 stored signals still resolve.
+  const LINK_CHUNK_SIZE = 50;
+  const sourceEvents = [];
+  const sourceUnclassified = [];
+  for (let i = 0; i < links.length; i += LINK_CHUNK_SIZE) {
+    const chunk = await readRunnerResultReplyEvents(db, {
+      serverNamespace,
+      accountFingerprint,
+      links: links.slice(i, i + LINK_CHUNK_SIZE),
+    });
+    if (chunk.status !== "OK") {
+      return Object.freeze({
+        status: chunk.status,
+        linked: links.length,
+        unlinked: Object.freeze(unlinked),
+        unclassified: chunk.unclassified,
+        replies: Object.freeze([]),
+      });
+    }
+    sourceEvents.push(...chunk.events);
+    sourceUnclassified.push(...chunk.unclassified);
+  }
+  const source = { events: sourceEvents, unclassified: sourceUnclassified };
   if (source.events.length === 0) {
     return Object.freeze({
       status: "NO_RESULT_EVENTS",

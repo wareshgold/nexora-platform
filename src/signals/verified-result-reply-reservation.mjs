@@ -98,7 +98,25 @@ export async function reserveResultReplies(input) {
         text: input.textFor(outcome, destination.destinationKey),
         parseMode: input.parseMode,
       };
-      const update = await reserveSignalResultUpdate(updateInput);
+      let update;
+      try {
+        update = await reserveSignalResultUpdate(updateInput);
+      } catch (error) {
+        // A reply event is immutable. If the same result event already exists
+        // with different evidence (for example, more trailing events arrived
+        // after it was recorded), keep the existing recorded reply and do not
+        // abort the sweep for the other signals.
+        if (error instanceof Error && error.message === "signal_payload_immutable_conflict") {
+          replies.push(Object.freeze({
+            signalId: outcome.signalId,
+            destinationKey: destination.destinationKey,
+            reserved: false,
+            reason: "RESULT_UPDATE_ALREADY_RECORDED",
+          }));
+          continue;
+        }
+        throw error;
+      }
       // Every destination now receives the initial signal, so a result is always
       // a reply to that message. There is no standalone result post.
       replies.push(Object.freeze({

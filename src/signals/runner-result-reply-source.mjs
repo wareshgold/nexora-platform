@@ -33,7 +33,8 @@ const TRAILING_EVENT_TYPES = new Set([
   "RISK_FREE_REACHED",
   "RISK_FREE_FINAL_EXIT",
 ]);
-const RESULT_EVENT_TYPES = new Set([...TRAILING_EVENT_TYPES, "RR_REACHED"]);
+const FINAL_EXIT_EVENT_TYPE = "TELEGRAM_DEAL_LIFECYCLE";
+const RESULT_EVENT_TYPES = new Set([...TRAILING_EVENT_TYPES, "RR_REACHED", FINAL_EXIT_EVENT_TYPE]);
 const PRICE_FIELDS = Object.freeze(["close_price", "exit_price", "price", "new_sl", "normalized_sl"]);
 const MAX_EVENTS = 5000;
 
@@ -146,6 +147,11 @@ function classifyRow(row, raw, profile) {
   if (!RESULT_EVENT_TYPES.has(row.event_type)) {
     return { reason: "RUNNER_EVENT_TYPE_NOT_APPROVED_AS_RESULT" };
   }
+  const isFinalExit = row.event_type === FINAL_EXIT_EVENT_TYPE;
+  if (isFinalExit && raw?.reason !== 4) {
+    // reason 3 is the opening deal; only the closing deal (4) is a result.
+    return { reason: "TELEGRAM_DEAL_NOT_FINAL_EXIT" };
+  }
   const explicit = explicitResultPips(raw);
   if (explicit) {
     return { kind: row.event_type, rrLevel: rrLevelOf(raw), resultPips: explicit.pips,
@@ -174,6 +180,16 @@ function classifyRow(row, raw, profile) {
         pipConventionId: XAUUSD_PIP_CONVENTION_ID };
     }
     return { reason: "TRAILING_PRICE_BELOW_ENTRY" };
+  }
+  if (isFinalExit) {
+    const pips = pipsBetweenPrices({ entry: profile.entry, price, direction: profile.direction });
+    if (pips >= 0) {
+      return { kind: "RISK_FREE", rrLevel: null, resultPips: 0,
+        pipConventionId: XAUUSD_PIP_CONVENTION_ID };
+    }
+    // A closing deal below the entry is the stop loss result.
+    return { kind: "STOP_LOSS_REACHED", rrLevel: null, resultPips: pips,
+      pipConventionId: XAUUSD_PIP_CONVENTION_ID };
   }
   return { reason: "RUNNER_EVENT_PRICE_DOES_NOT_REACH_A_TARGET" };
 }
